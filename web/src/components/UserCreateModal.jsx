@@ -1,4 +1,4 @@
-import { UserPlus, RefreshCw, AlertCircle, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { UserPlus, RefreshCw, AlertCircle, Eye, EyeOff, Sparkles, X } from 'lucide-react';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 export default function UserCreateModal({
@@ -21,10 +21,12 @@ export default function UserCreateModal({
             <h3 id="user-create-modal-title-1" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4]">{isZh ? '创建新用户账号' : 'Create User Account'}</h3>
           </div>
           <button
+            type="button"
             onClick={() => requestCloseAddUser()}
-            className="p-1 hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
+            aria-label={isZh ? '关闭弹窗' : 'Close dialog'}
+            className="ui-icon-btn"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 

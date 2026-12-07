@@ -377,7 +377,6 @@ export default function LogDetailModal({ log, onClose, onCopy, onFilterBySession
                       ? 'bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] border border-[#355CFF]/20 dark:border-[#91A7FF]/30'
                       : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30'
                   }`}>
-                    {Number(waterfall.tps) >= 50 ? '⚡ ' : Number(waterfall.tps) >= 15 ? '🟢 ' : '🐢 '}
                     {waterfall.tps} tok/s {isZh ? '解码速率' : 'TPS'}
                   </span>
                 )}

@@ -8,7 +8,7 @@ export default function CopilotMessages({
   toggleTrace
 }) {
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs bg-[#F7F7F5] dark:bg-[#111214]">
+    <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs bg-page">
       {messages.map((m) => {
         const isUser = m.role === 'user';
         const isReasoningOpen = !!expandedReasoningIds[m.id];
@@ -23,18 +23,18 @@ export default function CopilotMessages({
             <div
               className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
                 isUser
-                  ? 'bg-[#202124] dark:bg-[#2C3038] text-white'
-                  : 'bg-[#355CFF] text-white'
+                  ? 'bg-primary text-surface dark:bg-subtle dark:text-primary'
+                  : 'bg-brand text-white'
               }`}
             >
               {isUser ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
             </div>
 
             <div
-              className={`max-w-[88%] rounded-2xl p-4 leading-relaxed relative group ${
+              className={`max-w-[88%] rounded-xl p-4 leading-relaxed relative group ${
                 isUser
-                  ? 'bg-[#355CFF] text-white rounded-tr-xs shadow-xs'
-                  : 'bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] text-[#202124] dark:text-[#F1F2F4] rounded-tl-xs shadow-xs'
+                  ? 'bg-brand text-white rounded-tr-xs shadow-xs'
+                  : 'bg-surface border border-light text-primary rounded-tl-xs shadow-xs'
               }`}
             >
               {!isUser && (
@@ -51,18 +51,22 @@ export default function CopilotMessages({
               {!isUser && m.isError && m.errorMessage && (
                 <div
                   role="alert"
-                  className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-relaxed text-rose-900 dark:text-rose-200"
+                  className="mb-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs leading-relaxed text-rose-900 dark:text-rose-200 flex items-start gap-2"
                 >
-                  ⚠️ {isZh ? '模型调用失败' : 'Model call failed'}：{m.errorMessage}
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
+                  <span>{isZh ? '模型调用失败' : 'Model call failed'}：{m.errorMessage}</span>
                 </div>
               )}
 
               {/* 离线降级提示：本地模板不是实时遥测 */}
               {!isUser && m.isFallback && (
-                <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-                  {isZh
-                    ? '⚠️ 离线本地模板（非实时）：模型不可用，以下内容由静态诊断生成，未读取实时集群指标，请勿据此直接做运维决策。'
-                    : '⚠️ Offline template (not live): the model was unavailable, so this reply comes from a static diagnostic and does not reflect live cluster metrics.'}
+                <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+                  <span>
+                    {isZh
+                      ? '离线本地模板（非实时）：模型不可用，以下内容由静态诊断生成，未读取实时集群指标，请勿据此直接做运维决策。'
+                      : 'Offline template (not live): the model was unavailable, so this reply comes from a static diagnostic and does not reflect live cluster metrics.'}
+                  </span>
                 </div>
               )}
 

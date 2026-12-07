@@ -8,67 +8,76 @@ export default function ConsoleDialogs() {
   const {
   accountModalTab, adminUser, applyPreset, channels, copilotInitialQuery, copyToClipboard, createdKey,
   editingAnnouncementId, editingChannelId, groupMultipliers, handleCreateChannel, handleCreateKey,
-  handleLogout, handleOpenCreateKey, handleProbeChannel, isZh, keys, lang, logs, modelRoutes, models,
+  handleLogout, handleOpenCreateKey, handleProbeChannel, keys, lang, logs, modelRoutes, models,
   newChannel, newKey, openCreateChannel, prices, pricingGroups, probeAlert, probing, resetOffset,
-  setAnnouncementRefreshKey, setCopilotInitialQuery, setCurrentTab, setLogFilters, setNewChannel, setNewKey,
+  resetWorkspaceState, setAnnouncementRefreshKey, setCopilotInitialQuery, setCurrentTab, setLogFilters, setNewChannel, setNewKey,
   setPlayModality, setPlayModel, setShowAccountModal, setShowAiCopilot, setShowAnnouncementModal,
   setShowChannelModal, setShowCommandPalette, setShowKeyModal, setShowNotificationCompose,
   setShowOnboardingModal, setShowTopologyModal, setTraceSnapshotId, setViewMode, showAccountModal,
   showAiCopilot, showAnnouncementModal, showChannelModal, showCommandPalette, showKeyModal,
-  showNotificationCompose, showOnboardingModal, showToast, showTopologyModal, stats, submittingChannel,
+  showNotificationCompose, showOnboardingModal, showToast, showTopologyModal, signOutLocal, stats, submittingChannel,
   submittingKey, t, thinkingCapabilities, toggleLang, toggleProtocol, traceSnapshotId
 } = useConsoleContext();
   return (
+    <>
     <Suspense fallback={null}>
       {/* Modal: New Provider with Smart Auto-Probe */}
-      <ChannelModal
-        resolvedCapabilities={channels.find(channel => channel.id === editingChannelId && channel.type === newChannel.type)?.thinking_capabilities || {}}
-        upstreamModels={channels.find(channel => channel.id === editingChannelId)?.upstream_models || []}
-        isOpen={showChannelModal}
-        onClose={() => setShowChannelModal(false)}
-        editingChannelId={editingChannelId}
-        newChannel={newChannel}
-        setNewChannel={setNewChannel}
-        probeAlert={probeAlert}
-        probing={probing}
-        applyPreset={applyPreset}
-        handleProbeChannel={handleProbeChannel}
-        toggleProtocol={toggleProtocol}
-        onSubmit={handleCreateChannel}
-        submitting={submittingChannel}
-        lang={lang}
-      />
+      {showChannelModal && (
+        <ChannelModal
+          resolvedCapabilities={channels.find(channel => channel.id === editingChannelId && channel.type === newChannel.type)?.thinking_capabilities || {}}
+          upstreamModels={channels.find(channel => channel.id === editingChannelId)?.upstream_models || []}
+          isOpen={showChannelModal}
+          onClose={() => setShowChannelModal(false)}
+          editingChannelId={editingChannelId}
+          newChannel={newChannel}
+          setNewChannel={setNewChannel}
+          probeAlert={probeAlert}
+          probing={probing}
+          applyPreset={applyPreset}
+          handleProbeChannel={handleProbeChannel}
+          toggleProtocol={toggleProtocol}
+          onSubmit={handleCreateChannel}
+          submitting={submittingChannel}
+          lang={lang}
+        />
+      )}
 
       {/* Modal: New API Key */}
-      <KeyModal
-        isOpen={showKeyModal}
-        onClose={() => setShowKeyModal(false)}
-        newKey={newKey}
-        setNewKey={setNewKey}
-        pricingGroups={pricingGroups}
-        groupMultipliers={groupMultipliers}
-        adminUser={adminUser}
-        onSubmit={handleCreateKey}
-        submitting={submittingKey}
-        createdKey={createdKey}
-        onCopy={(txt) => copyToClipboard(txt)}
-        lang={lang}
-        t={t}
-      />
+      {showKeyModal && (
+        <KeyModal
+          isOpen={showKeyModal}
+          onClose={() => setShowKeyModal(false)}
+          newKey={newKey}
+          setNewKey={setNewKey}
+          pricingGroups={pricingGroups}
+          groupMultipliers={groupMultipliers}
+          adminUser={adminUser}
+          onSubmit={handleCreateKey}
+          submitting={submittingKey}
+          createdKey={createdKey}
+          onCopy={(txt) => copyToClipboard(txt)}
+          lang={lang}
+          t={t}
+        />
+      )}
 
       {/* Account & Security Modal */}
-      <AccountManageModal
-        isOpen={showAccountModal}
-        initialTab={accountModalTab}
-        onClose={() => setShowAccountModal(false)}
-        adminUser={adminUser}
-        adminFetch={apiFetch}
-        showToast={showToast}
-        lang={lang}
-        onPasswordChanged={() => {
-          showToast(isZh ? '密码修改成功，请牢记新密码' : 'Password changed successfully', 'success');
-        }}
-      />
+      {showAccountModal && (
+        <AccountManageModal
+          isOpen={showAccountModal}
+          initialTab={accountModalTab}
+          onClose={() => setShowAccountModal(false)}
+          adminUser={adminUser}
+          adminFetch={apiFetch}
+          showToast={showToast}
+          lang={lang}
+          onPasswordChanged={() => {
+            resetWorkspaceState();
+            signOutLocal();
+            setViewMode('auth');
+          }}
+        />
+      )}
 
       {/* The login dialog is rendered by the landing and status views only: the
           session-expiry transition switches to the landing view before it asks
@@ -76,33 +85,37 @@ export default function ConsoleDialogs() {
           drifted (it was missing the workspace teardown). */}
 
       {/* 3-Step Guided Developer Onboarding Modal */}
-      <OnboardingModal
-        isOpen={showOnboardingModal}
-        onClose={() => setShowOnboardingModal(false)}
-        keys={keys}
-        models={models}
-        onNavigateToPlayground={(m) => {
-          setPlayModel(m);
-          setCurrentTab('playground');
-        }}
-        onCreateKey={() => { setShowOnboardingModal(false); setCurrentTab('keys'); handleOpenCreateKey(); }}
-        showToast={showToast}
-        lang={lang}
-      />
+      {showOnboardingModal && (
+        <OnboardingModal
+          isOpen={showOnboardingModal}
+          onClose={() => setShowOnboardingModal(false)}
+          keys={keys}
+          models={models}
+          onNavigateToPlayground={(m) => {
+            setPlayModel(m);
+            setCurrentTab('playground');
+          }}
+          onCreateKey={() => { setShowOnboardingModal(false); setCurrentTab('keys'); handleOpenCreateKey(); }}
+          showToast={showToast}
+          lang={lang}
+        />
+      )}
 
       {/* Visual Routing Topology & Failover Modal */}
-      <VisualTopologyModal
-        isOpen={showTopologyModal && adminUser?.role === 'admin'}
-        onClose={() => setShowTopologyModal(false)}
-        adminFetch={apiFetch}
-        onViewLogs={(model, trace = '') => {
-          setLogFilters({ q: trace, range: 'all', start: '', end: '', session: '', model, channel: 'all', status: 'all', cache: 'all', latency: 'all' });
-          resetOffset();
-          setCurrentTab('logs');
-        }}
-        onManageRoutes={() => setCurrentTab('models')}
-        lang={lang}
-      />
+      {showTopologyModal && adminUser?.role === 'admin' && (
+        <VisualTopologyModal
+          isOpen={showTopologyModal && adminUser?.role === 'admin'}
+          onClose={() => setShowTopologyModal(false)}
+          adminFetch={apiFetch}
+          onViewLogs={(model, trace = '') => {
+            setLogFilters({ q: trace, range: 'all', start: '', end: '', session: '', model, channel: 'all', status: 'all', cache: 'all', latency: 'all' });
+            resetOffset();
+            setCurrentTab('logs');
+          }}
+          onManageRoutes={() => setCurrentTab('models')}
+          lang={lang}
+        />
+      )}
 
       {/* Redacted request/response snapshots for a trace id */}
       {traceSnapshotId && (
@@ -139,29 +152,34 @@ export default function ConsoleDialogs() {
       )}
 
       {/* Global Command Palette (Cmd+K) */}
-      <CommandPalette
-        isOpen={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        setCurrentTab={setCurrentTab}
-        setViewMode={setViewMode}
-        models={models}
-        onSelectModel={(model) => {
-          setPlayModel(model);
-          setPlayModality(modelRoutes.find(route => route.model === model)?.modality || inferClientModality(model));
-        }}
-        adminUser={adminUser}
-        onOpenNewKey={handleOpenCreateKey}
-        onOpenNewChannel={openCreateChannel}
-        toggleLang={toggleLang}
-        lang={lang}
-        onLogout={handleLogout}
-        showToast={showToast}
-        onOpenCopilotWithQuery={(q) => {
-          setCopilotInitialQuery(q || '');
-          setShowAiCopilot(true);
-        }}
-      />
+      {showCommandPalette && (
+        <CommandPalette
+          isOpen={showCommandPalette}
+          onClose={() => setShowCommandPalette(false)}
+          setCurrentTab={setCurrentTab}
+          setViewMode={setViewMode}
+          models={models}
+          onSelectModel={(model) => {
+            setPlayModel(model);
+            setPlayModality(modelRoutes.find(route => route.model === model)?.modality || inferClientModality(model));
+          }}
+          adminUser={adminUser}
+          onOpenNewKey={handleOpenCreateKey}
+          onOpenNewChannel={openCreateChannel}
+          toggleLang={toggleLang}
+          lang={lang}
+          onLogout={handleLogout}
+          showToast={showToast}
+          onOpenCopilotWithQuery={(q) => {
+            setCopilotInitialQuery(q || '');
+            setShowAiCopilot(true);
+          }}
+        />
+      )}
+    </Suspense>
 
+    {/* Isolated Suspense boundary so Copilot chunk loading never blocks other modals */}
+    <Suspense fallback={null}>
       {/* Airoute AI Copilot (Cmd+J / Floating Omnibar) */}
       <AiCopilot
         thinkingCapabilities={thinkingCapabilities}
@@ -186,5 +204,6 @@ export default function ConsoleDialogs() {
         onClearInitialQuery={() => setCopilotInitialQuery('')}
       />
     </Suspense>
+    </>
   );
 }

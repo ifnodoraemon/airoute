@@ -8,14 +8,19 @@ export default function ConsoleSidebar() {
   adminUser, channels, collapseSidebar, currentTab, expandSidebar, isZh, keys, lang, logs, mobileMenuOpen,
   models, notificationCounts, setCurrentTab, setViewMode, sidebarCollapsed, t
 } = useConsoleContext();
+  const isAdmin = adminUser?.role === 'admin';
   const trippedCount = (channels || []).filter(ch => ['OPEN', 'HALF-OPEN'].includes(String(ch.breaker_status || '').toUpperCase())).length;
   const disabledCount = (channels || []).filter(ch => ch.status && ch.status !== 'active').length;
-  const healthDot = trippedCount > 0 ? 'bg-rose-500' : disabledCount > 0 ? 'bg-amber-500' : 'bg-emerald-500';
-  const healthLabel = trippedCount > 0
-    ? (isZh ? `${trippedCount} 个熔断` : `${trippedCount} tripped`)
-    : disabledCount > 0
-      ? (isZh ? `${disabledCount} 个停用` : `${disabledCount} disabled`)
-      : t.statusOperationalBadge;
+  const healthDot = !isAdmin
+    ? 'bg-secondary/60'
+    : trippedCount > 0 ? 'bg-rose-500' : disabledCount > 0 ? 'bg-amber-500' : 'bg-emerald-500';
+  const healthLabel = !isAdmin
+    ? (isZh ? '服务状态' : 'Service Status')
+    : trippedCount > 0
+      ? (isZh ? `${trippedCount} 个熔断` : `${trippedCount} tripped`)
+      : disabledCount > 0
+        ? (isZh ? `${disabledCount} 个停用` : `${disabledCount} disabled`)
+        : t.statusOperationalBadge;
   return (
     <aside
       className={`bg-surface border-r border-light flex flex-col shrink-0 transition-all duration-200 z-30 ${
@@ -25,12 +30,13 @@ export default function ConsoleSidebar() {
       }`}
     >
       <div className="h-16 px-4 border-b border-light flex items-center justify-between">
-        <div
+        <button
+          type="button"
           onClick={() => setViewMode('landing')}
-          className={`flex items-center ${sidebarCollapsed ? 'justify-center w-full' : 'space-x-2.5'} cursor-pointer group transition hover:opacity-90`}
+          className={`flex items-center text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${sidebarCollapsed ? 'justify-center w-full' : 'space-x-2.5'} cursor-pointer group transition hover:opacity-90`}
           title={lang === 'zh' ? '点击返回门户首页' : 'Return to product portal'}
         >
-          <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white shrink-0 shadow-xs">
+          <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white shrink-0 shadow-[0_1px_2px_rgba(41,82,255,0.28)]">
             <Zap className="w-4 h-4 fill-white text-white" />
           </div>
           {!sidebarCollapsed && (
@@ -43,7 +49,7 @@ export default function ConsoleSidebar() {
               </span>
             </div>
           )}
-        </div>
+        </button>
 
         {!sidebarCollapsed && (
           <button type="button"
@@ -70,18 +76,16 @@ export default function ConsoleSidebar() {
 
       {/* Sidebar Nav */}
       {(() => {
-        const navBtnClass = (tab) => `w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-2.5'} py-2 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
+        const navBtnClass = (tab) => `w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-2.5'} py-2 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${
           currentTab === tab
-            ? 'bg-brand-selected text-brand-active font-semibold'
+            ? 'bg-brand-selected text-brand-active font-semibold shadow-[inset_2px_0_0_var(--brand-primary)]'
             : 'text-secondary hover:bg-subtle hover:text-primary'
         }`;
         const navIconColor = (tab) => (currentTab === tab ? 'text-brand-active' : 'text-secondary');
 
         // One grouped navigation for both roles. Membership and order come from
         // lib/navGroups.js (the same config the breadcrumb reads); appearance
-        // comes from SIDEBAR_ITEMS. The admin and regular-user trees used to be
-        // hand-written separately, which is how the breadcrumb drifted.
-        const isAdmin = adminUser?.role === 'admin';
+        // comes from SIDEBAR_ITEMS.
         const groups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
         const counts = {
           logs: logs.length,
@@ -97,7 +101,7 @@ export default function ConsoleSidebar() {
               {groups.map((group) => (
                 <div key={group.id}>
                   {!sidebarCollapsed && (
-                    <span className="px-2.5 text-[10px] font-semibold tracking-wider text-secondary uppercase block mb-1">
+                    <span className={`px-2.5 text-[11px] font-medium text-secondary/80 block mb-1 ${isZh ? '' : 'uppercase tracking-wider text-[10px]'}`}>
                       {navGroupLabel(group, isZh)}
                     </span>
                   )}

@@ -420,7 +420,7 @@ export default function LogsView({
           {filters.key_id && (
             <div className="ui-meta flex items-center gap-2">
               <span>{isZh ? '密钥' : 'Key'} #{filters.key_id}</span>
-              <button className="ui-icon-btn" title={isZh ? '清除密钥筛选' : 'Clear key filter'} onClick={() => setFilters({ key_id: '' })}>✕</button>
+              <button type="button" className="ui-icon-btn" aria-label={isZh ? '清除密钥筛选' : 'Clear key filter'} title={isZh ? '清除密钥筛选' : 'Clear key filter'} onClick={() => setFilters({ key_id: '' })}><X className="w-3.5 h-3.5" /></button>
             </div>
           )}
           {sessionFilter && (
@@ -428,11 +428,13 @@ export default function LogsView({
               <span className="text-xs text-[#656B75] dark:text-[#A1A7B0]">{isZh ? '已锁定链路:' : 'Locked Trace:'}</span>
               <span className="font-mono font-semibold max-w-[140px] truncate">{sessionFilter}</span>
               <button
+                type="button"
                 onClick={() => setSessionFilter('')}
-                className="hover:text-rose-500 ml-1 font-semibold transition cursor-pointer"
+                className="hover:text-rose-500 ml-1 transition cursor-pointer inline-flex items-center"
+                aria-label={isZh ? '清除筛选' : 'Clear filter'}
                 title={isZh ? '清除筛选' : 'Clear filter'}
               >
-                ✕
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -692,8 +694,8 @@ export default function LogsView({
                 className="ui-field ui-field-sm cursor-pointer"
               >
                 <option value="all">{isZh ? '全部缓存状态' : 'All Cache'}</option>
-                <option value="cached">{isZh ? '★ 命中前缀缓存 (>0)' : 'Cache Hit'}</option>
-                <option value="uncached">{isZh ? '○ 未命中缓存 (=0)' : 'Cache Miss'}</option>
+                <option value="cached">{isZh ? '命中前缀缓存 (>0)' : 'Cache Hit'}</option>
+                <option value="uncached">{isZh ? '未命中缓存 (=0)' : 'Cache Miss'}</option>
               </select>
             </div>
 
@@ -708,8 +710,8 @@ export default function LogsView({
                 className="ui-field ui-field-sm cursor-pointer"
               >
                 <option value="all">{isZh ? '全部耗时区间' : 'All Latencies'}</option>
-                <option value="fast">{isZh ? '⚡ 极速请求 (≤1s)' : 'Fast (≤1s)'}</option>
-                <option value="slow">{isZh ? '🐢 慢请求 (>1s)' : 'Slow (>1s)'}</option>
+                <option value="fast">{isZh ? '快速请求 (≤1s)' : 'Fast (≤1s)'}</option>
+                <option value="slow">{isZh ? '慢请求 (>1s)' : 'Slow (>1s)'}</option>
               </select>
             </div>
           </div>
@@ -722,7 +724,7 @@ export default function LogsView({
         <div className="flex flex-wrap items-center justify-between gap-2 animate-in fade-in">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="ui-meta font-medium flex items-center space-x-1 mr-1">
-              <Filter className="w-3.5 h-3.5 text-indigo-500" />
+              <Filter className="w-3.5 h-3.5 text-brand-active" />
               <span>{isZh ? `已生效条件 (${totalActiveFilterCount}):` : `Active filters (${totalActiveFilterCount}):`}</span>
             </span>
 

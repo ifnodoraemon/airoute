@@ -3,8 +3,9 @@ import { useSessionRestore } from './useSessionRestore';
 import { setPublicGatewayUrl } from '../config';
 
 export default function useConsoleSessionEffects({
-  endSession, fetchData, fetchLogs, finishSessionRestore, getSessionGeneration, isZh, restoreSession,
-  setCurrentTab, setShowCommandPalette, setShowOnboardingModal, showToast, signIn
+  endSession, finishSessionRestore, getSessionGeneration, isZh,
+  resetWorkspaceState, restoreSession, resumeOfflineSession, setCurrentTab,
+  setShowCommandPalette, setShowOnboardingModal, showToast, signIn
 }) {
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
@@ -35,6 +36,7 @@ export default function useConsoleSessionEffects({
   useSessionRestore({
     onRestored: handleSessionRestored,
     onExpired: handleSessionExpired,
+    onTransientFailure: resumeOfflineSession,
     onSettled: finishSessionRestore,
     getSessionGeneration,
   });
@@ -83,14 +85,13 @@ export default function useConsoleSessionEffects({
         }
         if (cancelled) return;
         const user = data.data?.user || data.data;
+        resetWorkspaceState?.();
         signIn(user);
         setCurrentTab(user?.role === 'admin' ? 'dashboard' : 'wallet');
         showToast(
           isZh ? `欢迎回来，${user?.username || ''}！` : `Welcome back, ${user?.username || ''}!`,
           'success'
         );
-        fetchData();
-        fetchLogs();
       } catch (e) {
         if (!cancelled) {
           showToast(

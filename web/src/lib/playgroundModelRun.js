@@ -5,7 +5,7 @@ import { readSSELines } from './sseLines';
 
 export async function runPlaygroundModel(options, call, targetModel, setters) {
   const state = {
-    startTime: Date.now(), firstByteTime: null, content: '', reasoning: '',
+    startTime: Date.now(), firstByteTime: null, lastPublishAt: 0, content: '', reasoning: '',
     rawContent: '', explicitReasoning: '', observation: {}, extraContent: undefined, tokens: 0,
   };
   try {
@@ -49,7 +49,11 @@ function applyStreamingFrame(frame, state, setters) {
   if (delta?.extra_content) state.extraContent = delta.extra_content;
   state.explicitReasoning += textContent(delta?.reasoning_content);
   state.rawContent += textContent(delta?.content);
-  publishContent(state, setters);
+  const now = Date.now();
+  if (now - state.lastPublishAt >= 32) {
+    state.lastPublishAt = now;
+    publishContent(state, setters);
+  }
 }
 
 async function readStreamingResult(response, state, setters) {

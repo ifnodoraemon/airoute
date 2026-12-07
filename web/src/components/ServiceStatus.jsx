@@ -12,7 +12,11 @@ import {
   Pause,
   Play,
   Copy,
-  Check
+  Check,
+  Zap,
+  X,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { copyToClipboard as crossOriginCopy } from '../config';
 
@@ -47,6 +51,8 @@ export default function ServiceStatus({
   isLoggedIn = false,
   lang = 'zh',
   setLang,
+  theme,
+  toggleTheme,
   modelRoutes = [],
   channels = [],
   t,
@@ -341,10 +347,12 @@ export default function ServiceStatus({
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#656B75] hover:text-[#202124] dark:hover:text-[#F1F2F4] text-xs"
+                  aria-label={isZh ? '清空搜索' : 'Clear search'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary hover:text-primary p-0.5 cursor-pointer"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -621,29 +629,46 @@ export default function ServiceStatus({
             className="flex items-center space-x-3 cursor-pointer group transition duration-150 hover:opacity-90"
             title={lang === 'zh' ? '点击返回门户首页' : 'Return to Home'}
           >
-            <div className="w-8 h-8 rounded-lg bg-[#355CFF] flex items-center justify-center text-white shadow-sm font-semibold text-sm">
-              AR
+            <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white shadow-[0_1px_2px_rgba(41,82,255,0.28)]">
+              <Zap className="w-4 h-4 fill-white text-white" />
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <span className="font-semibold text-base tracking-tight text-[#202124] dark:text-[#F1F2F4]">
+                <span className="font-semibold text-base tracking-tight text-primary">
                   Airoute
                 </span>
-                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  {t ? t.statusOperationalBadge : (isZh ? '运行正常' : 'Operational')}
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
+                  anyTripped
+                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                }`}>
+                  {anyTripped
+                    ? (isZh ? '部分降级' : 'Degraded')
+                    : (t ? t.statusOperationalBadge : (isZh ? '运行正常' : 'Operational'))}
                 </span>
               </div>
-              <span className="text-xs text-[#656B75] dark:text-[#A1A7B0] block">
-                {lang === 'zh' ? '服务运行状态监控 (Status)' : 'Live System Status'}
+              <span className="text-xs text-secondary block">
+                {lang === 'zh' ? '服务运行状态监控' : 'Live System Status'}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2">
+            {toggleTheme && (
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="ui-btn-secondary p-2"
+                aria-label={isZh ? '切换主题' : 'Toggle theme'}
+              >
+                {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-secondary" />}
+              </button>
+            )}
             {setLang && (
               <button
+                type="button"
                 onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-                className="px-3 py-1.5 rounded-lg bg-[#F0F1F2] dark:bg-[#22252B] hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] text-[#202124] dark:text-[#F1F2F4] text-xs font-medium transition cursor-pointer"
+                className="ui-btn-secondary ui-btn-sm"
               >
                 {lang === 'zh' ? 'EN' : '中'}
               </button>

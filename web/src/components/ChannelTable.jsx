@@ -94,7 +94,7 @@ export default function ChannelTable({
                     >
                       {ch.name}
                     </span>
-                    {onNavigateToProcurement && <button type="button" className="mt-1 text-[11px] text-indigo-600 hover:underline" onClick={() => onNavigateToProcurement(ch.name)}>{isZh ? '模型采购报价' : 'Model purchase quotes'}</button>}
+                    {onNavigateToProcurement && <button type="button" className="mt-1 text-[11px] text-brand-active hover:underline cursor-pointer" onClick={() => onNavigateToProcurement(ch.name)}>{isZh ? '模型采购报价' : 'Model purchase quotes'}</button>}
                   </td>
                 )}
                 {isVisible('type') && (

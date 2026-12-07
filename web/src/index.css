@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
-/* Explicit sources (auto-detection is kept; dist/ is excluded so the committed
-   build output is never scanned back into the stylesheet). */
+/* Explicit sources (auto-detection is kept; dist/ is excluded so the build
+   output is never scanned back into the stylesheet). */
 @source "../index.html";
 @source "../src";
 @source not "../dist";
 
-/* Tailwind v4 dark mode via the `.dark` class on <html> (v3 `darkMode: 'class'`). */
+/* Tailwind v4 dark mode via the `.dark` class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
@@ -25,33 +25,35 @@
 }
 
 :root {
-  --bg-page: #F7F7F5;
+  --bg-page: #F8F9FB;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F0F1F2;
-  --border-light: #E4E6E9;
-  --text-primary: #202124;
-  --text-secondary: #656B75;
-  --brand-primary: #355CFF;
-  --brand-hover: #2B4CE0;
-  --brand-active-text: #355CFF;
+  --bg-subtle: #F1F3F6;
+  --border-light: #E3E6EC;
+  --text-primary: #111418;
+  --text-secondary: #5C6470;
+  --brand-primary: #2952FF;
+  --brand-hover: #1F41D6;
+  --brand-active-text: #2448E6;
   --brand-selected-bg: #EEF2FF;
-  --bg-code: #111214;
-  --text-code: #F1F2F4;
-  --scrollbar-hover: #C8CBD0;
+  --bg-code: #0D0F14;
+  --text-code: #ECEFF4;
+  --scrollbar-hover: #C2C7D0;
 }
 
 .dark {
-  --bg-page: #111214;
-  --bg-surface: #191B1F;
-  --bg-subtle: #22252B;
-  --border-light: #2C3038;
-  --text-primary: #F1F2F4;
-  --text-secondary: #A1A7B0;
-  --brand-primary: #355CFF;
-  --brand-active-text: #91A7FF;
-  --brand-selected-bg: #242D48;
-  --brand-hover: #4E70FF;
-  --scrollbar-hover: #3E434E;
+  --bg-page: #0B0D10;
+  --bg-surface: #12151B;
+  --bg-subtle: #1A1E26;
+  --border-light: #252A34;
+  --text-primary: #F1F3F7;
+  --text-secondary: #949CA8;
+  --brand-primary: #4C6FFF;
+  --brand-hover: #6382FF;
+  --brand-active-text: #9AB0FF;
+  --brand-selected-bg: rgba(76, 111, 255, 0.14);
+  --bg-code: #090B0F;
+  --text-code: #ECEFF4;
+  --scrollbar-hover: #3B4252;
 }
 
 @layer base {
@@ -65,38 +67,37 @@
 
   body {
     margin: 0;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", sans-serif;
     background-color: var(--bg-page);
     color: var(--text-primary);
-    transition: background-color 0.15s ease, color 0.15s ease;
+    text-rendering: optimizeLegibility;
   }
 
   code, kbd, samp, pre, .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-family: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
   }
 }
 
 /* ---------------------------------------------------------------------------
-   Shared UI primitives.
-   Precision specifications:
-   - Form controls / buttons: rounded-lg (~8px), consistent heights
-   - Surfaces / cards: rounded-xl (~12px), 1px border, subtle shadow
-   - Text hierarchy: 24px title, 14px body, 13px table, 12px meta, 28-32px metric
+   Shared UI primitives (Precision AI Infrastructure).
+   - Controls / buttons: rounded-lg (8px), hairline borders, focus-visible ring
+   - Surfaces / cards: rounded-xl (12px), 1px border, subtle dark specular top edge
+   - CJK-friendly headers: crisp weight without overly loose micro-uppercase
    --------------------------------------------------------------------------- */
 @layer components {
-  /* ---- Form controls: unified radius / height / focus treatment ---- */
+  /* ---- Form controls ---- */
   .ui-field {
     @apply w-full rounded-lg border border-light bg-surface
            px-3 py-2 text-[13px] leading-5 text-primary
-           placeholder-secondary/60 shadow-2xs transition-colors duration-150;
+           placeholder-secondary/60 shadow-[0_1px_2px_rgba(16,24,40,0.03)]
+           transition-colors duration-150;
   }
   .ui-field:focus {
-    @apply outline-none border-brand ring-2 ring-brand/15;
+    @apply outline-none border-brand ring-2 ring-brand/20;
   }
   .ui-field:disabled {
     @apply opacity-50 cursor-not-allowed bg-subtle/50;
   }
-  /* Compact variant for denser toolbars and inline grids */
   .ui-field-sm {
     @apply px-2.5 py-1.5 text-xs;
   }
@@ -121,7 +122,7 @@
     @apply text-[11px] text-secondary;
   }
   .ui-section-title {
-    @apply text-xs font-semibold uppercase tracking-wider text-secondary;
+    @apply text-xs font-medium tracking-normal text-secondary;
   }
   .ui-metric-number {
     @apply text-3xl font-semibold font-mono tabular-nums tracking-tight text-primary;
@@ -131,13 +132,14 @@
   .ui-btn, .ui-btn-primary, .ui-btn-secondary, .ui-btn-ghost, .ui-btn-danger {
     @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-transparent px-4 py-2 text-xs font-medium
            transition-colors duration-150 cursor-pointer select-none active:scale-[0.99]
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35
            disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none;
   }
   .ui-btn-primary {
-    @apply bg-brand text-white hover:bg-brand-hover shadow-xs;
+    @apply bg-brand text-white hover:bg-brand-hover shadow-[0_1px_2px_rgba(41,82,255,0.28)];
   }
   .ui-btn-secondary {
-    @apply border-light bg-surface text-primary hover:bg-subtle shadow-2xs;
+    @apply border-light bg-surface text-primary hover:bg-subtle shadow-[0_1px_2px_rgba(16,24,40,0.03)];
   }
   .ui-btn-ghost {
     @apply px-3 text-secondary hover:text-primary hover:bg-subtle;
@@ -151,18 +153,21 @@
   .ui-icon-btn {
     @apply inline-flex items-center justify-center rounded-lg p-1.5 text-secondary
            hover:bg-subtle hover:text-primary
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35
            transition-colors duration-150 cursor-pointer;
   }
 
   /* ---- Surfaces, Cards & Tables ---- */
   .ui-card {
-    @apply bg-surface border border-light rounded-xl shadow-2xs;
+    @apply bg-surface border border-light rounded-xl
+           shadow-[0_1px_2px_rgba(16,24,40,0.04)]
+           dark:shadow-[0_1px_2px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.03)];
   }
   .ui-th {
-    @apply px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-secondary whitespace-nowrap border-b border-light;
+    @apply px-4 py-3 text-xs font-medium tracking-normal text-secondary whitespace-nowrap border-b border-light;
   }
   .ui-td {
-    @apply px-4 py-3.5 text-[13px] text-primary border-b border-light/60 align-middle;
+    @apply px-4 py-3.5 text-[13px] text-primary border-b border-light/70 align-middle tabular-nums;
   }
   .ui-tr-hover {
     @apply hover:bg-subtle/70 transition-colors duration-150;
@@ -180,7 +185,8 @@
   }
   .ui-menu-item {
     @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-primary
-           hover:bg-subtle transition-colors duration-150 cursor-pointer;
+           hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35
+           transition-colors duration-150 cursor-pointer;
   }
 }
 
@@ -198,4 +204,14 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-hover);
+}
+
+/* Honor user motion preference across CSS transitions and animations */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

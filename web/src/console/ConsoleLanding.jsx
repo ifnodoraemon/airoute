@@ -6,8 +6,9 @@ import { LandingPage, LoginModal, ViewLoader } from './consoleComponents';
 
 export default function ConsoleLanding() {
   const {
-  adminToken, adminUser, dismissToast, fetchData, fetchLogs, isZh, lang, resetWorkspaceState, setAuthTab,
-  setLang, setShowLoginModal, setViewMode, showLoginModal, showToast, signIn, t, toast, toggleLang, theme, toggleTheme
+  adminToken, adminUser, dismissToast, isZh, lang, resetWorkspaceState,
+  restoringSession, setAuthTab, setLang, setShowLoginModal, setViewMode, showLoginModal, showToast,
+  signIn, t, toast, toggleLang, theme, toggleTheme
 } = useConsoleContext();
   return (
     <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
@@ -15,7 +16,7 @@ export default function ConsoleLanding() {
         <Toast toast={toast} onClose={dismissToast} />
         <Suspense fallback={<ViewLoader lang={lang} />}>
           <LandingPage
-            isLoggedIn={!!adminToken || !!adminUser}
+            isLoggedIn={!!adminToken || (restoringSession && !!adminUser)}
             lang={lang}
             toggleLang={toggleLang}
             theme={theme}
@@ -54,8 +55,6 @@ export default function ConsoleLanding() {
               resetWorkspaceState();
               signIn(user, { token, tab: user.role === 'admin' ? 'dashboard' : 'wallet' });
               showToast(isZh ? `欢迎回来，${user.username}！` : `Welcome back, ${user.username}!`, 'success');
-              fetchData(token);
-              fetchLogs({}, token);
             }}
           />
         </Suspense>

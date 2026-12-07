@@ -115,7 +115,12 @@ export default function ConsoleContent() {
           adminFetch={apiFetch}
           showToast={showToast}
           onNavigateToLogs={(channelName) => {
-            setLogFilter(channelName);
+            setLogFilters({
+              q: '', key_id: '', session: '', correlation_type: 'session_id',
+              range: 'all', start: '', end: '', model: 'all',
+              channel: channelName || 'all', status: 'all', cache: 'all', latency: 'all', page: '1',
+            });
+            resetOffset();
             setCurrentTab('logs');
           }}
           lang={lang}

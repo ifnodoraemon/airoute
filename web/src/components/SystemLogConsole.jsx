@@ -42,6 +42,27 @@ export default function SystemLogConsole({
   // Only auto-scroll while the operator is already at the bottom; scrolling on
   // every record used to drag the view away mid-inspection.
   const followBottomRef = useRef(true);
+  const isPausedRef = useRef(false);
+  const pausedBufferRef = useRef([]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+    if (!isPaused && pausedBufferRef.current.length > 0) {
+      const pending = pausedBufferRef.current;
+      pausedBufferRef.current = [];
+      setLogs((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const merged = [...prev];
+        for (const entry of pending) {
+          if (!seen.has(entry.id)) {
+            seen.add(entry.id);
+            merged.push(entry);
+          }
+        }
+        return merged.length > 2000 ? merged.slice(-2000) : merged;
+      });
+    }
+  }, [isPaused]);
 
   // Fetch initial history
   const fetchRecentLogs = useCallback(async () => {
@@ -80,7 +101,9 @@ export default function SystemLogConsole({
     const startPolling = () => {
       if (pollRef.current) return;
       pollRef.current = setInterval(() => {
-        if (active) fetchRecentLogs();
+        if (!active || isPausedRef.current) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        fetchRecentLogs();
       }, 5000);
     };
 
@@ -113,6 +136,14 @@ export default function SystemLogConsole({
         if (!active) return;
         try {
           const entry = JSON.parse(e.data);
+          if (isPausedRef.current) {
+            const buf = pausedBufferRef.current;
+            if (!buf.some((item) => item.id === entry.id)) {
+              buf.push(entry);
+              if (buf.length > 2000) pausedBufferRef.current = buf.slice(-2000);
+            }
+            return;
+          }
           setLogs((prev) => {
             if (prev.some((item) => item.id === entry.id)) return prev;
             const next = [...prev, entry];

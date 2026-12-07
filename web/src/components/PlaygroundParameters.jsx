@@ -226,24 +226,24 @@ export default function PlaygroundParameters({
       )}
 
       {/* Telemetry Summary Footer */}
-      <div className="ui-meta pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+      <div className="ui-meta pt-3 border-t border-light space-y-1.5 tabular-nums">
         <div className="flex justify-between">
           <span>{isZh ? '首字时延 (TTFT):' : 'TTFT Latency:'}</span>
-          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+          <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
             {playTTFTMs ? `${playTTFTMs} ms` : '-'}
           </span>
         </div>
         <div className="flex justify-between">
           <span>{isZh ? '总耗时:' : 'Duration:'}</span>
-          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+          <span className="font-mono font-semibold text-brand-active">
             {playDurationMs ? `${playDurationMs} ms` : '-'}
           </span>
         </div>
         {playTokensPerSec && (
           <div className="flex justify-between">
             <span>{isZh ? '吞吐速度:' : 'Speed:'}</span>
-            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-              ⚡ {playTokensPerSec} tokens/s
+            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+              {playTokensPerSec} tokens/s
             </span>
           </div>
         )}

@@ -101,7 +101,7 @@ export default function AccountManageModal({
       });
       const data = await res.json();
       if (res.ok && data.code === 0) {
-        showToast(isZh ? '密码修改成功，请妥善保管' : 'Password changed successfully', 'success');
+        showToast(isZh ? '密码修改成功，请使用新密码重新登录' : 'Password changed, please sign in again', 'success');
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');

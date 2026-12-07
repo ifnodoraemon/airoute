@@ -114,9 +114,9 @@ export default function PlaygroundView({
       }} />
 
       {/* 2. Main Playground Grid Layout */}
-      <div className="space-y-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#191B1F] p-4">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1 mb-1" htmlFor="playground-key">
-              <Key className="w-3.5 h-3.5 text-indigo-500" />
+      <div className="ui-card space-y-2 p-4">
+            <label className="text-xs font-medium text-primary flex items-center gap-1.5 mb-1" htmlFor="playground-key">
+              <Key className="w-3.5 h-3.5 text-brand-active" />
               {isZh ? 'API 访问密钥' : 'API Key'}
             </label>
             <select id="playground-key" value={selectedKeyId} onChange={e => setSelectedKeyId(e.target.value)}

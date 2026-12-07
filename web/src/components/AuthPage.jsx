@@ -1,20 +1,115 @@
 import { useAuthForm } from '../hooks/useAuthForm';
 import {
-  Lock,
-  User,
-  Mail,
-  AlertCircle,
-  ArrowRight,
-  RefreshCw,
-  Eye,
-  EyeOff,
-  CheckCircle2,
-  Zap,
-  ArrowLeft,
-  Globe
+  AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff,
+  Globe, Lock, Mail, Moon, RefreshCw, Sun, User, Zap,
 } from 'lucide-react';
-
+import AuthOAuthButtons from './AuthOAuthButtons';
 import OneTimeKeyDialog from './OneTimeKeyDialog';
+
+function AuthPageRegisterForm({
+  codeCountdown, handleRegisterSubmit, handleSendCode, isZh, loading, regCode, regEmail, regPassword,
+  regUsername, sendingCode, setRegCode, setRegEmail, setRegPassword, setRegUsername, setShowPassword,
+  showPassword, sysConfig,
+}) {
+  return (
+    <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+      <div>
+        <label className="ui-label font-medium">{isZh ? '登录用户名 *' : 'Username *'}</label>
+        <div className="relative">
+          <User className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            required
+            value={regUsername}
+            onChange={(e) => setRegUsername(e.target.value)}
+            placeholder={isZh ? '至少 3 个字符 (字母、数字)' : 'At least 3 characters (letters, numbers)'}
+            className="ui-field pl-9 pr-3"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="ui-label font-medium">{isZh ? '电子邮箱 *' : 'Email Address *'}</label>
+        <div className="relative">
+          <Mail className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="email"
+            required
+            value={regEmail}
+            onChange={(e) => setRegEmail(e.target.value)}
+            placeholder="name@example.com"
+            className="ui-field pl-9 pr-3"
+          />
+        </div>
+      </div>
+
+      {sysConfig.require_email_verification && (
+        <div>
+          <label className="ui-label font-medium">{isZh ? '邮箱验证码 *' : 'Verification Code *'}</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              required
+              maxLength={6}
+              value={regCode}
+              onChange={(e) => setRegCode(e.target.value)}
+              placeholder={isZh ? '6 位数字验证码' : '6-digit code'}
+              className="ui-field flex-1 font-mono tracking-widest text-center"
+            />
+            <button
+              type="button"
+              disabled={sendingCode || codeCountdown > 0}
+              onClick={handleSendCode}
+              className="ui-btn-secondary shrink-0"
+            >
+              {sendingCode ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : codeCountdown > 0 ? (
+                isZh ? `${codeCountdown}s 后重发` : `Resend in ${codeCountdown}s`
+              ) : (
+                isZh ? '获取验证码' : 'Get Code'
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label className="ui-label font-medium">{isZh ? '设置密码 *' : 'Set Password *'}</label>
+        <div className="relative">
+          <Lock className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type={showPassword ? 'text' : 'password'}
+            required
+            value={regPassword}
+            onChange={(e) => setRegPassword(e.target.value)}
+            placeholder={isZh ? '至少 6 个字符' : 'At least 6 characters'}
+            className="ui-field pl-9 pr-10 font-mono"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            aria-label={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-primary cursor-pointer"
+          >
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" disabled={loading} className="ui-btn-primary w-full py-2.5 text-xs font-semibold">
+        {loading ? (
+          <RefreshCw className="w-4 h-4 animate-spin" />
+        ) : (
+          <>
+            <span>{isZh ? '完成注册并进入工作台' : 'Complete Registration & Enter Console'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </>
+        )}
+      </button>
+    </form>
+  );
+}
 
 export default function AuthPage({
   initialTab = 'login',
@@ -22,162 +117,141 @@ export default function AuthPage({
   onBackHome,
   lang = 'zh',
   toggleLang,
+  theme,
+  toggleTheme,
 }) {
   const isZh = lang === 'zh';
+  const form = useAuthForm({ initialTab, lang, onLoginSuccess });
   const {
     activeTab, setActiveTab, username, setUsername, password, setPassword, showPassword, setShowPassword,
-    regUsername, setRegUsername, regEmail, setRegEmail, regPassword, setRegPassword, regCode, setRegCode,
-    sendingCode, codeCountdown, loading, error, successMsg, sysConfig, registrationResult,
-    handleLoginSubmit, handleSendCode, handleRegisterSubmit, handleOAuthLogin, completeRegistration,
-  } = useAuthForm({ initialTab, lang, onLoginSuccess });
+    loading, error, successMsg, sysConfig, registrationResult, handleLoginSubmit, handleOAuthLogin,
+    completeRegistration,
+  } = form;
 
   if (registrationResult) {
-    return <OneTimeKeyDialog
-      credential={registrationResult.api_key}
-      username={registrationResult.user?.username}
-      lang={lang}
-      onClose={completeRegistration}
-    />;
+    return (
+      <OneTimeKeyDialog
+        credential={registrationResult.api_key}
+        username={registrationResult.user?.username}
+        lang={lang}
+        onClose={completeRegistration}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] dark:bg-[#111214] text-[#202124] dark:text-[#F1F2F4] flex flex-col justify-between py-10 px-4 sm:px-6 lg:px-8 selection:bg-[#355CFF] selection:text-white">
-      {/* Top Bar with Brand & Back */}
-      <div className="max-w-md w-full mx-auto flex items-center justify-between">
-        <button
-          onClick={onBackHome}
-          className="inline-flex items-center space-x-1.5 text-xs font-semibold text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4] transition py-2 px-3 rounded-xl hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] cursor-pointer"
-        >
+    <div className="relative min-h-screen bg-page text-primary flex flex-col justify-between py-10 px-4 sm:px-6 lg:px-8 selection:bg-brand selection:text-white overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--border-light)_1px,transparent_1px)] [background-size:22px_22px] opacity-50 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_20%,#000_35%,transparent_100%)]"
+      />
+
+      <div className="relative max-w-md w-full mx-auto flex items-center justify-between">
+        <button type="button" onClick={onBackHome} className="ui-btn-ghost ui-btn-sm">
           <ArrowLeft className="w-4 h-4" />
           <span>{isZh ? '返回产品门户' : 'Back to Portal'}</span>
         </button>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center gap-2">
+          {toggleTheme && (
+            <button type="button" onClick={toggleTheme} className="ui-btn-secondary p-2" aria-label={isZh ? '切换主题' : 'Toggle theme'}>
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-secondary" />}
+            </button>
+          )}
           {toggleLang && (
-            <button
-              onClick={toggleLang}
-              type="button"
-              className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] text-[#202124] dark:text-[#F1F2F4] hover:text-[#355CFF] dark:hover:text-[#91A7FF] shadow-2xs transition cursor-pointer"
-            >
-              <Globe className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+            <button type="button" onClick={toggleLang} className="ui-btn-secondary ui-btn-sm">
+              <Globe className="w-3.5 h-3.5 text-brand-active" />
               <span>{isZh ? 'EN' : '中'}</span>
             </button>
           )}
-
-          <div className="flex items-center space-x-2">
-            <div className="w-7 h-7 rounded-lg bg-[#355CFF] flex items-center justify-center text-white shadow-2xs">
-              <Zap className="w-4 h-4 fill-white" />
-            </div>
-            <span className="font-bold text-sm text-[#202124] dark:text-[#F1F2F4] tracking-tight">Airoute</span>
-          </div>
         </div>
       </div>
 
-      {/* Main Card Container */}
-      <div className="max-w-md w-full mx-auto my-auto">
-        <div className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-8 shadow-xl shadow-slate-900/5 dark:shadow-black/20 space-y-6">
-          {/* Header */}
-          <div className="text-center space-y-1.5">
-            <h2 className="text-2xl font-bold text-[#202124] dark:text-[#F1F2F4] tracking-tight">
+      <div className="relative max-w-md w-full mx-auto my-auto py-8">
+        <div className="ui-card p-7 sm:p-8 shadow-lg space-y-6">
+          <div className="text-center space-y-2">
+            <div className="inline-flex items-center gap-2">
+              <span className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white shadow-[0_1px_2px_rgba(41,82,255,0.3)]">
+                <Zap className="w-4 h-4 fill-white" />
+              </span>
+              <span className="font-semibold text-base tracking-tight text-primary">Airoute</span>
+            </div>
+            <h2 className="text-xl font-semibold text-primary tracking-tight">
               {activeTab === 'login' ? (isZh ? '欢迎回来' : 'Welcome Back') : (isZh ? '账号注册' : 'Create Account')}
             </h2>
           </div>
 
-          {/* Tab Switcher */}
           {sysConfig.allow_registration && (
-            <div className="flex p-1 bg-[#F0F1F2] dark:bg-[#22252B] rounded-lg border border-[#E4E6E9] dark:border-[#2C3038]">
-              <button
-                type="button"
-                onClick={() => setActiveTab('login')}
-                className={`flex-1 py-2 text-xs font-semibold rounded-md transition cursor-pointer ${
-                  activeTab === 'login'
-                    ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-2xs'
-                    : 'text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4]'
-                }`}
-              >
-                {isZh ? '账号登录' : 'Sign In'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('register')}
-                className={`flex-1 py-2 text-xs font-semibold rounded-md transition cursor-pointer ${
-                  activeTab === 'register'
-                    ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-2xs'
-                    : 'text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4]'
-                }`}
-              >
-                {isZh ? '新用户注册' : 'Register'}
-              </button>
+            <div className="flex p-1 bg-subtle rounded-lg border border-light">
+              {[['login', '账号登录', 'Sign In'], ['register', '新用户注册', 'Register']].map(([id, zh, en]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                    activeTab === id ? 'bg-surface text-brand-active font-semibold shadow-2xs' : 'text-secondary hover:text-primary'
+                  }`}
+                >
+                  {isZh ? zh : en}
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Feedback Messages */}
           {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs flex items-center space-x-2 animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <div role="alert" className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
           {successMsg && (
-            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs flex items-center space-x-2 animate-in fade-in">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div role="status" className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
 
-          {/* LOGIN FORM */}
-          {activeTab === 'login' && (
+          {activeTab === 'login' ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
-                <label className="ui-label font-semibold mb-1.5">
-                  {isZh ? '用户名 / 绑定邮箱' : 'Username / Email'}
-                </label>
+                <label className="ui-label font-medium">{isZh ? '用户名 / 绑定邮箱' : 'Username / Email'}</label>
                 <div className="relative">
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <User className="w-4 h-4" />
-                  </div>
+                  <User className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder={isZh ? "输入用户名或登录邮箱" : "Enter username or email"}
-                    className="ui-field pl-10 pr-4"
+                    placeholder={isZh ? '输入用户名或登录邮箱' : 'Enter username or email'}
+                    className="ui-field pl-9 pr-3"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="ui-label font-semibold mb-1.5">
-                  {isZh ? '登录密码' : 'Password'}
-                </label>
+                <label className="ui-label font-medium">{isZh ? '登录密码' : 'Password'}</label>
                 <div className="relative">
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Lock className="w-4 h-4" />
-                  </div>
+                  <Lock className="w-4 h-4 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={isZh ? "输入账户密码" : "Enter account password"}
-                    className="ui-field pl-10 pr-10 font-mono"
+                    placeholder={isZh ? '输入账户密码' : 'Enter account password'}
+                    className="ui-field pl-9 pr-10 font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label={showPassword ? (isZh ? '隐藏密码' : 'Hide password') : (isZh ? '显示密码' : 'Show password')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-primary cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="ui-btn-primary w-full py-3 bg-[#355CFF] hover:bg-[#2B4CE0] text-white shadow-xs"
-              >
+              <button type="submit" disabled={loading} className="ui-btn-primary w-full py-2.5 text-xs font-semibold">
                 {loading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
@@ -188,173 +262,22 @@ export default function AuthPage({
                 )}
               </button>
             </form>
+          ) : (
+            <AuthPageRegisterForm {...form} isZh={isZh} />
           )}
 
-          {/* REGISTER FORM */}
-          {activeTab === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-              <div>
-                <label className="ui-label font-semibold">
-                  {isZh ? '登录用户名 *' : 'Username *'}
-                </label>
-                <div className="relative">
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={regUsername}
-                    onChange={(e) => setRegUsername(e.target.value)}
-                    placeholder={isZh ? "至少 3 个字符 (字母、数字)" : "At least 3 characters (letters, numbers)"}
-                    className="ui-field pl-10 pr-4"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="ui-label font-semibold">
-                  {isZh ? '电子邮箱 *' : 'Email Address *'}
-                </label>
-                <div className="relative">
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="ui-field pl-10 pr-4"
-                  />
-                </div>
-              </div>
-
-              {sysConfig.require_email_verification && (
-                <div>
-                  <label className="ui-label font-semibold">
-                    {isZh ? '邮箱验证码 *' : 'Verification Code *'}
-                  </label>
-                  <div className="flex space-x-2">
-                    <input
-                      type="text"
-                      required
-                      maxLength={6}
-                      value={regCode}
-                      onChange={(e) => setRegCode(e.target.value)}
-                      placeholder={isZh ? "6 位数字验证码" : "6-digit code"}
-                      className="ui-field flex-1 px-4 font-mono tracking-widest text-center"
-                    />
-                    <button
-                      type="button"
-                      disabled={sendingCode || codeCountdown > 0}
-                      onClick={handleSendCode}
-                      className="ui-btn-secondary shrink-0"
-                    >
-                      {sendingCode ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : codeCountdown > 0 ? (
-                        isZh ? `${codeCountdown}s 后重发` : `Resend in ${codeCountdown}s`
-                      ) : (
-                        isZh ? '获取验证码' : 'Get Code'
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="ui-label font-semibold">
-                  {isZh ? '设置密码 *' : 'Set Password *'}
-                </label>
-                <div className="relative">
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder={isZh ? "至少 6 个字符" : "At least 6 characters"}
-                    className="ui-field pl-10 pr-10 font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="ui-btn-primary w-full py-3 bg-[#355CFF] hover:bg-[#2B4CE0] text-white shadow-xs"
-              >
-                {loading ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <span>{isZh ? '完成注册并进入工作台' : 'Complete Registration & Enter Console'}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* OAuth Fast Login */}
-          {(sysConfig.oauth_github_enabled || sysConfig.oauth_google_enabled) && (
-            <div className="pt-2">
-              <div className="relative flex py-2 items-center">
-                <div className="grow border-t border-[#E4E6E9] dark:border-[#2C3038]"></div>
-                <span className="shrink mx-3 ui-meta font-medium">
-                  {isZh ? '企业第三方单点登录' : 'Enterprise SSO Login'}
-                </span>
-                <div className="grow border-t border-[#E4E6E9] dark:border-[#2C3038]"></div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 mt-3">
-                {sysConfig.oauth_github_enabled && (
-                  <button
-                    type="button"
-                    onClick={() => handleOAuthLogin('github')}
-                    className="ui-btn-secondary px-3 py-2.5"
-                  >
-                    <svg className="w-4 h-4 text-slate-800 dark:text-slate-200" fill="currentColor" viewBox="0 0 24 24">
-                      <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
-                    </svg>
-                    <span>{isZh ? 'GitHub 登录' : 'GitHub SSO'}</span>
-                  </button>
-                )}
-
-                {sysConfig.oauth_google_enabled && (
-                  <button
-                    type="button"
-                    onClick={() => handleOAuthLogin('google')}
-                    className="ui-btn-secondary px-3 py-2.5"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    <span>{isZh ? 'Google 登录' : 'Google SSO'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+          <AuthOAuthButtons
+            githubEnabled={sysConfig.oauth_github_enabled}
+            googleEnabled={sysConfig.oauth_google_enabled}
+            onOAuthLogin={handleOAuthLogin}
+            disabled={loading}
+            dividerLabel={isZh ? '企业第三方单点登录' : 'Enterprise SSO Login'}
+            isZh={isZh}
+          />
         </div>
       </div>
 
-      {/* Footer copyright */}
-      <div className="max-w-md w-full mx-auto text-center ui-meta">
+      <div className="relative max-w-md w-full mx-auto text-center ui-meta">
         © {new Date().getFullYear()} Airoute · {isZh ? '极简高性能 AI 路由器' : 'Minimalist High-Performance AI Router'}
       </div>
     </div>

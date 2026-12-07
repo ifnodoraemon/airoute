@@ -3,8 +3,10 @@ export default function LandingFooter({ isZh, isLoggedIn, onEnterConsole, onOpen
     <footer className="mt-auto border-t border-light bg-surface py-10 px-6 text-xs text-secondary">
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-primary text-sm">Airoute</span>
-          <span>· © {new Date().getFullYear()} {isZh ? '极简高性能 AI 路由器' : 'Minimalist High-Performance AI Router'}</span>
+          <span className="font-semibold text-primary text-xs">
+            Airoute © {new Date().getFullYear()}
+          </span>
+          <span>· {isZh ? '极简高性能 AI 路由器' : 'Minimalist High-Performance AI Router'}</span>
         </div>
         <div className="flex items-center gap-6">
           <button type="button" onClick={isLoggedIn ? onEnterConsole : onOpenLogin} className="text-brand-active hover:underline font-semibold cursor-pointer">

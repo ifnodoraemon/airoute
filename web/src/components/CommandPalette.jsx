@@ -52,7 +52,7 @@ export default function CommandPalette({
       { id: 'act-new-channel', category: catAction, label: isZh ? '接入新上游模型服务商' : 'Connect Upstream Provider', icon: Server, action: () => { onClose(); setCurrentTab('channels'); onOpenNewChannel && onOpenNewChannel(); } },
     ] : []),
     { id: 'act-status', category: catAction, label: isZh ? '查看公开服务健康状态页' : 'Public Status Page', icon: Zap, action: () => { setViewMode('status'); onClose(); } },
-    { id: 'act-docs', category: catAction, label: isZh ? '打开交互式开发文档' : 'Interactive API Docs', icon: ExternalLink, action: () => { setViewMode('landing'); onClose(); setTimeout(() => document.getElementById('docs')?.scrollIntoView({ behavior: 'smooth' }), 100); } },
+    { id: 'act-docs', category: catAction, label: isZh ? '打开交互式开发文档' : 'Interactive API Docs', icon: ExternalLink, action: () => { setCurrentTab('docs'); setViewMode('console'); onClose(); } },
     { id: 'act-lang', category: catAction, label: isZh ? `切换界面语言 (当前: 简体中文)` : `Switch Interface Language (Current: English)`, icon: Globe, action: () => { toggleLang && toggleLang(); onClose(); } },
     { id: 'act-logout', category: catAction, label: isZh ? '安全退出当前登录账号' : 'Log Out Current Account', icon: LogOut, action: () => { onClose(); onLogout && onLogout(); } },
   ];
@@ -102,6 +102,11 @@ export default function CommandPalette({
     setSelectedIndex(0);
   }, [query]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.querySelector('[data-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, selectedIndex]);
+
   // Handle keyboard navigation
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
@@ -124,45 +129,51 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150"
       onClick={onClose}
     >
-      <div role="dialog" aria-modal="true" aria-label={isZh ? '全局搜索' : 'Global Search'}
-        className="w-full max-w-xl bg-white dark:bg-[#111726] rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[75vh] animate-in zoom-in-95 duration-150"
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isZh ? '全局搜索' : 'Global Search'}
+        className="w-full max-w-xl bg-surface rounded-xl border border-light shadow-2xl overflow-hidden flex flex-col max-h-[75vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
         {/* Search Input Bar */}
-        <div className="flex items-center px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 relative">
-          <Search className="w-5 h-5 text-slate-400 mr-3 shrink-0" />
+        <div className="flex items-center px-4 py-3.5 border-b border-light relative">
+          <Search className="w-4 h-4 text-secondary mr-3 shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={isZh ? '搜索功能模块、操作指令或模型 (支持 ↑ ↓ 导航)...' : 'Search modules, commands, or models (↑ ↓ to navigate)...'}
-            className="w-full text-sm bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+            className="w-full text-sm bg-transparent text-primary placeholder-secondary/70 focus:outline-none"
           />
           {query && (
             <button
+              type="button"
               onClick={() => setQuery('')}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-1 mr-2"
+              aria-label={isZh ? '清空搜索' : 'Clear search'}
+              className="ui-icon-btn mr-2"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-xs font-mono font-semibold text-slate-500 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-medium text-secondary bg-subtle border border-light rounded-md">
             ESC
           </kbd>
         </div>
 
         {/* Results List */}
-        <div ref={listRef} className="overflow-y-auto p-2 space-y-1 flex-1">
+        <div ref={listRef} className="overflow-y-auto p-2 space-y-0.5 flex-1">
           {filteredItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-col items-center">
+            <div className="py-10 text-center text-xs text-secondary flex flex-col items-center">
               <p className="mb-3">{isZh ? `未找到与 "${query}" 相关的系统导航` : `No system navigation matching "${query}"`}</p>
               {query && onOpenCopilotWithQuery && (
                 <button
+                  type="button"
                   onClick={() => {
                     onClose();
                     onOpenCopilotWithQuery(query.trim());
@@ -179,22 +190,24 @@ export default function CommandPalette({
               const Icon = item.icon;
               const isSelected = idx === selectedIndex;
               return (
-                <div
+                <button
+                  type="button"
                   key={item.id}
+                  data-selected={isSelected ? 'true' : undefined}
                   onClick={item.action}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-center justify-between px-3.5 py-2 rounded-lg cursor-pointer text-xs transition ${
+                  className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors border ${
                     isSelected
-                      ? 'bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] font-semibold border border-[#355CFF]/20 dark:border-[#91A7FF]/30'
-                      : 'text-[#202124] dark:text-[#F1F2F4] hover:bg-[#F0F1F2] dark:hover:bg-[#22252B]'
+                      ? 'bg-brand-selected text-brand-active font-semibold border-brand/25'
+                      : 'text-primary border-transparent hover:bg-subtle'
                   }`}
                 >
                   <div className="flex items-center space-x-3 min-w-0">
                     <div
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
                         isSelected
-                          ? 'bg-[#355CFF] text-white border-[#355CFF] shadow-sm'
-                          : 'bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] border-[#E4E6E9] dark:border-[#2C3038]'
+                          ? 'bg-brand text-white border-brand shadow-xs'
+                          : 'bg-subtle text-secondary border-light'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -203,27 +216,27 @@ export default function CommandPalette({
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0 ml-2">
-                    <span className="text-xs font-medium px-2 py-0.5 rounded-md text-[#656B75] dark:text-[#A1A7B0] bg-[#F0F1F2] dark:bg-[#22252B]">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md text-secondary bg-subtle">
                       {item.category}
                     </span>
                     {isSelected && (
-                      <CornerDownLeft className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+                      <CornerDownLeft className="w-3.5 h-3.5 text-brand-active" />
                     )}
                   </div>
-                </div>
+                </button>
               );
             })
           )}
         </div>
 
         {/* Footer shortcuts info */}
-        <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200/70 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
+        <div className="px-4 py-2.5 bg-subtle/60 border-t border-light text-[11px] text-secondary flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <span>{isZh ? '↑ ↓ 移动光标' : '↑ ↓ Navigate'}</span>
             <span>{isZh ? '↵ 确认跳转' : '↵ Select'}</span>
             <span>{isZh ? 'ESC 关闭' : 'ESC Close'}</span>
           </div>
-          <span className="font-mono text-slate-500 dark:text-slate-400">{isZh ? 'Airoute · 快捷控制中心' : 'Airoute · Command Center'}</span>
+          <span className="font-mono">{isZh ? 'Airoute · 快捷控制中心' : 'Airoute · Command Center'}</span>
         </div>
       </div>
     </div>

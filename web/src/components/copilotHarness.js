@@ -131,32 +131,32 @@ export const HARNESS_BENCHMARKS = [
   {
     id: 'sre_health_audit',
     code: 'SRE-01',
-    label: '🩺 集群健康巡检',
-    enLabel: '🩺 Cluster SRE Audit',
+    label: '集群健康巡检',
+    enLabel: 'Cluster SRE Audit',
     description: '自动执行 get_cluster_telemetry 与 probe_upstream_channel，评估通道健康与熔断状态',
     prompt: '请启动集群全链路 SRE 巡检任务：获取当前所有上游通道的活跃度、断路器熔断状态和首字延迟(TTFT)，并给出健康度综合评估。'
   },
   {
     id: 'spof_topology_audit',
     code: 'SPOF-02',
-    label: '💡 SPOF 拓扑审计',
-    enLabel: '💡 Routing SPOF Audit',
+    label: 'SPOF 拓扑审计',
+    enLabel: 'Routing SPOF Audit',
     description: '自动执行 audit_routing_spof，扫描全量模型路由，识别缺乏备份服务商的脆弱模型与计费闭环',
     prompt: '请执行模型路由单点故障 (SPOF) 深度审计：核验挂载的各个模型是否具备主备容灾渠道，指出高危模型并提供主备优先级与故障转移优化建议。'
   },
   {
     id: 'finops_pricing_audit',
     code: 'FINOPS-03',
-    label: '💰 路由与定价匹配',
-    enLabel: '💰 Route-Price Match',
+    label: '路由与定价匹配',
+    enLabel: 'Route-Price Match',
     description: '核验模型路由与模型定价是否一一匹配，排查未挂载路由的定价和未配定价的路由',
     prompt: '请核验当前网关的模型路由与计费定价是否一一匹配：检查哪些路由未配置专属费率（正在按基准价计费）、哪些定价规则未挂载路由（无法分发使用），并给出闭环修复方案。'
   },
   {
     id: 'error_rca_diagnostic',
     code: 'RCA-04',
-    label: '⚠️ 异常报错根因剖析',
-    enLabel: '⚠️ Error RCA Diagnostic',
+    label: '异常报错根因剖析',
+    enLabel: 'Error RCA Diagnostic',
     description: '自动执行 diagnose_recent_errors，聚合 4xx/5xx 报错特征，定位 429 限流或 504 超时根因',
     prompt: '请分析网关近期记录的异常报错日志，按状态码分类归纳，并重点剖析 429 速率限制或 5xx 故障的根本原因，给出修复配置指引。'
   },

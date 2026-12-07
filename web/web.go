@@ -34,10 +34,27 @@ const assetCacheControl = "public, max-age=31536000, immutable"
 // until the cache is manually cleared.
 const shellCacheControl = "no-cache, must-revalidate"
 
+func isHashedAssetPath(path string) bool {
+	return strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/app/assets/")
+}
+
+func isStaticAssetRequest(path string) bool {
+	if strings.Contains(path, "/assets/") {
+		return true
+	}
+	lower := strings.ToLower(path)
+	for _, ext := range []string{".js", ".mjs", ".css", ".map", ".ico", ".svg", ".png", ".woff2"} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
 // staticCacheHeaders applies the correct cache policy per path prefix.
 func staticCacheHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if strings.HasPrefix(c.Request.URL.Path, "/assets/") {
+		if isHashedAssetPath(c.Request.URL.Path) {
 			c.Header("Cache-Control", assetCacheControl)
 		} else {
 			c.Header("Cache-Control", shellCacheControl)
@@ -97,23 +114,36 @@ func RegisterStaticRoutes(r *gin.Engine) {
 		static.StaticFS("/app/assets", http.FS(assetsSub))
 	}
 
-	// Favicons: tiny and stable, but still cheap to revalidate.
+	// Favicons: tiny and stable, mounted under both root and /app so relative
+	// references from `base: './'` resolve to icons instead of HTML fallback.
 	if favIco, err := fs.ReadFile(distFS, "dist/favicon.ico"); err == nil {
-		static.GET("/favicon.ico", func(c *gin.Context) {
+		serveFavIco := func(c *gin.Context) {
 			c.Data(http.StatusOK, "image/x-icon", favIco)
-		})
+		}
+		static.GET("/favicon.ico", serveFavIco)
+		static.GET("/app/favicon.ico", serveFavIco)
 	}
 	if favSvg, err := fs.ReadFile(distFS, "dist/favicon.svg"); err == nil {
-		static.GET("/favicon.svg", func(c *gin.Context) {
+		serveFavSvg := func(c *gin.Context) {
 			c.Data(http.StatusOK, "image/svg+xml", favSvg)
-		})
+		}
+		static.GET("/favicon.svg", serveFavSvg)
+		static.GET("/app/favicon.svg", serveFavSvg)
+	}
+	// Synchronous pre-paint theme/lang initializer served same-origin to honor CSP `script-src 'self'`.
+	if themeInit, err := fs.ReadFile(distFS, "dist/theme-init.js"); err == nil {
+		serveThemeInit := func(c *gin.Context) {
+			c.Data(http.StatusOK, "application/javascript; charset=utf-8", themeInit)
+		}
+		static.GET("/theme-init.js", serveThemeInit)
+		static.GET("/app/theme-init.js", serveThemeInit)
 	}
 
 	// SPA HTML5 History API fallback: return index.html for client-side routing
-	// under /app on page refresh.
+	// under /app on page refresh, never for missing JS/CSS/icon asset paths.
 	r.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if path == "/app" || strings.HasPrefix(path, "/app/") {
+		if (path == "/app" || strings.HasPrefix(path, "/app/")) && !isStaticAssetRequest(path) {
 			serveIndex(c)
 			return
 		}

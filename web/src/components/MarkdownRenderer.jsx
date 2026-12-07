@@ -597,12 +597,17 @@ export default function MarkdownRenderer({ content = '', lang = 'zh' }) {
     return text;
   }, [content]);
 
-  if (!content) return null;
+  const tokens = useMemo(() => {
+    if (!normalizedContent) return [];
+    try {
+      return marked.lexer(normalizedContent);
+    } catch {
+      return null;
+    }
+  }, [normalizedContent]);
 
-  let tokens = [];
-  try {
-    tokens = marked.lexer(normalizedContent);
-  } catch (err) {
+  if (!content) return null;
+  if (tokens === null) {
     return <div className="whitespace-pre-wrap leading-relaxed">{content}</div>;
   }
 

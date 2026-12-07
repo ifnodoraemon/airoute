@@ -20,12 +20,12 @@ import { inferClientModality } from '../lib/modelModality';
 
 export default function ConsoleApplication() {
   const {
-    activeLogDetail, activeQuickKey, adminUser, announcementRefreshKey, authTab, closeMobileMenu, copyToClipboard, curlExportCmd, dismissToast, fetchData,
-    fetchLogs, handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
+    activeLogDetail, activeQuickKey, adminUser, announcementRefreshKey, authTab, closeMobileMenu, copyToClipboard, curlExportCmd, dismissToast,
+    handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
     resetWorkspaceState, restoringSession, setAccountModalTab, setActiveLogDetail, setActiveQuickKey,
     setCurlExportCmd, setCurrentTab, setLang, setNotificationKind, setPlayModality, setPlayModel,
     setPlaygroundScenario, setSessionFilter, setShowAccountModal, setTraceSnapshotId,
-    setViewMode, showToast, signIn, t, toast, toggleLang, viewMode
+    setViewMode, showToast, signIn, t, theme, toast, toggleLang, toggleTheme, viewMode
   } = useConsoleContext();
   if (restoringSession && viewMode === 'console') return <ViewLoader lang={lang} />;
 
@@ -38,13 +38,15 @@ export default function ConsoleApplication() {
   if (viewMode === 'auth') {
     return (
       <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
-        <div className="min-h-screen bg-[#F7F7F5] dark:bg-[#111214] text-[#202124] dark:text-[#F1F2F4] font-sans selection:bg-[#355CFF] selection:text-white">
+        <div className="min-h-screen bg-page text-primary font-sans selection:bg-brand selection:text-white">
           <Toast toast={toast} onClose={dismissToast} />
           <Suspense fallback={<ViewLoader lang={lang} />}>
             <AuthPage
               initialTab={authTab}
               lang={lang}
               toggleLang={toggleLang}
+              theme={theme}
+              toggleTheme={toggleTheme}
               onLoginSuccess={(token, user) => {
                 // Every login path must start from a clean workspace: without this
                 // a session begun here inherited the previous account's keys, logs,
@@ -52,8 +54,6 @@ export default function ConsoleApplication() {
                 resetWorkspaceState();
                 signIn(user, { token, tab: user.role === 'admin' ? 'dashboard' : 'wallet' });
                 showToast(isZh ? `欢迎回来，${user.username}！` : `Welcome back, ${user.username}!`, 'success');
-                fetchData(token);
-                fetchLogs({}, token);
               }}
               onBackHome={() => setViewMode('landing')}
             />
@@ -71,7 +71,7 @@ export default function ConsoleApplication() {
 
   return (
     <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
-      <div className="flex h-screen overflow-hidden bg-[#F7F7F5] dark:bg-[#111214] text-[#202124] dark:text-[#F1F2F4] font-sans selection:bg-[#355CFF] selection:text-white transition-colors duration-150">
+      <div className="flex h-screen overflow-hidden bg-page text-primary font-sans selection:bg-brand selection:text-white">
       {/* Toast Notification */}
       <Toast toast={toast} onClose={dismissToast} />
 
