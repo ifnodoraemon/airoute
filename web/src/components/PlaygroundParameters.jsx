@@ -17,10 +17,10 @@ export default function PlaygroundParameters({
   ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt, videoTaskId
 }) {
   return (
-    <div className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-6 space-y-4 shadow-sm h-fit">
-      <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
-        <h3 className="font-bold text-[#202124] dark:text-[#F1F2F4] text-sm flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-[#355CFF] dark:text-[#91A7FF]" />
+    <div className="bg-surface border border-light rounded-2xl p-6 space-y-4 shadow-sm h-fit">
+      <div className="flex items-center justify-between border-b border-light pb-3">
+        <h3 className="font-bold text-primary text-sm flex items-center space-x-2">
+          <Sparkles className="w-4 h-4 text-brand-active" />
           <span>{isZh ? '参数配置' : 'Hyperparameters'}</span>
         </h3>
       </div>

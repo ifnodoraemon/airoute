@@ -10,7 +10,7 @@ export default function UserTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#E4E6E9] dark:border-[#2C3038] text-[#656B75] dark:text-[#A1A7B0] uppercase font-semibold bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
+            <tr className="border-b border-light text-secondary uppercase font-semibold bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
               <th className="ui-th">{isZh ? '用户标识与邮箱' : 'User & Email'}</th>
               <th className="ui-th">{isZh ? '角色' : 'Role'}</th>
               <th className="ui-th">{isZh ? '状态' : 'Status'}</th>
@@ -20,11 +20,11 @@ export default function UserTable({
               <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E4E6E9]/60 dark:divide-[#2C3038]/60">
+          <tbody className="divide-y divide-light/60">
             {loading && users.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-12 text-center ui-meta">
-                  <RefreshCw className="w-5 h-5 animate-spin text-[#355CFF] dark:text-[#91A7FF] mx-auto mb-2" />
+                  <RefreshCw className="w-5 h-5 animate-spin text-brand-active mx-auto mb-2" />
                   <span>{isZh ? '正在加载用户数据...' : 'Loading users...'}</span>
                 </td>
               </tr>
@@ -44,14 +44,14 @@ export default function UserTable({
                   <tr key={u.id} className="ui-tr-hover">
                     <td className="ui-td">
                       <div className="flex items-center space-x-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-[#F0F1F2] dark:bg-[#22252B] border border-[#E4E6E9] dark:border-[#2C3038] flex items-center justify-center text-[#202124] dark:text-[#F1F2F4] font-semibold shrink-0 uppercase">
+                        <div className="w-7 h-7 rounded-lg bg-subtle border border-light flex items-center justify-center text-primary font-semibold shrink-0 uppercase">
                           {u.username.charAt(0)}
                         </div>
                         <div>
-                          <div className="font-semibold text-[#202124] dark:text-[#F1F2F4] flex items-center space-x-1.5">
+                          <div className="font-semibold text-primary flex items-center space-x-1.5">
                             <span>{u.username}</span>
                             {isCurrentAdmin && (
-                              <span className="text-[10px] px-1.5 py-0.2 bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] rounded font-semibold">
+                              <span className="text-[10px] px-1.5 py-0.2 bg-brand-selected text-brand-active rounded font-semibold">
                                 {isZh ? '当前登录' : 'Current'}
                               </span>
                             )}
@@ -95,11 +95,11 @@ export default function UserTable({
                     <td className="ui-td">
                       <div className="flex items-center space-x-2">
                         {u.role === 'admin' ? (
-                          <span className="font-semibold text-[#355CFF] dark:text-[#91A7FF]">{isZh ? '¥ 无限额度' : '¥ Unlimited'}</span>
+                          <span className="font-semibold text-brand-active">{isZh ? '¥ 无限额度' : '¥ Unlimited'}</span>
                         ) : (
                           <span
                             className={`font-mono font-semibold ${
-                              u.balance <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[#202124] dark:text-[#F1F2F4]'
+                              u.balance <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-primary'
                             }`}
                           >
                             ¥ {Number(u.balance || 0).toFixed(2)}
@@ -112,7 +112,7 @@ export default function UserTable({
                             setQuotaValue('50');
                             setQuotaModalError('');
                           }}
-                          className="p-1 hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] rounded text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition"
+                          className="p-1 hover:bg-subtle rounded text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition"
                           title={isZh ? '调整用户额度' : 'Adjust balance'}
                         >
                           <Coins className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export default function UserTable({
                         className={`p-1.5 rounded-lg transition cursor-pointer ${
                           isLocked
                             ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50'
-                            : 'hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] hover:text-rose-600 dark:hover:text-rose-400'
+                            : 'hover:bg-subtle text-secondary hover:text-rose-600 dark:hover:text-rose-400'
                         } disabled:opacity-30`}
                         title={isLocked ? (isZh ? '点击解锁账号' : 'Unlock account') : (isZh ? '点击锁定账号' : 'Lock account')}
                       >
@@ -171,7 +171,7 @@ export default function UserTable({
                           setResetOldPassword('');
                           setResetModalError('');
                         }}
-                        className="p-1.5 hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] rounded-lg text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition cursor-pointer"
+                        className="p-1.5 hover:bg-subtle rounded-lg text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition cursor-pointer"
                         title={isZh ? '重置登录密码' : 'Reset password'}
                       >
                         <Key className="w-3.5 h-3.5" />

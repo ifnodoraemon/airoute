@@ -24,7 +24,7 @@ export default function DashboardHeader({
             className="ui-btn-secondary"
             title={isZh ? '打开全链路动态路由与容灾演练' : 'Open visual routing & failover topology'}
           >
-            <Layers className="w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0]" />
+            <Layers className="w-3.5 h-3.5 text-secondary" />
             <span>{isZh ? '运行时容灾拓扑' : 'Live Routing Topology'}</span>
           </button>
         )}
@@ -36,7 +36,7 @@ export default function DashboardHeader({
           className="ui-btn-secondary"
           title={isZh ? '复制一份包含 KPI、SLA 与建议的 Markdown 运营报告' : 'Copy a Markdown operations report with KPIs, SLA and recommendations'}
         >
-          <FileText className="w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0]" />
+          <FileText className="w-3.5 h-3.5 text-secondary" />
           <span>
             {copiedReport
               ? (isZh ? '已复制报告' : 'Report copied')
@@ -51,7 +51,7 @@ export default function DashboardHeader({
             className="ui-btn-secondary"
             title={isZh ? '重新拉取统计、渠道与日志数据' : 'Re-fetch stats, channels and logs'}
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-secondary ${refreshing ? 'animate-spin' : ''}`} />
             <span>{refreshing ? (isZh ? '刷新中…' : 'Refreshing…') : (isZh ? '刷新' : 'Refresh')}</span>
           </button>
           {lastRefreshed && (

@@ -127,3 +127,39 @@ func TestAppFaviconAndMissingAssetFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticHeadRoutes(t *testing.T) {
+	r := newTestRouter()
+
+	redir := httptest.NewRecorder()
+	r.ServeHTTP(redir, httptest.NewRequest(http.MethodHead, "/app", nil))
+	if redir.Code != http.StatusMovedPermanently {
+		t.Fatalf("HEAD /app: expected 301, got %d", redir.Code)
+	}
+
+	cases := []struct {
+		path string
+		ct   string
+	}{
+		{"/app/", "text/html"},
+		{"/favicon.ico", "image/x-icon"},
+		{"/app/favicon.ico", "image/x-icon"},
+		{"/favicon.svg", "image/svg+xml"},
+		{"/app/favicon.svg", "image/svg+xml"},
+		{"/theme-init.js", "application/javascript"},
+		{"/app/theme-init.js", "application/javascript"},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodHead, tc.path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("HEAD %s: expected 200, got %d", tc.path, w.Code)
+		}
+		if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
+			t.Fatalf("HEAD %s: expected no-cache Cache-Control, got %q", tc.path, cc)
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, tc.ct) {
+			t.Fatalf("HEAD %s: expected content-type containing %q, got %q", tc.path, tc.ct, ct)
+		}
+	}
+}

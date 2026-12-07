@@ -42,7 +42,7 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
       </button>
 
       {isOpen && (
-        <div className="p-3.5 space-y-3 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111726]">
+        <div className="p-3.5 space-y-3 border-t border-slate-200/80 dark:border-slate-800 bg-surface">
           {rows.length === 0 ? (
             <p className="ui-meta text-center py-2">
               {isZh ? '暂无映射规则。可将客户端请求模型名（如 gpt-4o）重定向到服务商实际模型名（如 deepseek-chat）' : 'No alias rules configured. Map incoming model names to upstream provider models.'}

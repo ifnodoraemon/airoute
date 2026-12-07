@@ -100,7 +100,7 @@ export default function ChannelsView({
             <h2 className="ui-page-title">
               {isZh ? '服务商管理' : 'Channel Providers'}
             </h2>
-            <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0]">
+            <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-subtle text-secondary">
               {channels.length} {isZh ? '个节点' : 'nodes'}
             </span>
             {openBreakers.length > 0 && (
@@ -123,12 +123,12 @@ export default function ChannelsView({
               onClick={onNavigateToReconciliation}
               className="ui-btn-secondary ui-btn-sm"
             >
-              <Coins className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+              <Coins className="w-3.5 h-3.5 text-brand-active" />
               <span>{isZh ? '供应商整体对账' : 'Supplier Reconciliation'}</span>
             </button>
           )}
           <button type="button" onClick={handleBatchPing} disabled={batchTesting || channels.length === 0} className="ui-btn-secondary ui-btn-sm">
-            <Activity className={`w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] ${batchTesting ? 'animate-spin text-[#355CFF]' : ''}`} />
+            <Activity className={`w-3.5 h-3.5 text-secondary ${batchTesting ? 'animate-spin text-[#355CFF]' : ''}`} />
             <span>{batchTesting ? (isZh ? '巡检中...' : 'Probing...') : (isZh ? '全量体检' : 'Probe All Health')}</span>
           </button>
           <button type="button" onClick={openCreateChannel} className="ui-btn-primary ui-btn-sm">
@@ -147,10 +147,10 @@ export default function ChannelsView({
       {/* 3. Channels Table Content */}
       {channels.length === 0 ? (
         <div className="ui-card border-dashed p-12 text-center flex flex-col items-center justify-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-[#F0F1F2] dark:bg-[#22252B] flex items-center justify-center text-[#656B75] dark:text-[#A1A7B0] shadow-2xs">
+          <div className="w-12 h-12 rounded-xl bg-subtle flex items-center justify-center text-secondary shadow-2xs">
             <Server className="w-6 h-6" />
           </div>
-          <h4 className="font-semibold text-sm text-[#202124] dark:text-[#F1F2F4]">{isZh ? '暂无模型服务商' : 'No Upstream Providers'}</h4>
+          <h4 className="font-semibold text-sm text-primary">{isZh ? '暂无模型服务商' : 'No Upstream Providers'}</h4>
           <p className="ui-meta max-w-sm">
             {isZh
               ? '接入服务商以挂载算力端点，支持 GPUStack、阿里云百炼、火山方舟、OpenAI 等任意兼容接口。'
@@ -166,8 +166,8 @@ export default function ChannelsView({
       ) : (
         <div className="space-y-3">
           {selectedChannelIds.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#EEF2FF] dark:bg-[#242D48] border border-[#355CFF]/30 dark:border-[#91A7FF]/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
-              <div className="flex items-center space-x-2 text-xs font-semibold text-[#355CFF] dark:text-[#91A7FF]">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-[#355CFF]/30 dark:border-[#91A7FF]/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
+              <div className="flex items-center space-x-2 text-xs font-semibold text-brand-active">
                 <span>{isZh ? `已选中 ${selectedChannelIds.length} 个服务商` : `Selected ${selectedChannelIds.length} channels`}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">

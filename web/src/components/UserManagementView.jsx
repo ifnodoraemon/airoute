@@ -111,7 +111,7 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
             <div className="ui-meta font-medium">{isZh ? '总注册用户' : 'Total Users'}</div>
             <div className="ui-metric-number mt-1">{totalUsers}</div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#242D48] flex items-center justify-center text-[#355CFF] dark:text-[#91A7FF]">
+          <div className="w-9 h-9 rounded-lg bg-brand-selected flex items-center justify-center text-brand-active">
             <Users className="w-4.5 h-4.5" />
           </div>
         </div>

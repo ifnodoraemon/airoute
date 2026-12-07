@@ -1,15 +1,15 @@
-import { useConsoleContext } from './ConsoleContext';
+import { useConsoleChromeContext } from './ConsoleContext';
 import { I18nContext } from '../i18n';
 import Toast from '../components/Toast';
-import { Suspense } from 'react';
+import { Suspense, memo } from 'react';
 import { LandingPage, LoginModal, ViewLoader } from './consoleComponents';
 
-export default function ConsoleLanding() {
+function ConsoleLanding() {
   const {
   adminToken, adminUser, dismissToast, isZh, lang, resetWorkspaceState,
   restoringSession, setAuthTab, setLang, setShowLoginModal, setViewMode, showLoginModal, showToast,
   signIn, t, toast, toggleLang, theme, toggleTheme
-} = useConsoleContext();
+} = useConsoleChromeContext();
   return (
     <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
       <div className="min-h-screen bg-page text-primary font-sans selection:bg-brand selection:text-white">
@@ -62,3 +62,6 @@ export default function ConsoleLanding() {
     </I18nContext.Provider>
   );
 }
+
+export default memo(ConsoleLanding);
+

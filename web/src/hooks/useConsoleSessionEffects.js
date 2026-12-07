@@ -1,12 +1,53 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { useSessionRestore } from './useSessionRestore';
-import { setPublicGatewayUrl } from '../config';
+import { getGatewayOrigin, setPublicGatewayUrl } from '../config';
+import { getStoredUser } from '../api/session';
+
+const USER_STORAGE_KEYS = ['airoute_user', 'airoute_admin_user'];
+
+const sameProfile = (current, next) => Object.keys(next)
+  .every((key) => JSON.stringify(current?.[key]) === JSON.stringify(next[key]));
 
 export default function useConsoleSessionEffects({
-  endSession, finishSessionRestore, getSessionGeneration, isZh,
+  adminToken, adminUser, endSession, finishSessionRestore, getSessionGeneration, isZh, patchUser,
   resetWorkspaceState, restoreSession, resumeOfflineSession, setCurrentTab,
-  setShowCommandPalette, setShowOnboardingModal, showToast, signIn
+  setShowCommandPalette, setShowOnboardingModal, showToast, signIn, signOutLocal
 }) {
+  // The gateway URL lives in a module-level store; bumping this makes the shell
+  // re-render once the public URL differs from the origin it was first rendered with.
+  const [, setGatewayUrlRevision] = useState(0);
+  const sessionRef = useRef({ adminToken, adminUser });
+  useEffect(() => {
+    sessionRef.current = { adminToken, adminUser };
+  }, [adminToken, adminUser]);
+
+  // Multi-tab sync: another tab signing in, out or switching account changes the
+  // stored profile hint; follow it so this tab never keeps acting as a stale user.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key && !USER_STORAGE_KEYS.includes(e.key)) return;
+      const { adminToken: token, adminUser: current } = sessionRef.current;
+      const nextUser = getStoredUser();
+      if (!nextUser) {
+        if (token || current) {
+          resetWorkspaceState?.();
+          signOutLocal?.();
+        }
+        return;
+      }
+      if (!token && !current) {
+        restoreSession(nextUser);
+      } else if (current?.username && current.username !== nextUser.username) {
+        resetWorkspaceState?.();
+        restoreSession(nextUser);
+        setCurrentTab?.(nextUser.role === 'admin' ? 'dashboard' : 'wallet');
+      } else if (!sameProfile(current, nextUser)) {
+        patchUser?.(nextUser);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [patchUser, resetWorkspaceState, restoreSession, setCurrentTab, signOutLocal]);
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -47,7 +88,9 @@ export default function useConsoleSessionEffects({
       .then(res => res.json())
       .then(data => {
         if (data && data.data && data.data.public_url) {
+          const before = getGatewayOrigin();
           setPublicGatewayUrl(data.data.public_url);
+          if (getGatewayOrigin() !== before) setGatewayUrlRevision((value) => value + 1);
         }
       })
       .catch(() => {});

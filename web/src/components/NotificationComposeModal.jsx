@@ -50,9 +50,9 @@ export default function NotificationComposeModal({ onClose, onSent, showToast, l
   };
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="compose-notification-title" className="relative bg-white dark:bg-[#191B1F] rounded-2xl border border-[#E4E6E9] dark:border-[#2C3038] w-full max-w-xl max-h-[90dvh] overflow-y-auto shadow-2xl">
-        <div className="px-6 py-4 border-b border-[#E4E6E9] dark:border-[#2C3038] flex items-start justify-between gap-3">
-          <div><h3 id="compose-notification-title" className="text-sm font-semibold text-[#202124] dark:text-[#F1F2F4] inline-flex items-center gap-2"><Send className="w-4 h-4 text-[#355CFF]" />{isZh ? '发送个人消息' : 'Send a private message'}</h3><p className="text-xs text-[#656B75] dark:text-[#A1A7B0] mt-1.5">{isZh ? '仅收件账号可在“我的消息”中查看。' : 'Only the recipient can view this in My messages.'}</p></div>
+      <div role="dialog" aria-modal="true" aria-labelledby="compose-notification-title" className="relative bg-surface rounded-2xl border border-light w-full max-w-xl max-h-[90dvh] overflow-y-auto shadow-2xl">
+        <div className="px-6 py-4 border-b border-light flex items-start justify-between gap-3">
+          <div><h3 id="compose-notification-title" className="text-sm font-semibold text-primary inline-flex items-center gap-2"><Send className="w-4 h-4 text-[#355CFF]" />{isZh ? '发送个人消息' : 'Send a private message'}</h3><p className="text-xs text-secondary mt-1.5">{isZh ? '仅收件账号可在“我的消息”中查看。' : 'Only the recipient can view this in My messages.'}</p></div>
           <button type="button" onClick={dismiss} disabled={submitting} aria-label={isZh ? '关闭' : 'Close'} className="p-1 text-[#656B75] cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-5">

@@ -98,7 +98,7 @@ export default function PlaygroundChatBody({
           {/* Left Contender: Model A */}
           <div className="flex flex-col rounded-xl border border-[#355CFF]/30 dark:border-[#355CFF]/40 bg-[#EEF2FF]/30 dark:bg-[#242D48]/20 p-3 overflow-y-auto space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#355CFF]/20 dark:border-[#355CFF]/30 text-xs">
-              <span className="font-bold text-[#355CFF] dark:text-[#91A7FF] font-mono">
+              <span className="font-bold text-brand-active font-mono">
                 Model A: {playModel}
               </span>
               <div className="ui-meta font-mono space-x-2">
@@ -111,7 +111,7 @@ export default function PlaygroundChatBody({
                 {playReasoningOutput}
               </div>
             )}
-            <div className="text-xs text-[#202124] dark:text-[#F1F2F4] leading-relaxed">
+            <div className="text-xs text-primary leading-relaxed">
               {playOutput ? (
                 <MarkdownRenderer content={playOutput} lang={lang} />
               ) : (
@@ -123,9 +123,9 @@ export default function PlaygroundChatBody({
           </div>
 
           {/* Right Contender: Model B */}
-          <div className="flex flex-col rounded-xl border border-[#E4E6E9] dark:border-[#2C3038] bg-[#F0F1F2]/60 dark:bg-[#22252B]/40 p-3 overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E4E6E9] dark:border-[#2C3038] text-xs">
-              <span className="font-bold text-[#202124] dark:text-[#F1F2F4] font-mono">
+          <div className="flex flex-col rounded-xl border border-light bg-[#F0F1F2]/60 dark:bg-[#22252B]/40 p-3 overflow-y-auto space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-light text-xs">
+              <span className="font-bold text-primary font-mono">
                 Model B: {arenaModelB}
               </span>
               <div className="ui-meta font-mono space-x-2">

@@ -1,4 +1,4 @@
-import { Key, RefreshCw, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Key, RefreshCw, Eye, EyeOff, Sparkles, X } from 'lucide-react';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 export default function UserPasswordModal({
@@ -14,23 +14,25 @@ export default function UserPasswordModal({
         if (e.target === e.currentTarget) requestCloseReset();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="user-password-modal-title-1" className="relative bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
+      <div role="dialog" aria-modal="true" aria-labelledby="user-password-modal-title-1" className="relative bg-surface border border-light rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between border-b border-light pb-3">
           <div className="flex items-center space-x-2">
-            <Key className="w-5 h-5 text-[#355CFF] dark:text-[#91A7FF]" />
-            <h3 id="user-password-modal-title-1" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4]">{isZh ? '重置用户密码' : 'Reset User Password'}</h3>
+            <Key className="w-5 h-5 text-brand-active" />
+            <h3 id="user-password-modal-title-1" className="font-semibold text-base text-primary">{isZh ? '重置用户密码' : 'Reset User Password'}</h3>
           </div>
           <button
+            type="button"
             onClick={() => requestCloseReset()}
-            className="p-1 hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
+            aria-label={isZh ? '关闭' : 'Close'}
+            className="ui-icon-btn"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-[#656B75] dark:text-[#A1A7B0]">
+        <p className="text-xs text-secondary">
           {isZh ? '正在重置用户 ' : 'Resetting password for user '}
-          <span className="font-semibold text-[#202124] dark:text-[#F1F2F4]">[{resetTargetUser.username}]</span>
+          <span className="font-semibold text-primary">[{resetTargetUser.username}]</span>
           {isZh ? ' 的登录密码。' : '.'}
         </p>
         {isSelfPasswordReset && (
@@ -50,7 +52,7 @@ export default function UserPasswordModal({
         <form onSubmit={handleResetPassword} className="space-y-3">
           {isSelfPasswordReset && (
             <div>
-              <label className="text-xs font-medium text-[#202124] dark:text-[#F1F2F4]">
+              <label className="text-xs font-medium text-primary">
                 {isZh ? '当前登录密码 *' : 'Current Password *'}
               </label>
               <div className="relative mt-1">
@@ -75,11 +77,11 @@ export default function UserPasswordModal({
           )}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-medium text-[#202124] dark:text-[#F1F2F4]">{isZh ? '新密码 *' : 'New Password *'}</label>
+              <label className="text-xs font-medium text-primary">{isZh ? '新密码 *' : 'New Password *'}</label>
               <button
                 type="button"
                 onClick={() => setResetPassword(generateSecurePassword())}
-                className="text-xs text-[#355CFF] dark:text-[#91A7FF] hover:underline flex items-center space-x-1 cursor-pointer"
+                className="text-xs text-brand-active hover:underline flex items-center space-x-1 cursor-pointer"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>{isZh ? '随机生成' : 'Generate'}</span>

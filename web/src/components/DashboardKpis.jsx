@@ -9,7 +9,7 @@ export default function DashboardKpis({
       <div className="ui-card p-5 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <span className="ui-section-title">{isZh ? '累计调用量' : 'Total Requests'}</span>
-          <Zap className="w-4 h-4 text-[#656B75] dark:text-[#A1A7B0]" />
+          <Zap className="w-4 h-4 text-secondary" />
         </div>
         <div className="mt-2 ui-metric-number font-mono tabular-nums">
           {(stats.total_requests || 0).toLocaleString()}
@@ -19,7 +19,7 @@ export default function DashboardKpis({
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
             <span>SLA {slaAvailability}{slaAvailability === '—' ? '' : '%'}</span>
           </div>
-          <span className="text-[#355CFF] dark:text-[#91A7FF] font-semibold">{(currentRPM / 60).toFixed(1)} req/s</span>
+          <span className="text-brand-active font-semibold">{(currentRPM / 60).toFixed(1)} req/s</span>
         </div>
       </div>
 
@@ -27,14 +27,14 @@ export default function DashboardKpis({
       <div className="ui-card p-5 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <span className="ui-section-title">{isZh ? 'Token 总吞吐' : 'Total Tokens'}</span>
-          <Activity className="w-4 h-4 text-[#656B75] dark:text-[#A1A7B0]" />
+          <Activity className="w-4 h-4 text-secondary" />
         </div>
         <div className="mt-2 ui-metric-number font-mono tabular-nums">
           {(stats.total_tokens || 0).toLocaleString()}
         </div>
         <div className="ui-meta mt-2 flex items-center justify-between font-mono">
           <span>Prompt {tokenMetrics.promptPctStr} · Comp {tokenMetrics.compPctStr}</span>
-          <span className="text-[#355CFF] dark:text-[#91A7FF] font-semibold">{currentTPM >= 1000 ? `${(currentTPM / 1000).toFixed(1)}k` : currentTPM} TPM</span>
+          <span className="text-brand-active font-semibold">{currentTPM >= 1000 ? `${(currentTPM / 1000).toFixed(1)}k` : currentTPM} TPM</span>
         </div>
       </div>
 
@@ -42,10 +42,10 @@ export default function DashboardKpis({
       <div className="ui-card p-5 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <span className="ui-section-title">{isZh ? '平均首字延迟' : 'Avg TTFT'}</span>
-          <Clock className="w-4 h-4 text-[#656B75] dark:text-[#A1A7B0]" />
+          <Clock className="w-4 h-4 text-secondary" />
         </div>
         <div className="mt-2 ui-metric-number font-mono tabular-nums">
-          {Math.round(stats.avg_ttft_ms || 0)} <span className="text-sm font-normal text-[#656B75] dark:text-[#A1A7B0]">ms</span>
+          {Math.round(stats.avg_ttft_ms || 0)} <span className="text-sm font-normal text-secondary">ms</span>
         </div>
         <div className="ui-meta mt-2 font-mono">
           {percentiles.sampled > 0
@@ -58,7 +58,7 @@ export default function DashboardKpis({
       <div className="ui-card p-5 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <span className="ui-section-title">{isZh ? '累计消耗与节约' : 'Total Cost & Saved'}</span>
-          <DollarSign className="w-4 h-4 text-[#656B75] dark:text-[#A1A7B0]" />
+          <DollarSign className="w-4 h-4 text-secondary" />
         </div>
         <div className="mt-2 ui-metric-number font-mono tabular-nums">
           ¥{(stats.total_cost || 0).toFixed(4)}

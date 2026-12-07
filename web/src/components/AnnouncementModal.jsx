@@ -85,10 +85,10 @@ export default function AnnouncementModal({ isOpen, announcementId = null, onClo
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="announcement-editor-title" className="relative bg-white dark:bg-[#191B1F] rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto border border-[#E4E6E9] dark:border-[#2C3038] shadow-2xl">
-        <div className="px-6 py-4 border-b border-[#E4E6E9] dark:border-[#2C3038] flex items-start justify-between gap-3">
-          <div><h3 id="announcement-editor-title" className="font-semibold text-sm text-[#202124] dark:text-[#F1F2F4] flex items-center gap-2"><Megaphone className="w-4 h-4 text-[#355CFF]" />{announcementId ? (isZh ? '编辑公告' : 'Edit announcement') : (isZh ? '发布全站公告' : 'Publish announcement')}</h3>
-            <p className="text-xs text-[#656B75] dark:text-[#A1A7B0] mt-2">{isZh ? '每条公告独立保存。发布后进入全站时间线，草稿仅管理员可见。' : 'Posts are managed individually. Published posts appear on the timeline; drafts are visible to administrators.'}</p></div>
+      <div role="dialog" aria-modal="true" aria-labelledby="announcement-editor-title" className="relative bg-surface rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto border border-light shadow-2xl">
+        <div className="px-6 py-4 border-b border-light flex items-start justify-between gap-3">
+          <div><h3 id="announcement-editor-title" className="font-semibold text-sm text-primary flex items-center gap-2"><Megaphone className="w-4 h-4 text-[#355CFF]" />{announcementId ? (isZh ? '编辑公告' : 'Edit announcement') : (isZh ? '发布全站公告' : 'Publish announcement')}</h3>
+            <p className="text-xs text-secondary mt-2">{isZh ? '每条公告独立保存。发布后进入全站时间线，草稿仅管理员可见。' : 'Posts are managed individually. Published posts appear on the timeline; drafts are visible to administrators.'}</p></div>
           <button type="button" onClick={dismiss} disabled={submitting} aria-label={isZh ? '关闭' : 'Close'} className="p-1 text-[#656B75] cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={e => submit(e, 'published')} className="p-6 space-y-5">
@@ -97,7 +97,7 @@ export default function AnnouncementModal({ isOpen, announcementId = null, onClo
           {saveError && <p role="alert" className="text-xs text-rose-600">{saveError}</p>}
           <fieldset disabled={loading || !!loadError || submitting} className="space-y-5">
             <NotificationEditorFields value={value} onChange={edit} lang={lang} announcement />
-            <label className="flex items-center gap-2 text-xs text-[#656B75] dark:text-[#A1A7B0] cursor-pointer"><input type="checkbox" checked={value.show_banner} onChange={e => edit({ ...value, show_banner: e.target.checked })} className="accent-[#355CFF]" />{isZh ? '同时在页面顶部显示横幅提醒' : 'Also show a banner at the top of the page'}</label>
+            <label className="flex items-center gap-2 text-xs text-secondary cursor-pointer"><input type="checkbox" checked={value.show_banner} onChange={e => edit({ ...value, show_banner: e.target.checked })} className="accent-brand" />{isZh ? '同时在页面顶部显示横幅提醒' : 'Also show a banner at the top of the page'}</label>
             <div className="pt-2 flex items-center justify-end gap-2 flex-wrap">
               <button type="button" onClick={dismiss} className="ui-btn-secondary ui-btn-sm">{isZh ? '取消' : 'Cancel'}</button>
               <button type="button" onClick={e => submit(e, 'draft')} className="ui-btn-secondary ui-btn-sm">{published ? (isZh ? '撤回为草稿' : 'Withdraw to draft') : (isZh ? '保存草稿' : 'Save draft')}</button>

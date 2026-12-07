@@ -35,13 +35,13 @@ export default function SetupChecklist({
             {step.done ? <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-label={copy.operational} /> : <Circle className="w-4 h-4 text-slate-400 shrink-0" />}
             <div>
               <span>{step.label}</span>
-              {!step.done && <button type="button" onClick={step.onClick} className="mt-1 flex items-center gap-1 text-[#355CFF] dark:text-[#91A7FF] hover:underline">{step.action}<ArrowRight className="w-3 h-3" /></button>}
+              {!step.done && <button type="button" onClick={step.onClick} className="mt-1 flex items-center gap-1 text-brand-active hover:underline">{step.action}<ArrowRight className="w-3 h-3" /></button>}
             </div>
           </li>
         ))}
       </ol>
       {attention.tripped > 0 && <p className="ui-meta text-amber-700 dark:text-amber-300">{copy.checklistBreaker}</p>}
-      {attention.failed > 0 && <p className="ui-meta">{copy.checklistFailures} <button type="button" className="text-[#355CFF] dark:text-[#91A7FF] hover:underline" onClick={() => onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs')}>{copy.viewErrors}</button></p>}
+      {attention.failed > 0 && <p className="ui-meta">{copy.checklistFailures} <button type="button" className="text-brand-active hover:underline" onClick={() => onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs')}>{copy.viewErrors}</button></p>}
     </section>
   );
 }

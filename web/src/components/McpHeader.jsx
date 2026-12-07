@@ -11,7 +11,7 @@ export default function McpHeader({
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             {isZh ? 'Model Context Protocol (MCP) 广场' : 'Model Context Protocol (MCP) Hub'}
           </h1>
-          <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] border border-[#355CFF]/20 dark:border-[#91A7FF]/30">
+          <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-brand-selected text-brand-active border border-[#355CFF]/20 dark:border-[#91A7FF]/30">
             JSON-RPC 2.0
           </span>
         </div>
@@ -25,14 +25,14 @@ export default function McpHeader({
           onClick={() => handleOpenProbe(null)}
           className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs"
         >
-          <Radio className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+          <Radio className="w-3.5 h-3.5 text-brand-active" />
           {isZh ? '协议探针' : 'Protocol Probe'}
         </button>
         <button
           onClick={() => { setSelectedServerForConfig(null); setConfigModalOpen(true); }}
           className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs"
         >
-          <FileCode className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+          <FileCode className="w-3.5 h-3.5 text-brand-active" />
           {isZh ? '客户端配置' : 'Client Config'}
         </button>
         <button

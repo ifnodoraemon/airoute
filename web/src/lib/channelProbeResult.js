@@ -31,10 +31,10 @@ function notifyProbeSuccess(d, setProbeAlert, showToast, isZh) {
   setProbeAlert({
     type: isAuthWarning ? 'warning' : 'success',
     text: isAuthWarning
-      ? `⚠️ ${d.message}`
+      ? `${d.message}`
       : (isZh
-          ? `✨ 连通测试成功 (耗时: ${d.latency_ms}ms)！已自动匹配 [${d.type}] 引擎，获取到 ${d.models?.length || 0} 个在线模型并勾选对应协议。`
-          : `✨ Probe passed (${d.latency_ms}ms)! Auto-matched [${d.type}] engine, discovered ${d.models?.length || 0} models and checked protocols.`),
+          ? `连通测试成功 (耗时: ${d.latency_ms}ms)！已自动匹配 [${d.type}] 引擎，获取到 ${d.models?.length || 0} 个在线模型并勾选对应协议。`
+          : `Probe passed (${d.latency_ms}ms)! Auto-matched [${d.type}] engine, discovered ${d.models?.length || 0} models and checked protocols.`),
   });
   showToast(
     isAuthWarning
@@ -54,7 +54,7 @@ function notifyProbeFailure(data, probeData, unreachable, setProbeAlert, showToa
       : (isZh ? '无法连通指定上游服务，请检查网络连通性或服务端口' : 'Cannot connect to upstream endpoint, please check network or port'));
   setProbeAlert({
     type: 'error',
-    text: `❌ ${isZh ? '探测失败: ' : 'Probe failed: '}${failureText}`,
+    text: `${isZh ? '探测失败: ' : 'Probe failed: '}${failureText}`,
   });
   showToast(
     unreachable

@@ -104,8 +104,11 @@ func RegisterStaticRoutes(r *gin.Engine) {
 	// gets the same no-cache + ETag treatment as "/". StaticFS serves a file
 	// straight off the embedded FS without any revalidation policy, and it also
 	// registers a catch-all route that conflicts with the explicit /app route.
-	r.GET("/app", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/app/") })
+	redirectApp := func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/app/") }
+	r.GET("/app", redirectApp)
+	r.HEAD("/app", redirectApp)
 	r.GET("/app/", serveIndex)
+	r.HEAD("/app/", serveIndex)
 
 	// Hashed bundles. Aliased under both /assets (referenced by index.html) and
 	// /app/assets (relative references) so either form resolves.
@@ -121,14 +124,18 @@ func RegisterStaticRoutes(r *gin.Engine) {
 			c.Data(http.StatusOK, "image/x-icon", favIco)
 		}
 		static.GET("/favicon.ico", serveFavIco)
+		static.HEAD("/favicon.ico", serveFavIco)
 		static.GET("/app/favicon.ico", serveFavIco)
+		static.HEAD("/app/favicon.ico", serveFavIco)
 	}
 	if favSvg, err := fs.ReadFile(distFS, "dist/favicon.svg"); err == nil {
 		serveFavSvg := func(c *gin.Context) {
 			c.Data(http.StatusOK, "image/svg+xml", favSvg)
 		}
 		static.GET("/favicon.svg", serveFavSvg)
+		static.HEAD("/favicon.svg", serveFavSvg)
 		static.GET("/app/favicon.svg", serveFavSvg)
+		static.HEAD("/app/favicon.svg", serveFavSvg)
 	}
 	// Synchronous pre-paint theme/lang initializer served same-origin to honor CSP `script-src 'self'`.
 	if themeInit, err := fs.ReadFile(distFS, "dist/theme-init.js"); err == nil {
@@ -136,7 +143,9 @@ func RegisterStaticRoutes(r *gin.Engine) {
 			c.Data(http.StatusOK, "application/javascript; charset=utf-8", themeInit)
 		}
 		static.GET("/theme-init.js", serveThemeInit)
+		static.HEAD("/theme-init.js", serveThemeInit)
 		static.GET("/app/theme-init.js", serveThemeInit)
+		static.HEAD("/app/theme-init.js", serveThemeInit)
 	}
 
 	// SPA HTML5 History API fallback: return index.html for client-side routing

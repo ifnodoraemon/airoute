@@ -40,7 +40,7 @@ export default function CopilotMessages({
               {!isUser && (
                 <button
                   onClick={() => handleCopy(m.content, m.id)}
-                  className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] hover:text-[#202124] dark:hover:text-[#F1F2F4] shadow-2xs transition border border-[#E4E6E9] dark:border-[#2C3038] cursor-pointer"
+                  className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-subtle text-[#656B75] hover:text-primary shadow-2xs transition border border-light cursor-pointer"
                   title={isZh ? '复制内容' : 'Copy'}
                 >
                   {copiedId === m.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
@@ -94,18 +94,18 @@ export default function CopilotMessages({
 
               {/* 标准 Agent Harness 执行轨迹 (Tool Execution Steps) */}
               {!isUser && traceSteps.length > 0 && (
-                <div className="mb-3 rounded-xl border border-[#E4E6E9] dark:border-[#2C3038] bg-[#F7F7F5] dark:bg-[#22252B] overflow-hidden">
+                <div className="mb-3 rounded-xl border border-light bg-[#F7F7F5] dark:bg-[#22252B] overflow-hidden">
                   <button
                     type="button"
                     onClick={() => toggleTrace(m.id)}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-[#202124] dark:text-[#F1F2F4] hover:bg-[#F0F1F2] dark:hover:bg-[#2c3038] transition cursor-pointer"
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-primary hover:bg-[#F0F1F2] dark:hover:bg-[#2c3038] transition cursor-pointer"
                   >
                     <div className="flex items-center space-x-1.5">
-                      <Terminal className="w-3 h-3 text-[#355CFF] dark:text-[#91A7FF]" />
+                      <Terminal className="w-3 h-3 text-brand-active" />
                       <span>{isZh ? `工具调用 (${traceSteps.length})` : `Tool calls (${traceSteps.length})`}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-mono text-[#355CFF] dark:text-[#91A7FF]">
+                      <span className="text-xs font-mono text-brand-active">
                         {traceSteps.reduce((acc, s) => acc + (s.duration_ms || 0), 0)}ms
                       </span>
                       {isTraceOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -113,14 +113,14 @@ export default function CopilotMessages({
                   </button>
 
                   {isTraceOpen && (
-                    <div className="px-3 py-2 border-t border-[#E4E6E9] dark:border-[#2C3038] space-y-2 max-h-60 overflow-y-auto">
+                    <div className="px-3 py-2 border-t border-light space-y-2 max-h-60 overflow-y-auto">
                       {traceSteps.map((step, sIdx) => {
                         const stepKey = `${m.id}_step_${sIdx}`;
                         const isObsOpen = !!expandedStepObsIds[stepKey];
                         const isSuccess = step.status === 'success';
 
                         return (
-                          <div key={sIdx} className="rounded-lg bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] p-2 text-xs">
+                          <div key={sIdx} className="rounded-lg bg-surface border border-light p-2 text-xs">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center space-x-1.5 font-mono font-medium">
                                 {isSuccess ? (
@@ -128,9 +128,9 @@ export default function CopilotMessages({
                                 ) : (
                                   <AlertTriangle className="w-3 h-3 text-rose-500" />
                                 )}
-                                <span className="text-[#355CFF] dark:text-[#91A7FF] font-semibold">{step.tool}</span>
+                                <span className="text-brand-active font-semibold">{step.tool}</span>
                               </div>
-                              <div className="flex items-center gap-1 font-mono text-[#656B75] dark:text-[#A1A7B0] text-xs">
+                              <div className="flex items-center gap-1 font-mono text-secondary text-xs">
                                 <Clock className="w-2.5 h-2.5" />
                                 <span>{step.duration_ms || 0}ms</span>
                               </div>
@@ -138,17 +138,17 @@ export default function CopilotMessages({
 
                             {/* 参数概览 */}
                             {step.args && Object.keys(step.args).length > 0 && (
-                              <div className="mt-1 text-[#656B75] dark:text-[#A1A7B0] font-mono text-xs truncate">
+                              <div className="mt-1 text-secondary font-mono text-xs truncate">
                                 args: {JSON.stringify(step.args)}
                               </div>
                             )}
 
                             {/* 观察结果 (Observation) 折叠 */}
-                            <div className="mt-1.5 pt-1 border-t border-[#E4E6E9] dark:border-[#2C3038] flex items-center justify-between">
+                            <div className="mt-1.5 pt-1 border-t border-light flex items-center justify-between">
                               <button
                                 type="button"
                                 onClick={() => toggleStepObs(stepKey)}
-                                className="text-xs text-[#355CFF] dark:text-[#91A7FF] hover:underline flex items-center gap-0.5 cursor-pointer"
+                                className="text-xs text-brand-active hover:underline flex items-center gap-0.5 cursor-pointer"
                               >
                                 <span>{isObsOpen ? (isZh ? '收起观测数据' : 'Hide Observation') : (isZh ? '查看观测数据 (Observation)' : 'View Observation')}</span>
                                 {isObsOpen ? <ChevronDown className="w-2.5 h-2.5" /> : <ChevronRight className="w-2.5 h-2.5" />}
@@ -178,7 +178,7 @@ export default function CopilotMessages({
 
               {/* 交互式操作引导按钮 */}
               {m.actions && m.actions.length > 0 && (
-                <div className="mt-3.5 pt-2.5 border-t border-[#E4E6E9] dark:border-[#2C3038] flex flex-wrap gap-2">
+                <div className="mt-3.5 pt-2.5 border-t border-light flex flex-wrap gap-2">
                   {m.actions.map((act, i) => (
                     <button
                       key={i}
@@ -189,7 +189,7 @@ export default function CopilotMessages({
                           if (!isExpanded) onClose();
                         }
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] dark:bg-[#242D48] dark:hover:bg-[#2e3a5e] text-[#355CFF] dark:text-[#91A7FF] font-semibold text-xs flex items-center space-x-1.5 transition border border-[#355CFF]/20 dark:border-[#91A7FF]/30 cursor-pointer shadow-2xs"
+                      className="px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] dark:bg-[#242D48] dark:hover:bg-[#2e3a5e] text-brand-active font-semibold text-xs flex items-center space-x-1.5 transition border border-[#355CFF]/20 dark:border-[#91A7FF]/30 cursor-pointer shadow-2xs"
                     >
                       <span>{act.label}</span>
                       <ArrowRight className="w-3 h-3" />
@@ -203,8 +203,8 @@ export default function CopilotMessages({
       })}
 
       {isLoading && (
-        <div className="flex items-center space-x-2 text-xs text-[#656B75] dark:text-[#A1A7B0] py-2 px-1">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#355CFF] dark:text-[#91A7FF]" />
+        <div className="flex items-center space-x-2 text-xs text-secondary py-2 px-1">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand-active" />
           <span>{isZh ? '处理中…' : 'Working…'}</span>
         </div>
       )}

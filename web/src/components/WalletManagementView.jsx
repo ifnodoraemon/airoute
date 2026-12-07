@@ -56,7 +56,7 @@ export default function WalletManagementView({ adminUser, adminFetch, showToast,
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="ui-page-title flex items-center space-x-2">
-            <Wallet className="w-5 h-5 text-[#355CFF] dark:text-[#91A7FF]" />
+            <Wallet className="w-5 h-5 text-brand-active" />
             <span>{isZh ? '钱包与额度充值' : 'Wallet & Top-up'}</span>
           </h2>
           <p className="ui-page-subtitle">
@@ -66,13 +66,13 @@ export default function WalletManagementView({ adminUser, adminFetch, showToast,
 
         {/* Header Tabs for Admin */}
         {isAdmin && (
-          <div className="flex items-center space-x-2 p-1 bg-[#F0F1F2] dark:bg-[#22252B] rounded-xl border border-[#E4E6E9] dark:border-[#2C3038]">
+          <div className="flex items-center space-x-2 p-1 bg-subtle rounded-xl border border-light">
             <button
               onClick={() => setActiveTab('wallet')}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 cursor-pointer ${
                 activeTab === 'wallet'
-                  ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-xs'
-                  : 'text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4]'
+                  ? 'bg-surface text-brand-active shadow-xs'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <Wallet className="w-3.5 h-3.5" />
@@ -82,8 +82,8 @@ export default function WalletManagementView({ adminUser, adminFetch, showToast,
               onClick={() => setActiveTab('redemptions')}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center space-x-1.5 cursor-pointer ${
                 activeTab === 'redemptions'
-                  ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-xs'
-                  : 'text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4]'
+                  ? 'bg-surface text-brand-active shadow-xs'
+                  : 'text-secondary hover:text-primary'
               }`}
             >
               <Gift className="w-3.5 h-3.5" />

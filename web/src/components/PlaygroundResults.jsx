@@ -12,7 +12,7 @@ export default function PlaygroundResults({
   sttResult, systemPrompt, ttsAudioUrl, videoResult
 }) {
   return (
-    <div className="lg:col-span-2 bg-white dark:bg-[#111726] border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 flex flex-col h-[min(700px,calc(100vh-16rem))] min-h-[360px] shadow-sm">
+    <div className="lg:col-span-2 bg-surface border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 flex flex-col h-[min(700px,calc(100vh-16rem))] min-h-[360px] shadow-sm">
       {/* Header Action Bar */}
       <PlaygroundResultHeader {...{
         curlUnsupportedReason, handleCopyCurl, handleStopGeneration, isZh, playLoading, playModality, playMode,

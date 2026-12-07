@@ -10,7 +10,7 @@ export default function SkillCreateModal({
         if (e.target === e.currentTarget) setCreateModalOpen(false);
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="skill-create-modal-title-1" className="bg-white dark:bg-[#191B1F] rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="skill-create-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-linear-to-br from-amber-500 to-orange-600 text-white rounded-lg">

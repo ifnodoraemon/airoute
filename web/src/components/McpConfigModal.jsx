@@ -12,10 +12,10 @@ export default function McpConfigModal({
         if (e.target === e.currentTarget) setConfigModalOpen(false);
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="mcp-config-modal-title-1" className="bg-white dark:bg-[#191B1F] rounded-xl shadow-2xl border border-[#E4E6E9] dark:border-[#2C3038] max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-[#E4E6E9] dark:border-[#2C3038]">
+      <div role="dialog" aria-modal="true" aria-labelledby="mcp-config-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-light">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-50 dark:bg-blue-950/50 text-[#355CFF] dark:text-[#91A7FF] rounded-lg">
+            <div className="p-2 bg-blue-50 dark:bg-blue-950/50 text-brand-active rounded-lg">
               <FileCode className="w-5 h-5" />
             </div>
             <div>
@@ -38,14 +38,14 @@ export default function McpConfigModal({
         </div>
 
         {/* 注入鉴权 Token 凭证栏 */}
-        <div className="p-3 bg-[#F0F1F2] dark:bg-[#22252B] rounded-xl border border-[#E4E6E9] dark:border-[#2C3038] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
+        <div className="p-3 bg-subtle rounded-xl border border-light flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#355CFF] dark:text-[#91A7FF]" />
+            <Lock className="w-4 h-4 text-brand-active" />
             <div>
-              <span className="text-xs font-semibold text-[#202124] dark:text-[#F1F2F4]">
+              <span className="text-xs font-semibold text-primary">
                 {isZh ? '鉴权凭证注入 (Authorization Token / API Key)' : 'Auth Credential Injection (Token / API Key)'}
               </span>
-              <span className="hidden sm:inline text-xs text-[#656B75] dark:text-[#A1A7B0] ml-2">
+              <span className="hidden sm:inline text-xs text-secondary ml-2">
                 {isZh ? '(自动写入客户端配置文件与请求头)' : '(Injected into client configs & headers)'}
               </span>
             </div>
@@ -56,10 +56,10 @@ export default function McpConfigModal({
               value={configToken}
               onChange={(e) => setConfigToken(e.target.value)}
               placeholder="YOUR_AIROUTE_KEY"
-              className="px-2.5 py-1 text-xs font-mono rounded-sm border border-[#E4E6E9] dark:border-[#2C3038] bg-white dark:bg-[#191B1F] text-[#202124] dark:text-[#F1F2F4] min-w-[200px]"
+              className="px-2.5 py-1 text-xs font-mono rounded-sm border border-light bg-surface text-primary min-w-[200px]"
             />
           </div>
-          <p className="basis-full text-xs text-[#656B75] dark:text-[#A1A7B0]">
+          <p className="basis-full text-xs text-secondary">
             {isZh
               ? '列表里的 ak_… 是密钥 ID，只用于日志与工单识别，不能用于调用；明文仅在创建密钥时显示一次，遗失请新建一把。'
               : 'An ak_… value in the list is a key ID: it identifies the key in logs and tickets but cannot be used to call. The plaintext is shown once at creation — create a new key if it was lost.'}
@@ -67,7 +67,7 @@ export default function McpConfigModal({
         </div>
 
         {/* 客户端选择 Tabs */}
-        <div className="flex items-center gap-2 border-b border-[#E4E6E9] dark:border-[#2C3038] pb-2 overflow-x-auto">
+        <div className="flex items-center gap-2 border-b border-light pb-2 overflow-x-auto">
           {[
             { id: 'cursor', label: 'Cursor (.cursor/mcp.json)' },
             { id: 'claude', label: 'Claude Desktop' },
@@ -78,7 +78,7 @@ export default function McpConfigModal({
             <button
               key={c.id}
               onClick={() => setActiveConfigClient(c.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${activeConfigClient === c.id ? 'bg-[#355CFF] text-white shadow-2xs' : 'text-[#656B75] dark:text-[#A1A7B0] hover:bg-[#F0F1F2] dark:hover:bg-[#22252B]'}`}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${activeConfigClient === c.id ? 'bg-brand text-white shadow-2xs' : 'text-secondary hover:bg-subtle'}`}
             >
               {c.label}
             </button>
@@ -88,7 +88,7 @@ export default function McpConfigModal({
         {/* 配置代码预览与一键复制 */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-[#202124] dark:text-[#F1F2F4]">
+            <span className="text-xs font-medium text-primary">
               {activeConfigClient === 'cursor' && (isZh ? '配置文件位置: 项目根目录 .cursor/mcp.json' : 'Config path: project root .cursor/mcp.json')}
               {activeConfigClient === 'claude' && (isZh ? '配置文件位置: ~/Library/Application Support/Claude/claude_desktop_config.json' : 'Config path: ~/Library/Application Support/Claude/claude_desktop_config.json')}
               {activeConfigClient === 'cline' && (isZh ? '配置文件位置: Cline Settings -> MCP Servers' : 'Config path: Cline Settings -> MCP Servers')}
@@ -103,7 +103,7 @@ export default function McpConfigModal({
                              activeConfigClient === 'python' ? getPythonSnippet() : getCurlSnippet();
                 handleCopyText(code, 'client-config');
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#F0F1F2] dark:bg-[#22252B] text-[#202124] dark:text-[#F1F2F4] rounded-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-subtle text-primary rounded-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
               {copiedKey === 'client-config' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedKey === 'client-config' ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制配置' : 'Copy Config')}</span>
@@ -132,7 +132,7 @@ export default function McpConfigModal({
         <div className="flex justify-end pt-2">
           <button
             onClick={() => setConfigModalOpen(false)}
-            className="px-4 py-2 text-xs font-medium text-[#656B75] dark:text-[#A1A7B0] bg-[#F0F1F2] dark:bg-[#22252B] rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
+            className="px-4 py-2 text-xs font-medium text-secondary bg-subtle rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
           >
             {isZh ? '关闭' : 'Close'}
           </button>

@@ -1,16 +1,17 @@
+import { memo } from 'react';
 import { consoleTabTitle } from '../lib/consoleNavigation';
-import { useConsoleContext } from './ConsoleContext';
+import { useConsoleChromeContext } from './ConsoleContext';
 import { Search, Globe, LogOut, User, Sun, Moon, Menu, Megaphone } from 'lucide-react';
 import { navGroupForTab, navGroupLabel } from '../lib/navGroups';
 
 import NotificationBell from '../components/NotificationBell';
 
-export default function ConsoleHeader() {
+function ConsoleHeader() {
   const {
     adminUser, currentTab, handleLogout, isZh, lang, mobileMenuOpen, notificationCounts, setAccountModalTab,
     setCurrentTab, setEditingAnnouncementId, setMobileMenuOpen, setNotificationKind, setShowAccountModal,
     setShowAnnouncementModal, setShowCommandPalette, t, theme, toggleLang, toggleTheme,
-  } = useConsoleContext();
+  } = useConsoleChromeContext();
   const isAdmin = adminUser?.role === 'admin';
   const groupLabel = navGroupLabel(navGroupForTab(currentTab, isAdmin), isZh) || (isZh ? '文档' : 'Docs');
   return (
@@ -127,3 +128,6 @@ export default function ConsoleHeader() {
     </header>
   );
 }
+
+export default memo(ConsoleHeader);
+

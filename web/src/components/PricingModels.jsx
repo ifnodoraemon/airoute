@@ -12,8 +12,8 @@ export default function PricingModels({
     <div className="space-y-4">
       {/* Architecture Guidance Banner */}
       <div className="p-3.5 rounded-xl border border-[#355CFF]/20 bg-[#EEF2FF]/60 dark:bg-[#242D48]/40 flex items-start sm:items-center justify-between gap-3 text-xs">
-        <div className="flex items-center space-x-2.5 text-[#202124] dark:text-[#F1F2F4] min-w-0">
-          <Info className="w-4 h-4 text-[#355CFF] dark:text-[#91A7FF] shrink-0 mt-0.5 sm:mt-0" />
+        <div className="flex items-center space-x-2.5 text-primary min-w-0">
+          <Info className="w-4 h-4 text-brand-active shrink-0 mt-0.5 sm:mt-0" />
           <span>
             {isZh
               ? '这里配置客户调用费率。默认定价可叠加分组倍率；命中分组专属定价时直接使用该定价，不重复应用分组倍率。闲时优惠在此基础上计算。'
@@ -23,7 +23,7 @@ export default function PricingModels({
         <button
           type="button"
           onClick={() => setPricingSubTab('groups')}
-          className="shrink-0 text-[#355CFF] dark:text-[#91A7FF] font-semibold hover:underline inline-flex items-center space-x-1 cursor-pointer"
+          className="shrink-0 text-brand-active font-semibold hover:underline inline-flex items-center space-x-1 cursor-pointer"
         >
           <span>{isZh ? '配置分组倍率' : 'Configure Multipliers'}</span>
           <ArrowRight className="w-3 h-3" />
@@ -32,9 +32,9 @@ export default function PricingModels({
 
       <div className="ui-card overflow-hidden">
         {/* Group Filter Tabs & Tier Preview */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-3 border-b border-[#E4E6E9] dark:border-[#2C3038]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-3 border-b border-light">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-[#656B75] dark:text-[#A1A7B0] font-medium mr-1">{isZh ? '价格分组:' : 'Price Group:'}</span>
+            <span className="text-xs text-secondary font-medium mr-1">{isZh ? '价格分组:' : 'Price Group:'}</span>
             {[
               { id: 'all', label: isZh ? '全部规则' : 'All Rules' },
               ...availableGroups.map(g => ({
@@ -56,12 +56,12 @@ export default function PricingModels({
                   onClick={() => { setGroupFilter(tab.id); setSelectedKeys([]); }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center space-x-1.5 ${
                     isActive
-                      ? 'bg-[#355CFF] text-white shadow-xs'
-                      : 'bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] hover:text-[#202124] dark:hover:text-[#F1F2F4]'
+                      ? 'bg-brand text-white shadow-xs'
+                      : 'bg-subtle text-secondary hover:text-primary'
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[#E4E6E9] dark:bg-[#2C3038] text-[#656B75] dark:text-[#A1A7B0]'}`}>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[#E4E6E9] dark:bg-[#2C3038] text-secondary'}`}>
                     {count}
                   </span>
                 </button>
@@ -71,7 +71,7 @@ export default function PricingModels({
 
           {/* Rate Preview Tier Selector */}
           <div className="flex items-center space-x-2">
-            <span className="text-xs text-[#656B75] dark:text-[#A1A7B0] font-medium">{isZh ? '折算生效预览:' : 'Preview Tier:'}</span>
+            <span className="text-xs text-secondary font-medium">{isZh ? '折算生效预览:' : 'Preview Tier:'}</span>
             <select
               value={tierPreviewGroup}
               onChange={(e) => setTierPreviewGroup(e.target.value)}

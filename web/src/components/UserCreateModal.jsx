@@ -14,11 +14,11 @@ export default function UserCreateModal({
         if (e.target === e.currentTarget) requestCloseAddUser();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="user-create-modal-title-1" className="relative bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-6 max-w-md w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
+      <div role="dialog" aria-modal="true" aria-labelledby="user-create-modal-title-1" className="relative bg-surface border border-light rounded-xl p-6 max-w-md w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between border-b border-light pb-3">
           <div className="flex items-center space-x-2">
-            <UserPlus className="w-5 h-5 text-[#355CFF] dark:text-[#91A7FF]" />
-            <h3 id="user-create-modal-title-1" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4]">{isZh ? '创建新用户账号' : 'Create User Account'}</h3>
+            <UserPlus className="w-5 h-5 text-brand-active" />
+            <h3 id="user-create-modal-title-1" className="font-semibold text-base text-primary">{isZh ? '创建新用户账号' : 'Create User Account'}</h3>
           </div>
           <button
             type="button"
@@ -39,7 +39,7 @@ export default function UserCreateModal({
 
         <form onSubmit={handleCreateUser} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '登录用户名 *' : 'Username *'}</label>
+            <label className="block text-xs font-medium text-primary mb-1">{isZh ? '登录用户名 *' : 'Username *'}</label>
             <input
               type="text"
               required
@@ -51,7 +51,7 @@ export default function UserCreateModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '绑定邮箱 (选填)' : 'Email (Optional)'}</label>
+            <label className="block text-xs font-medium text-primary mb-1">{isZh ? '绑定邮箱 (选填)' : 'Email (Optional)'}</label>
             <input
               type="email"
               value={newEmail}
@@ -63,11 +63,11 @@ export default function UserCreateModal({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-medium text-[#202124] dark:text-[#F1F2F4]">{isZh ? '登录密码 *' : 'Password *'}</label>
+              <label className="text-xs font-medium text-primary">{isZh ? '登录密码 *' : 'Password *'}</label>
               <button
                 type="button"
                 onClick={() => setNewPassword(generateSecurePassword())}
-                className="text-xs text-[#355CFF] dark:text-[#91A7FF] hover:underline flex items-center space-x-1 cursor-pointer"
+                className="text-xs text-brand-active hover:underline flex items-center space-x-1 cursor-pointer"
               >
                 <Sparkles className="w-3 h-3" />
                 <span>{isZh ? '随机生成' : 'Generate'}</span>
@@ -94,7 +94,7 @@ export default function UserCreateModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '权限角色' : 'Role'}</label>
+              <label className="block text-xs font-medium text-primary mb-1">{isZh ? '权限角色' : 'Role'}</label>
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value)}
@@ -106,7 +106,7 @@ export default function UserCreateModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '初始状态' : 'Initial Status'}</label>
+              <label className="block text-xs font-medium text-primary mb-1">{isZh ? '初始状态' : 'Initial Status'}</label>
               <select
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value)}
@@ -120,7 +120,7 @@ export default function UserCreateModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '初始额度 (CNY)' : 'Initial Balance (CNY)'}</label>
+              <label className="block text-xs font-medium text-primary mb-1">{isZh ? '初始额度 (CNY)' : 'Initial Balance (CNY)'}</label>
               <input
                 type="number"
                 step="0.01"
@@ -132,7 +132,7 @@ export default function UserCreateModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">{isZh ? '账号保障分组 (Tier)' : 'Account Tier'}</label>
+              <label className="block text-xs font-medium text-primary mb-1">{isZh ? '账号保障分组 (Tier)' : 'Account Tier'}</label>
               <div className="space-y-1.5">
                 <select
                   value={allAvailableGroups.includes(newGroupName) ? newGroupName : '__custom__'}

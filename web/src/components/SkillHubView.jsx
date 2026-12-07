@@ -96,7 +96,7 @@ export default function SkillHubView({ adminFetch, onCopy, onTrial, showToast, l
       </div>
 
       {/* 核心指标与规格看板 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#191B1F] shadow-xs">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-surface shadow-xs">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60 flex items-center justify-center shrink-0 shadow-2xs">
             <Workflow className="w-6 h-6" />
@@ -110,7 +110,7 @@ export default function SkillHubView({ adminFetch, onCopy, onTrial, showToast, l
         </div>
 
         <div className="flex items-center gap-4 border-t md:border-t-0 md:border-l border-slate-100 dark:border-slate-800/80 pt-4 md:pt-0 md:pl-6">
-          <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] border border-[#355CFF]/20 dark:border-[#91A7FF]/30 flex items-center justify-center shrink-0 shadow-2xs">
+          <div className="w-12 h-12 rounded-2xl bg-brand-selected text-brand-active border border-[#355CFF]/20 dark:border-[#91A7FF]/30 flex items-center justify-center shrink-0 shadow-2xs">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
@@ -140,7 +140,7 @@ export default function SkillHubView({ adminFetch, onCopy, onTrial, showToast, l
       </div>
 
       {/* 搜索与分类导航 */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-white dark:bg-[#191B1F] p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-surface p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none px-1">
           {categories.map(cat => {
             const Icon = cat.icon;
@@ -178,14 +178,14 @@ export default function SkillHubView({ adminFetch, onCopy, onTrial, showToast, l
       {loading && skills.length === 0 ? (
         // Without this the list rendered "No matching Agent Skills found" while the
         // first request was still in flight, which reads as a broken catalogue.
-        <div className="p-16 text-center bg-white dark:bg-[#191B1F] rounded-2xl border border-slate-200 dark:border-slate-800">
-          <RefreshCw className="w-8 h-8 text-[#355CFF] dark:text-[#91A7FF] mx-auto mb-3 animate-spin" />
+        <div className="p-16 text-center bg-surface rounded-2xl border border-slate-200 dark:border-slate-800">
+          <RefreshCw className="w-8 h-8 text-brand-active mx-auto mb-3 animate-spin" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
             {isZh ? '正在加载 Agent 技能…' : 'Loading Agent Skills…'}
           </p>
         </div>
       ) : filteredSkills.length === 0 ? (
-        <div className="p-16 text-center bg-white dark:bg-[#191B1F] rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
+        <div className="p-16 text-center bg-surface rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
           <Sparkles className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
             {isZh ? '未找到匹配的 Agent 技能' : 'No matching Agent Skills found'}

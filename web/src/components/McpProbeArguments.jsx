@@ -12,7 +12,7 @@ export default function McpProbeArguments({
           <button
             type="button"
             onClick={() => handleSelectTool('airoute_data_redact')}
-            className="text-xs text-[#355CFF] dark:text-[#91A7FF] hover:underline"
+            className="text-xs text-brand-active hover:underline"
           >
             {isZh ? '敏感脱敏' : 'Redaction'}
           </button>
@@ -54,7 +54,7 @@ export default function McpProbeArguments({
         rows="3"
         value={probeToolArgs}
         onChange={(e) => setProbeToolArgs(e.target.value)}
-        className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-[#E4E6E9] dark:border-[#2C3038] bg-[#111214] text-gray-100"
+        className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-light bg-[#111214] text-gray-100"
       />
     </div>
   );

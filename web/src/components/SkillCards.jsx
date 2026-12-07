@@ -16,7 +16,7 @@ export default function SkillCards({
             key={skill.id}
             className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${
               skill.enabled
-                ? 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#191B1F] shadow-xs hover:shadow-md'
+                ? 'border-slate-200/80 dark:border-slate-800 bg-surface shadow-xs hover:shadow-md'
                 : 'border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-900/30 opacity-75'
             }`}
           >
@@ -102,7 +102,7 @@ export default function SkillCards({
                 </button>
                 <button
                   onClick={() => { setSelectedSkillForGuide(skill); setClientGuideModalOpen(true); }}
-                  className="ui-btn ui-btn-sm border border-[#355CFF]/30 dark:border-[#91A7FF]/30 bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] shadow-2xs"
+                  className="ui-btn ui-btn-sm border border-[#355CFF]/30 dark:border-[#91A7FF]/30 bg-brand-selected text-brand-active hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] shadow-2xs"
                 >
                   <Terminal className="w-3.5 h-3.5" />
                   <span>{isZh ? '接入' : 'Connect'}</span>

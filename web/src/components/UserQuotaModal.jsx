@@ -12,11 +12,11 @@ export default function UserQuotaModal({
         if (e.target === e.currentTarget) requestCloseQuota();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="user-quota-modal-title-1" className="relative bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
+      <div role="dialog" aria-modal="true" aria-labelledby="user-quota-modal-title-1" className="relative bg-surface border border-light rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between border-b border-light pb-3">
           <div className="flex items-center space-x-2">
-            <Coins className="w-5 h-5 text-[#355CFF] dark:text-[#91A7FF]" />
-            <h3 id="user-quota-modal-title-1" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4]">{isZh ? '调整用户可用额度' : 'Adjust User Quota / Balance'}</h3>
+            <Coins className="w-5 h-5 text-brand-active" />
+            <h3 id="user-quota-modal-title-1" className="font-semibold text-base text-primary">{isZh ? '调整用户可用额度' : 'Adjust User Quota / Balance'}</h3>
           </div>
           <button
             type="button"
@@ -28,9 +28,9 @@ export default function UserQuotaModal({
           </button>
         </div>
 
-        <div className="p-3 bg-[#F0F1F2]/60 dark:bg-[#22252B]/60 rounded-lg border border-[#E4E6E9] dark:border-[#2C3038] text-xs space-y-1">
-          <div className="ui-meta">{isZh ? '目标用户:' : 'Target User:'} <span className="font-semibold text-[#202124] dark:text-[#F1F2F4]">{quotaTargetUser.username}</span></div>
-          <div className="ui-meta">{isZh ? '当前余额:' : 'Current Balance:'} <span className="font-semibold font-mono text-[#355CFF] dark:text-[#91A7FF]">¥ {Number(quotaTargetUser.balance || 0).toFixed(2)}</span></div>
+        <div className="p-3 bg-subtle/60 rounded-lg border border-light text-xs space-y-1">
+          <div className="ui-meta">{isZh ? '目标用户:' : 'Target User:'} <span className="font-semibold text-primary">{quotaTargetUser.username}</span></div>
+          <div className="ui-meta">{isZh ? '当前余额:' : 'Current Balance:'} <span className="font-semibold font-mono text-brand-active">¥ {Number(quotaTargetUser.balance || 0).toFixed(2)}</span></div>
         </div>
 
         {quotaModalError && (
@@ -40,12 +40,12 @@ export default function UserQuotaModal({
         )}
 
         <form onSubmit={handleAdjustQuota} className="space-y-3">
-          <div className="grid grid-cols-2 gap-1 bg-[#F0F1F2] dark:bg-[#22252B] p-1 rounded-lg border border-[#E4E6E9] dark:border-[#2C3038] text-xs font-medium">
+          <div className="grid grid-cols-2 gap-1 bg-subtle p-1 rounded-lg border border-light text-xs font-medium">
             <button
               type="button"
               onClick={() => setQuotaMode('delta')}
               className={`py-1.5 rounded-md transition cursor-pointer ${
-                quotaMode === 'delta' ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-xs font-semibold' : 'text-[#656B75] dark:text-[#A1A7B0]'
+                quotaMode === 'delta' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
               }`}
             >
               {isZh ? '增减额度 (+/-)' : 'Add/Deduct (+/-)'}
@@ -54,7 +54,7 @@ export default function UserQuotaModal({
               type="button"
               onClick={() => setQuotaMode('exact')}
               className={`py-1.5 rounded-md transition cursor-pointer ${
-                quotaMode === 'exact' ? 'bg-white dark:bg-[#191B1F] text-[#355CFF] dark:text-[#91A7FF] shadow-xs font-semibold' : 'text-[#656B75] dark:text-[#A1A7B0]'
+                quotaMode === 'exact' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
               }`}
             >
               {isZh ? '设定确切余额' : 'Set Exact Balance'}
@@ -62,7 +62,7 @@ export default function UserQuotaModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#202124] dark:text-[#F1F2F4] mb-1">
+            <label className="block text-xs font-medium text-primary mb-1">
               {quotaMode === 'delta' ? (isZh ? '调整额度数值 (可输入负数扣除)' : 'Adjustment Amount (negative to deduct)') : (isZh ? '设定新的账户余额' : 'New Account Balance')}
             </label>
             <input
@@ -85,7 +85,7 @@ export default function UserQuotaModal({
                   setQuotaMode('delta');
                   setQuotaValue(String(num));
                 }}
-                className="px-2 py-1 bg-[#F0F1F2] dark:bg-[#22252B] hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] rounded-md text-xs font-medium text-[#202124] dark:text-[#F1F2F4] cursor-pointer"
+                className="px-2 py-1 bg-subtle hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] rounded-md text-xs font-medium text-primary cursor-pointer"
               >
                 +{num}
               </button>

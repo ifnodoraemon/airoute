@@ -69,7 +69,7 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
       }} />
 
       {/* 搜索与分类导航 */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-white dark:bg-[#191B1F] p-2.5 rounded-2xl border border-slate-200/80 dark:border-[#2C3038] shadow-2xs">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-surface p-2.5 rounded-2xl border border-slate-200/80 dark:border-[#2C3038] shadow-2xs">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none px-1">
           {categories.map(cat => {
             const Icon = cat.icon;
@@ -78,7 +78,7 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-xl whitespace-nowrap transition-all ${active ? 'bg-[#355CFF] text-white shadow-xs font-semibold' : 'text-[#656B75] dark:text-[#A1A7B0] hover:bg-[#F0F1F2] dark:hover:bg-[#22252B]'}`}
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-xl whitespace-nowrap transition-all ${active ? 'bg-brand text-white shadow-xs font-semibold' : 'text-secondary hover:bg-subtle'}`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{cat.name}</span>
@@ -88,22 +88,22 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
         </div>
 
         <div className="relative min-w-[240px] px-1">
-          <Search className="w-4 h-4 text-[#656B75] dark:text-[#A1A7B0] absolute left-3.5 top-2.5" />
+          <Search className="w-4 h-4 text-secondary absolute left-3.5 top-2.5" />
           <input
             type="text"
             placeholder={isZh ? '搜索 MCP 服务或能力...' : 'Search MCP servers or tools...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-[#E4E6E9] dark:border-[#2C3038] bg-[#F7F7F5] dark:bg-[#22252B] text-[#202124] dark:text-[#F1F2F4] placeholder-[#656B75] dark:placeholder-[#A1A7B0] focus:outline-none focus:ring-1 focus:ring-[#355CFF] shadow-2xs"
+            className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-light bg-[#F7F7F5] dark:bg-[#22252B] text-primary placeholder-secondary focus:outline-none focus:ring-1 focus:ring-[#355CFF] shadow-2xs"
           />
         </div>
       </div>
 
       {/* MCP 服务卡片列表 */}
       {filteredServers.length === 0 ? (
-        <div className="p-16 text-center bg-white dark:bg-[#191B1F] rounded-2xl border border-dashed border-[#E4E6E9] dark:border-[#2C3038] shadow-2xs">
+        <div className="p-16 text-center bg-surface rounded-2xl border border-dashed border-light shadow-2xs">
           <Cpu className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-[#202124] dark:text-[#F1F2F4]">
+          <p className="text-sm font-semibold text-primary">
             {isZh ? '未找到匹配的 MCP 服务' : 'No matching MCP servers found'}
           </p>
           <p className="ui-meta mt-1.5">
