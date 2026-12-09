@@ -1,5 +1,6 @@
 import useUrlFilters from './useUrlFilters';
 import { LOG_PAGE_SIZE } from './useLogsData';
+import { normalizeCorrelationField } from '../lib/logsQueryParams';
 
 const DEFAULT_FILTERS = {
   q: '', range: 'all', start: '', end: '', session: '', correlation_type: 'session_id',
@@ -21,6 +22,15 @@ export default function useConsoleLogFilters() {
     customEndTime: logFilters.end,
     setCustomEndTime: (value) => setLogFilters({ end: value }),
     sessionFilter: logFilters.session,
-    setSessionFilter: (value, type = 'session_id') => setLogFilters({ session: value, correlation_type: type }),
+    setSessionFilter: (value, type = 'session_id') => setLogFilters({
+      session: value,
+      correlation_type: value ? normalizeCorrelationField(type) : 'session_id',
+      page: '1',
+    }),
+    focusSessionFilter: (value, type = 'session_id') => setLogFilters({
+      ...DEFAULT_FILTERS,
+      session: value,
+      correlation_type: value ? normalizeCorrelationField(type) : 'session_id',
+    }),
   };
 }

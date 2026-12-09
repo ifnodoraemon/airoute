@@ -55,7 +55,10 @@ export function useLogsData({ filters, showToast, isZh }) {
         session: filters.session,
         start: filters.start,
         end: filters.end,
-        current: filtersRef.current || {},
+        current: {
+          ...(filtersRef.current || {}),
+          correlation_type: filters.correlation_type ?? filtersRef.current?.correlation_type,
+        },
         override,
         currentOffset: logOffsetRef.current,
         pageSize: LOG_PAGE_SIZE,
@@ -95,8 +98,8 @@ export function useLogsData({ filters, showToast, isZh }) {
         setLogLoading(false);
       }
     }
-    // The four date/range values are intentional dependencies (see header note).
-  }, [filters.range, filters.session, filters.start, filters.end, isZh]);
+    // The filter values above are intentional dependencies (see header note).
+  }, [filters.range, filters.session, filters.correlation_type, filters.start, filters.end, isZh]);
 
   const fetchAllLogsForExport = useCallback(async (maxRows = EXPORT_MAX_ROWS, onProgress) => {
     const generation = generationRef.current;

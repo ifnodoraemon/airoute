@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { correlationFilterLabel } from '../../lib/logsQueryParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35';
 
@@ -119,6 +120,7 @@ export default function LogsHeaderToolbar({
   keyIdFilter,
   onClearKeyFilter,
   sessionFilter,
+  correlationType = 'session_id',
   setSessionFilter,
   logFilter,
   setLogFilter,
@@ -214,7 +216,7 @@ export default function LogsHeaderToolbar({
 
             {sessionFilter && (
               <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-brand-selected border border-brand/30 text-xs text-brand-active animate-in fade-in">
-                <span className="text-xs text-secondary">{isZh ? '已锁定链路:' : 'Locked Trace:'}</span>
+                <span className="text-xs text-secondary">{isZh ? '已锁定' : 'Locked'} {correlationFilterLabel(correlationType, isZh)}:</span>
                 <span className="font-mono font-semibold max-w-[140px] truncate">{sessionFilter}</span>
                 <button
                   type="button"

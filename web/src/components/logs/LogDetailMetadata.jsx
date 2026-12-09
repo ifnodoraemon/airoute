@@ -70,7 +70,7 @@ export default function LogDetailMetadata({
           onCopy={onCopyValue}
           actionLabel={onFilterBySession ? (isZh ? '追踪全链路' : 'Trace Flow') : null}
           onAction={onFilterBySession ? () => {
-            onFilterBySession(log.trace_id);
+            onFilterBySession(log.trace_id, 'trace_id');
             onClose();
           } : null}
         />
@@ -97,7 +97,7 @@ export default function LogDetailMetadata({
             onCopy={onCopyValue}
             actionLabel={onFilterBySession ? (isZh ? '筛选此会话' : 'Filter Session') : null}
             onAction={onFilterBySession ? () => {
-              onFilterBySession(log.session_id);
+              onFilterBySession(log.session_id, 'session_id');
               onClose();
             } : null}
           />

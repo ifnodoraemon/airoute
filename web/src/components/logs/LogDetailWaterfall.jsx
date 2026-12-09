@@ -112,7 +112,7 @@ export default function LogDetailWaterfall({
           <button
             type="button"
             onClick={() => {
-              onFilterBySession(log.trace_id);
+              onFilterBySession(log.trace_id, 'trace_id');
               onClose();
             }}
             className={`px-2.5 py-1 rounded-lg bg-surface hover:bg-subtle text-primary text-xs font-medium border border-light transition flex items-center space-x-1.5 shadow-2xs cursor-pointer ${FOCUS_RING}`}

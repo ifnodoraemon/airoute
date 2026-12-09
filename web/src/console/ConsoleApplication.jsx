@@ -17,14 +17,15 @@ import { apiFetch } from '../api/client';
 
 import { I18nContext } from '../i18n';
 import { inferClientModality } from '../lib/modelModality';
+import { correlationFilterLabel, normalizeCorrelationField } from '../lib/logsQueryParams';
 
 export default function ConsoleApplication() {
   const {
     activeLogDetail, activeQuickKey, adminUser, announcementRefreshKey, authTab, closeMobileMenu, copyToClipboard, curlExportCmd, dismissToast,
-    handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
-    resetWorkspaceState, restoringSession, setAccountModalTab, setActiveLogDetail, setActiveQuickKey,
+    focusSessionFilter, handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
+    resetOffset, resetWorkspaceState, restoringSession, setAccountModalTab, setActiveLogDetail, setActiveQuickKey,
     setCurlExportCmd, setCurrentTab, setLang, setNotificationKind, setPlayModality, setPlayModel,
-    setPlaygroundScenario, setSessionFilter, setShowAccountModal, setTraceSnapshotId,
+    setPlaygroundScenario, setShowAccountModal, setTraceSnapshotId,
     setViewMode, showToast, signIn, t, theme, toast, toggleLang, toggleTheme, viewMode
   } = useConsoleContext();
   if (restoringSession && viewMode === 'console') return <ViewLoader lang={lang} />;
@@ -96,13 +97,16 @@ export default function ConsoleApplication() {
           onCopy={(txt) => {
             copyToClipboard(txt);
           }}
-          onFilterBySession={(sid) => {
+          onFilterBySession={(sid, field = 'session_id') => {
             // Only update the filter state: the logs-tab effect owns the fetch
             // and resets the page cursor. Fetching here as well issued the same
             // query twice on every click.
-            setSessionFilter(sid, 'trace_id');
+            const correlationType = normalizeCorrelationField(field);
+            focusSessionFilter(sid, correlationType);
+            resetOffset();
             setCurrentTab('logs');
-            showToast(isZh ? `已按 Trace ID: ${sid} 筛选` : `Filtered by Trace ID: ${sid}`, 'info');
+            const label = correlationFilterLabel(correlationType, isZh);
+            showToast(isZh ? `已按 ${label}: ${sid} 筛选` : `Filtered by ${label}: ${sid}`, 'info');
           }}
           onOpenTrace={adminUser?.role === 'admin' ? ((value, field = 'trace_id') => setTraceSnapshotId({ value, field })) : undefined}
           onDeleteLog={adminUser?.role === 'admin' ? handleDeleteSingleLog : undefined}

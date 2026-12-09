@@ -192,4 +192,53 @@ describe('LogsView', () => {
     fireEvent.click(screen.getByText('网关内核运行日志'));
     expect(screen.getByText(/网关系统运行日志 \(Live Tail\)/)).toBeInTheDocument();
   });
+
+  it('labels locked correlation filters by session_id vs trace_id', () => {
+    const { rerender } = setup({
+      sessionFilter: 'ctx_abc',
+      logFilters: {
+        q: '', range: 'all', start: '', end: '', session: 'ctx_abc', correlation_type: 'session_id',
+        model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all',
+      },
+    });
+    expect(screen.getByText('已锁定 会话 ID:')).toBeInTheDocument();
+    expect(screen.getByText('会话 ID: ctx_abc')).toBeInTheDocument();
+
+    rerender(
+      <LogsView
+        sessionFilter="tr-1"
+        setSessionFilter={vi.fn()}
+        logFilter=""
+        setLogFilter={vi.fn()}
+        logFilters={{
+          q: '', range: 'all', start: '', end: '', session: 'tr-1', correlation_type: 'trace_id',
+          model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all',
+        }}
+        setLogFilters={vi.fn()}
+        fetchLogs={vi.fn()}
+        logLoading={false}
+        handleClearLogs={vi.fn()}
+        timeRange="all"
+        setTimeRange={vi.fn()}
+        customStartTime=""
+        setCustomStartTime={vi.fn()}
+        customEndTime=""
+        setCustomEndTime={vi.fn()}
+        selectedLogIds={[]}
+        setSelectedLogIds={vi.fn()}
+        handleBatchDeleteLogs={vi.fn()}
+        filteredLogs={[]}
+        logsLength={0}
+        onExportAll={vi.fn()}
+        onLogPageChange={vi.fn()}
+        setActiveLogDetail={vi.fn()}
+        showToast={vi.fn()}
+        handleDeleteSingleLog={vi.fn()}
+        isAdmin
+        lang="zh"
+      />
+    );
+    expect(screen.getByText('已锁定 Trace ID:')).toBeInTheDocument();
+    expect(screen.getByText('Trace ID: tr-1')).toBeInTheDocument();
+  });
 });

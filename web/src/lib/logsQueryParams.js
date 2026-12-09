@@ -14,6 +14,13 @@ export function normalizeCorrelationField(value) {
   return CORRELATION_FIELDS.includes(value) ? value : 'session_id';
 }
 
+export function correlationFilterLabel(value, isZh) {
+  const field = normalizeCorrelationField(value);
+  if (field === 'trace_id') return 'Trace ID';
+  if (field === 'chat_id') return isZh ? '对话 ID' : 'Chat ID';
+  return isZh ? '会话 ID' : 'Session ID';
+}
+
 export function normalizeLogFacets(facets) {
   return {
     models: Array.isArray(facets?.models) ? facets.models : [],

@@ -1,4 +1,5 @@
 import { Filter, RotateCcw, X } from 'lucide-react';
+import { correlationFilterLabel } from '../../lib/logsQueryParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35';
 
@@ -26,6 +27,7 @@ export default function LogsActiveFiltersBar({
   logFilter,
   setLogFilter,
   sessionFilter,
+  correlationType = 'session_id',
   setSessionFilter,
   onResetFilters,
 }) {
@@ -94,8 +96,8 @@ export default function LogsActiveFiltersBar({
     },
     Boolean(sessionFilter) && {
       key: 'session',
-      label: `${isZh ? 'Trace/会话:' : 'Trace:'} ${sessionFilter}`,
-      clearTitle: isZh ? '清除链路筛选' : 'Clear trace filter',
+      label: `${correlationFilterLabel(correlationType, isZh)}: ${sessionFilter}`,
+      clearTitle: isZh ? '清除关联筛选' : 'Clear correlation filter',
       tone: CHIP_TONES.brand,
       mono: true,
       onClear: () => setSessionFilter(''),

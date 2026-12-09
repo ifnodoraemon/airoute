@@ -82,6 +82,7 @@ export default function LogsView({
         keyIdFilter={state.filters.key_id}
         onClearKeyFilter={() => state.setFilters({ key_id: '' })}
         sessionFilter={sessionFilter}
+        correlationType={state.filters.correlation_type}
         setSessionFilter={setSessionFilter}
         logFilter={logFilter}
         setLogFilter={setLogFilter}
@@ -101,7 +102,7 @@ export default function LogsView({
         <SystemLogConsole
           lang={lang}
           showToast={showToast}
-          initialTraceId={sessionFilter || ''}
+          initialTraceId={state.filters.correlation_type === 'trace_id' ? (sessionFilter || '') : ''}
         />
       ) : (
         <>
@@ -151,6 +152,7 @@ export default function LogsView({
               logFilter={logFilter}
               setLogFilter={setLogFilter}
               sessionFilter={sessionFilter}
+              correlationType={state.filters.correlation_type}
               setSessionFilter={setSessionFilter}
               onResetFilters={state.handleResetFilters}
             />
