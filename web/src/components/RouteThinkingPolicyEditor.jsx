@@ -31,11 +31,16 @@ export default function RouteThinkingPolicyEditor({ policy, onChange, availabili
       } : {}),
     });
   };
+  // Allowing every mode is the same as no restriction, so store it as null.
+  const toggleOff = (checked) => {
+    const next = ['auto', ...(availability.on.length ? ['on'] : []), ...(checked ? ['off'] : [])];
+    update({ allowed_modes: ['auto', 'on', 'off'].every((value) => next.includes(value)) ? null : next });
+  };
   return (
     <section className="border-t pt-8 space-y-7" aria-label={isZh ? '对外思考能力' : 'Public thinking capabilities'}>
       <h4 className="font-semibold">{isZh ? '思考能力' : 'Thinking capabilities'}</h4>
       <label className="flex items-center gap-3 py-1" title={availability.off.map((item) => item.channel_name).join(' / ')}>
-        <input type="checkbox" aria-label={isZh ? '对外支持关闭思考' : 'Allow disabling thinking'} checked={availability.off.length > 0 && offAllowed} disabled={!availability.off.length && !policy.allowed_modes?.includes('off')} onChange={(event) => update({ allowed_modes: event.target.checked ? ['auto', ...(availability.on.length ? ['on'] : []), 'off'] : ['auto', ...(availability.on.length ? ['on'] : [])] })} />
+        <input type="checkbox" aria-label={isZh ? '对外支持关闭思考' : 'Allow disabling thinking'} checked={availability.off.length > 0 && offAllowed} disabled={!availability.off.length && !policy.allowed_modes?.includes('off')} onChange={(event) => toggleOff(event.target.checked)} />
         {isZh ? '支持关闭思考' : 'Can disable thinking'}
       </label>
       <div className="space-y-4">

@@ -58,7 +58,7 @@ func TestThinkingCannotBeSilentlyDisabledOrBypassPolicy(t *testing.T) {
 	require.ErrorContains(t, err, "medium")
 	req := &model.ChatCompletionRequest{Model: "alias", Extra: model.ExtraFields{"reasoning_effort": json.RawMessage(`"high"`)}}
 	_, err = ResolveThinkingIntent(req, &model.ThinkingPolicy{DefaultMode: "on", AllowedEfforts: []string{"low"}})
-	require.ErrorContains(t, err, "cannot bypass")
+	require.ErrorContains(t, err, "forbidden")
 	legacy, err := PrepareThinkingRequest(req, ch)
 	require.NoError(t, err)
 	require.Same(t, req, legacy)

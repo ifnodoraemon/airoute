@@ -66,8 +66,10 @@ func ResolveThinkingIntent(req *model.ChatCompletionRequest, policy *model.Think
 		policy = nil
 	}
 	raw := thinkingControlRaw(req)
-	if len(raw) == 0 && policy != nil && hasNativeThinking(req) && (policy.AllowedModes != nil || policy.AllowedEfforts != nil) {
-		return nil, &UnsupportedTranslationError{Reason: "native thinking parameters cannot bypass route restrictions; use thinking_control"}
+	if len(raw) == 0 && policy != nil && hasNativeThinking(req) {
+		if err := checkNativeThinkingPolicy(req, policy); err != nil {
+			return nil, err
+		}
 	}
 	if len(raw) == 0 && (policy == nil || hasNativeThinking(req)) {
 		return req, nil
