@@ -50,16 +50,16 @@ export default function DashboardView({
   const isZh = lang === 'zh';
   const {
     chartMetric, dismissedAttentions, fetchDashboard, handleDismissAttention, handleSelectKeyDrilldown,
-    hoveredBucket, keyStats, lastRefreshed, liveStats, recentLogs, recentLogsLoading, refreshing, selectedKey,
-    setChartMetric, setHoveredBucket, setLastRefreshed, setRefreshing, setTimeframe, statsKey, timeframe,
-    timeseriesData
+    hoveredBucketIdx, keyStats, lastRefreshed, liveStats, recentLogs, recentLogsLoading, refreshing, selectedKey,
+    setChartMetric, setHoveredBucketIdx, setLastRefreshed, setRefreshing, setTimeframe, statsKey, timeframe,
+    timeseriesData, timeseriesLoading
   } = useDashboardData({
     DASHBOARD_REFRESH_MS, LIVE_POLL_MS, adminFetch, onSelectKey, propSelectedKey
   });
 
   const {
-    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, liveDetail, livePhase, logs,
-    maxMetricVal, peakRPM, peakTPM, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
+    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, hasMetricData, liveDetail, livePhase, logs,
+    maxMetricVal, peakRPM, peakTPM, rawMaxMetricVal, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
   } = useDashboardTraffic({
     chartMetric, isZh, keyStats, keys, liveStats, overviewLogs, overviewStats, recentLogs, selectedKey,
     statsKey, timeframe, timeseriesData
@@ -68,9 +68,9 @@ export default function DashboardView({
   // Prefer the authorized time-window summary; logs are a labelled fallback.
   const {
     attention, chartSvgData, errorBudget, fmtPct, modalityStats, percentiles,
-    providerSlaStats, tokenMetrics, topModels
+    providerSlaStats, tokenMetrics, topModels, windowSummary
   } = useDashboardSummary({
-    channelLatencies, channels, chartMetric, errorLogs, isZh, logs, maxMetricVal, slaAvailability, stats,
+    channelLatencies, channels, chartMetric, errorLogs, hasMetricData, isZh, logs, maxMetricVal, slaAvailability, stats,
     timeBuckets, timeframe, timeseriesData, totalErrorRequests, totalRequests
   });
 
@@ -119,9 +119,9 @@ export default function DashboardView({
 
       {/* 4. INTERACTIVE MULTI-METRIC TIME-SERIES VISUALIZER */}
       <DashboardTrend {...{
-        chartMetric, chartSvgData, errorLogs, fmtPct, hoveredBucket, isZh, maxMetricVal, percentiles,
-        setChartMetric, setHoveredBucket, setTimeframe, slaAvailability, timeBuckets, timeframe, totalErrorRequests,
-        totalRequests
+        chartMetric, chartSvgData, errorLogs, fmtPct, hasMetricData, hoveredBucketIdx, isZh, maxMetricVal,
+        percentiles, rawMaxMetricVal, setChartMetric, setHoveredBucketIdx, setTimeframe, slaAvailability,
+        timeBuckets, timeframe, timeseriesLoading, totalErrorRequests, totalRequests, windowSummary
       }} />
 
       {/* 5. WORKLOAD DISTRIBUTION & TELEMETRY PANELS (FOUR QUADRANTS) */}

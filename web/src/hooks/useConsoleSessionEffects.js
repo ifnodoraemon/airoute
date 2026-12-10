@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { useSessionRestore } from './useSessionRestore';
-import { getGatewayOrigin, setPublicGatewayUrl } from '../config';
+import { getGatewayOrigin, getPublicGatewayModels, setPublicGatewayModels, setPublicGatewayUrl } from '../config';
 import { getStoredUser } from '../api/session';
 
 const USER_STORAGE_KEYS = ['airoute_user', 'airoute_admin_user'];
@@ -82,16 +82,25 @@ export default function useConsoleSessionEffects({
     getSessionGeneration,
   });
 
-  // Query gateway public status to resolve canonical external gateway URL
+  // Query gateway public status to resolve canonical external gateway URL and live public model catalog
   useEffect(() => {
     fetch('/api/v1/public/status')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.data && data.data.public_url) {
+      .then((res) => res.json())
+      .then((data) => {
+        const payload = data?.data;
+        if (!payload) return;
+        let changed = false;
+        if (payload.public_url) {
           const before = getGatewayOrigin();
-          setPublicGatewayUrl(data.data.public_url);
-          if (getGatewayOrigin() !== before) setGatewayUrlRevision((value) => value + 1);
+          setPublicGatewayUrl(payload.public_url);
+          if (getGatewayOrigin() !== before) changed = true;
         }
+        if (Array.isArray(payload.models)) {
+          const beforeModels = JSON.stringify(getPublicGatewayModels());
+          setPublicGatewayModels(payload.models);
+          if (JSON.stringify(getPublicGatewayModels()) !== beforeModels) changed = true;
+        }
+        if (changed) setGatewayUrlRevision((value) => value + 1);
       })
       .catch(() => {});
   }, []);

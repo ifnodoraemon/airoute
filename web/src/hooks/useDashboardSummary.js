@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import dashboardAttentionSummary from '../lib/dashboardAttentionSummary';
+import { buildChartSvgData, computeWindowSummary } from '../lib/dashboardTrendMetrics';
 
 export default function useDashboardSummary({
-  channelLatencies, channels, chartMetric, errorLogs, isZh, logs, maxMetricVal, slaAvailability, stats,
+  channelLatencies, channels, chartMetric, errorLogs, hasMetricData, isZh, logs, maxMetricVal, slaAvailability, stats,
   timeBuckets, timeframe, timeseriesData, totalErrorRequests, totalRequests
 }) {
   const attention = useMemo(() => dashboardAttentionSummary({ channels, logs, stats, timeseriesData, timeframe }), [channels, logs, stats, timeseriesData, timeframe]);
 
   // 3. MULTIMODAL WORKLOAD BREAKDOWN
   const modalityStats = useMemo(() => {
-    if (timeseriesData && timeseriesData.modality_stats && timeseriesData.timeframe === timeframe) {
+    if (timeseriesData && timeseriesData.modality_stats) {
       const counts = timeseriesData.modality_stats;
       const total = Math.max(1, (counts.chat || 0) + (counts.images || 0) + (counts.audio || 0) + (counts.video || 0) + (counts.embeddings || 0) + (counts.rerank || 0));
       return [
@@ -42,7 +43,7 @@ export default function useDashboardSummary({
       { key: 'embeddings', label: isZh ? '向量嵌入' : 'Embeddings', count: counts.embeddings, pct: Math.round((counts.embeddings / total) * 100), color: 'bg-emerald-500' },
       { key: 'rerank', label: isZh ? '语义重排' : 'Rerank', count: counts.rerank, pct: Math.round((counts.rerank / total) * 100), color: 'bg-cyan-500' },
     ].filter(item => item.count > 0 || item.key === 'chat');
-  }, [timeseriesData, timeframe, logs, isZh]);
+  }, [timeseriesData, logs, isZh]);
 
   // 4. TOKEN ECONOMICS & PROMPT CACHE FINOPS
   const tokenMetrics = useMemo(() => {
@@ -90,8 +91,9 @@ export default function useDashboardSummary({
   const fmtPct = (v) => (typeof v === 'number' && v > 0 ? `${v}ms` : (isZh ? '无样本' : 'n/a'));
 
   const percentiles = useMemo(() => {
-    if (timeseriesData && timeseriesData.percentiles && timeseriesData.percentiles.sampled > 0 && timeseriesData.timeframe === timeframe) {
-      return timeseriesData.percentiles;
+    if (timeseriesData && Array.isArray(timeseriesData.buckets) && timeseriesData.percentiles) {
+      if (timeseriesData.percentiles.sampled > 0) return timeseriesData.percentiles;
+      return { p50: null, p90: null, p99: null, sampled: 0, total: timeseriesData.percentiles.total || 0 };
     }
 
     const latencies = (logs || []).map(l => l?.ttft_ms).filter(v => typeof v === 'number' && v > 0).sort((a, b) => a - b);
@@ -103,7 +105,7 @@ export default function useDashboardSummary({
       return latencies[idx];
     };
     return { p50: at(0.5), p90: at(0.9), p99: at(0.99), sampled: latencies.length, total: stats.ttft_samples || latencies.length };
-  }, [timeseriesData, timeframe, logs, stats.ttft_samples]);
+  }, [timeseriesData, logs, stats.ttft_samples]);
 
   // 6. TOP MODELS BREAKDOWN
   const topModels = useMemo(() => {
@@ -124,44 +126,24 @@ export default function useDashboardSummary({
       }));
   }, [logs]);
 
-  // 8. CONTINUOUS SVG TREND SPLINE OVERLAY FOR COCKPIT HISTOGRAM
-  const chartSvgData = useMemo(() => {
-    if (!timeBuckets.length) return { pointsStr: '', areaD: '', pointsArr: [] };
-    const width = 1000;
-    const height = 140;
-    const paddingBottom = 12;
-    const paddingTop = 12;
-    const usableHeight = height - paddingBottom - paddingTop;
-    const step = width / (timeBuckets.length - 1 || 1);
+  // 8. CONTINUOUS SVG TREND OVERLAY ALIGNED TO BAR CENTERS + WINDOW SUMMARY
+  const chartSvgData = useMemo(
+    () => buildChartSvgData(timeBuckets, chartMetric, maxMetricVal, hasMetricData),
+    [timeBuckets, chartMetric, maxMetricVal, hasMetricData]
+  );
 
-    const pointsArr = timeBuckets.map((b, i) => {
-      const val = chartMetric === 'requests'
-        ? b.requests
-        : chartMetric === 'tokens'
-        ? b.tokens
-        : chartMetric === 'rpm'
-        ? (b.rpm || 0)
-        : chartMetric === 'tpm'
-        ? (b.tpm || 0)
-        : chartMetric === 'latency'
-        ? b.avgTtft
-        : chartMetric === 'cost'
-        ? (b.costs || 0)
-        : b.errors;
-      const ratio = maxMetricVal > 0 ? (val / maxMetricVal) : 0;
-      const x = Math.round(i * step);
-      const y = Math.round(height - paddingBottom - (ratio * usableHeight));
-      return { x, y, bucket: b, val };
-    });
-
-    const pointsStr = pointsArr.map(p => `${p.x},${p.y}`).join(' ');
-    const firstX = pointsArr[0]?.x || 0;
-    const lastX = pointsArr[pointsArr.length - 1]?.x || width;
-    const baseFloor = height - paddingBottom;
-    const areaD = `M ${firstX},${baseFloor} L ${pointsStr.replace(/ /g, ' L ')} L ${lastX},${baseFloor} Z`;
-
-    return { pointsStr, areaD, pointsArr };
-  }, [timeBuckets, chartMetric, maxMetricVal]);
+  const windowSummary = useMemo(
+    () => computeWindowSummary({
+      timeBuckets,
+      timeseriesData,
+      timeframe,
+      slaAvailability,
+      totalRequests,
+      totalErrorRequests,
+      errorLogs,
+    }),
+    [timeBuckets, timeseriesData, timeframe, slaAvailability, totalRequests, totalErrorRequests, errorLogs]
+  );
 
   // 9. ENTERPRISE SLA TARGET & ERROR BUDGET (99.9% THREE-NINES OBJECTIVE)
   const errorBudget = useMemo(() => {
@@ -250,6 +232,6 @@ export default function useDashboardSummary({
   }, [channels, logs, channelLatencies]);
   return {
     attention, chartSvgData, errorBudget, fmtPct, modalityStats, percentiles,
-    providerSlaStats, tokenMetrics, topModels
+    providerSlaStats, tokenMetrics, topModels, windowSummary
   };
 }

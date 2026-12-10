@@ -1,36 +1,36 @@
 function billingRows(isZh) {
   return [
     {
-      name: 'GPT-4.1 / Gemini 2.5 Pro',
-      modality: isZh ? '对话与多模态' : 'Chat & Vision',
+      name: 'OpenAI GPT · Google Gemini · Qwen / GLM',
+      modality: isZh ? '对话与多模态' : 'Chat & Multimodal',
       unit: isZh ? '每百万 Token' : 'Per 1M tokens',
       dimension: isZh ? '输入 / 输出 / 缓存读取分档核算' : 'Input / output / cached-read tiers',
       policy: isZh ? '支持前缀缓存减免与闲时折扣' : 'Prefix cache discount & off-peak slots',
     },
     {
-      name: 'Claude Sonnet / DeepSeek-R1',
-      modality: isZh ? '深度推理' : 'Reasoning',
+      name: 'Anthropic Claude · DeepSeek Reasoning',
+      modality: isZh ? '深度推理与编码' : 'Reasoning & Coding',
       unit: isZh ? '每百万 Token' : 'Per 1M tokens',
       dimension: isZh ? '输入 / 输出 / 推理思考 Token 独立计量' : 'Separate input, output & reasoning tokens',
       policy: isZh ? '支持缓存写入/读取费率与分组倍率' : 'Cache write/read rates & group multipliers',
     },
     {
-      name: 'GPT Image / FLUX',
-      modality: isZh ? '图像生成' : 'Image Gen',
+      name: 'OpenAI Image · FLUX · Seedream',
+      modality: isZh ? '图像生成与编辑' : 'Image Generation',
       unit: isZh ? '按张 / Token' : 'Per image / token',
       dimension: isZh ? '按固定单价或上游回传 Token 核算' : 'Fixed per-image or upstream token metering',
       policy: isZh ? '支持租户分组倍率与单 Key 预算上限' : 'Group multipliers & per-key budget caps',
     },
     {
-      name: 'Whisper / TTS',
-      modality: isZh ? '语音处理' : 'Audio',
+      name: 'OpenAI Audio · CosyVoice · Whisper',
+      modality: isZh ? '实时语音与转写' : 'Speech & Audio',
       unit: isZh ? '按时长 / 字符' : 'Per duration / char',
       dimension: isZh ? '按音频秒数、字符量或 Token 计量' : 'Audio seconds, characters, or tokens',
       policy: isZh ? '支持渠道采购价对照与毛利审计' : 'Supplier cost spread & margin audit',
     },
     {
-      name: 'CogVideoX',
-      modality: isZh ? '视频生成' : 'Video',
+      name: 'OpenAI Sora · Kling · Seedance / Wan',
+      modality: isZh ? '异步视频生成' : 'Async Video',
       unit: isZh ? '按任务 / 时长' : 'Per job / duration',
       dimension: isZh ? '异步任务提交预扣，完成后精确结算' : 'Pre-authorized on submit, settled on finish',
       policy: isZh ? '失败任务自动释放预扣额度' : 'Automatic release on failed tasks',
@@ -57,7 +57,7 @@ export default function LandingPricing({ isZh }) {
         <table className="w-full text-left text-xs min-w-[680px]">
           <thead>
             <tr className="bg-subtle/70">
-              <th className="ui-th">{isZh ? '模型系列示例' : 'Model families'}</th>
+              <th className="ui-th">{isZh ? '厂商与模型生态' : 'Providers & Lineup'}</th>
               <th className="ui-th">{isZh ? '计费单位' : 'Unit'}</th>
               <th className="ui-th">{isZh ? '计量与核算维度' : 'Metering dimension'}</th>
               <th className="ui-th">{isZh ? '优惠与治理策略' : 'Discount & policy'}</th>

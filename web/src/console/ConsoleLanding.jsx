@@ -2,6 +2,7 @@ import { useConsoleChromeContext } from './ConsoleContext';
 import { I18nContext } from '../i18n';
 import Toast from '../components/Toast';
 import { Suspense, memo } from 'react';
+import { getPublicGatewayModels } from '../config';
 import { LandingPage, LoginModal, ViewLoader } from './consoleComponents';
 
 function ConsoleLanding() {
@@ -17,6 +18,7 @@ function ConsoleLanding() {
         <Suspense fallback={<ViewLoader lang={lang} />}>
           <LandingPage
             isLoggedIn={!!adminToken || (restoringSession && !!adminUser)}
+            publicModels={getPublicGatewayModels()}
             lang={lang}
             toggleLang={toggleLang}
             theme={theme}

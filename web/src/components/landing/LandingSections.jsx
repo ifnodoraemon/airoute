@@ -48,7 +48,9 @@ function modalityItems(isZh) {
       icon: MessageSquare,
       title: isZh ? '文本与深度推理' : 'Text & Reasoning',
       path: '/v1/chat/completions',
-      detail: isZh ? '接入 GPT-4.1、Claude、Gemini 与 DeepSeek-R1；会话亲和优先复用上游前缀缓存。' : 'Connect GPT-4.1, Claude, Gemini, and DeepSeek-R1 with session affinity for upstream prompt caches.',
+      detail: isZh
+        ? '统一接入 OpenAI、Anthropic、Google Gemini、DeepSeek 及主流开源/国产模型生态；会话亲和优先复用上游前缀缓存。'
+        : 'Connect OpenAI, Anthropic, Google Gemini, DeepSeek, and open-weight model ecosystems with session affinity for upstream prompt caches.',
     },
     {
       icon: Image,
@@ -60,7 +62,9 @@ function modalityItems(isZh) {
       icon: Volume2,
       title: isZh ? '实时语音与转写' : 'Audio & Speech',
       path: '/v1/audio/transcriptions',
-      detail: isZh ? '统一托管 TTS 语音合成与 Whisper 转写/翻译，支持按时长或字符计费。' : 'Unified routing for TTS speech synthesis and Whisper transcription with duration or character metering.',
+      detail: isZh
+        ? '统一托管主流语音合成 (TTS) 与多语种语音识别/转写服务，支持按时长或字符计费。'
+        : 'Unified routing for TTS speech synthesis and multilingual audio transcription with duration or character metering.',
     },
     {
       icon: Video,

@@ -12,13 +12,13 @@ function scrollToSection(id) {
   if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.pageYOffset - 70, behavior: 'smooth' });
 }
 
-export default function LandingPage({ isLoggedIn, onOpenLogin, onEnterConsole, onViewDocs, onViewStatus, lang = 'zh', toggleLang, theme, toggleTheme }) {
+export default function LandingPage({ isLoggedIn, onOpenLogin, onEnterConsole, onViewDocs, onViewStatus, publicModels = [], lang = 'zh', toggleLang, theme, toggleTheme }) {
   const isZh = lang === 'zh';
   const [copiedSnippet, setCopiedSnippet] = useState('');
   const [activeTab, setActiveTab] = useState('python');
   const copyTimerRef = useRef(null);
   const copyRequestRef = useRef(0);
-  const snippets = getLandingSnippets(getGatewayOrigin(), isZh);
+  const snippets = getLandingSnippets(getGatewayOrigin(), isZh, publicModels);
   const entryProps = { isZh, isLoggedIn, onOpenLogin, onEnterConsole, onViewStatus };
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export default function LandingPage({ isLoggedIn, onOpenLogin, onEnterConsole, o
       <LandingNavbar {...entryProps} {...{ scrollToSection, theme, toggleTheme, toggleLang }} />
       <LandingHero {...entryProps} {...{ onViewDocs, scrollToSection }} />
       <LandingSections isZh={isZh}>
-        <LandingCodeExamples {...{ isZh, snippets, activeTab, setActiveTab, copiedSnippet, copyCode }} />
+        <LandingCodeExamples {...{ isZh, snippets, activeTab, setActiveTab, copiedSnippet, copyCode, liveModelCount: publicModels.length }} />
       </LandingSections>
       <LandingFooter {...entryProps} />
     </div>
