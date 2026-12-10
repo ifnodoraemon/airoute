@@ -73,8 +73,6 @@ func (s *Synchronizer) ReloadAndBroadcast(ctx context.Context, reason string) er
 		if pubErr := client.PublishReload(ctx, reason); pubErr != nil {
 			telemetry.ScopedLogger("sync").Warn("failed to broadcast reload event to redis cluster", "error", pubErr.Error())
 			err = errors.Join(err, &HotReloadError{Stage: "集群广播", Err: pubErr})
-		} else {
-			telemetry.ScopedLogger("sync").Info("broadcast cluster reload notification via Redis Pub/Sub", "reason", reason)
 		}
 	}
 	return err

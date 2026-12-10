@@ -68,15 +68,49 @@ func buildURL(baseURL string) string {
 	return APIURL(baseURL, "/v1/chat/completions")
 }
 
+func buildOpenAIChatHTTPRequest(ctx context.Context, channel *model.ChannelConfig, payload []byte, acceptSSE bool) (*http.Request, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, buildURL(channel.BaseURL), bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("create http request error: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if acceptSSE {
+		httpReq.Header.Set("Accept", "text/event-stream")
+	}
+	if channel.APIKey != "" && channel.APIKey != "none" {
+		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
+	}
+	return httpReq, nil
+}
+
+func healOpenAIBadRequest(clonedReq *model.ChatCompletionRequest, modelName, channelName string, bodyBytes []byte) bool {
+	if isUnsupportedMaxTokensError(bodyBytes) {
+		if promoted, ok := promoteMaxTokensInRequest(clonedReq); ok {
+			slog.Warn("rewriting max_tokens to max_completion_tokens for upstream",
+				"upstream", channelName, "model", modelName)
+			*clonedReq = *promoted
+			return true
+		}
+	}
+	if clonedReq.MaxTokens != nil {
+		if safeMax, ok := extractClampedMaxTokens(bodyBytes); ok && safeMax < *clonedReq.MaxTokens {
+			slog.Warn("auto-clamping max_tokens to fit upstream context limit",
+				"upstream", channelName, "model", modelName,
+				"original_max_tokens", *clonedReq.MaxTokens, "clamped_max_tokens", safeMax)
+			clonedReq.MaxTokens = &safeMax
+			return true
+		}
+	}
+	return false
+}
+
 // ChatComplete executes a standard non-streaming chat request.
 func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionResponse, error) {
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return response, err
 	}
-	targetModel := channel.GetUpstreamModel(req.Model)
-
 	clonedReq := *req
-	clonedReq.Model = targetModel
+	clonedReq.Model = channel.GetUpstreamModel(req.Model)
 	clonedReq.Stream = false
 	if !keepThinkingHistory(req) {
 		clonedReq.Messages = stripReasoningContent(clonedReq.Messages)
@@ -87,44 +121,20 @@ func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 		if err != nil {
 			return nil, fmt.Errorf("marshal request error: %w", err)
 		}
-
-		targetURL := buildURL(channel.BaseURL)
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
-		if err != nil {
-			return nil, fmt.Errorf("create http request error: %w", err)
-		}
-
-		httpReq.Header.Set("Content-Type", "application/json")
-		if channel.APIKey != "" && channel.APIKey != "none" {
-			httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-		}
-
-		resp, err := p.client.Do(httpReq)
+		resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+			return buildOpenAIChatHTTPRequest(ctx, channel, payloadBytes, false)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("do http request to %s error: %w", channel.Name, err)
 		}
-
 		bodyBytes, readErr := readChatBody(resp.Body)
 		resp.Body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("read response body error: %w", readErr)
 		}
-
 		if resp.StatusCode != http.StatusOK {
-			// Auto-heal context length overflow at most once. Recurring on every
-			// 400 would let a misbehaving upstream drive an unbounded retry chain
-			// (each pass shrinking max_tokens by one).
-			if resp.StatusCode == http.StatusBadRequest && attempt == 0 && clonedReq.MaxTokens != nil {
-				if safeMax, ok := extractClampedMaxTokens(bodyBytes); ok && safeMax < *clonedReq.MaxTokens {
-					slog.Warn("auto-clamping max_tokens to fit upstream context limit",
-						"upstream", channel.Name,
-						"model", req.Model,
-						"original_max_tokens", *clonedReq.MaxTokens,
-						"clamped_max_tokens", safeMax,
-					)
-					clonedReq.MaxTokens = &safeMax
-					continue
-				}
+			if resp.StatusCode == http.StatusBadRequest && attempt == 0 && healOpenAIBadRequest(&clonedReq, req.Model, channel.Name, bodyBytes) {
+				continue
 			}
 			return nil, NewUpstreamError(channel.Name, resp.StatusCode, bodyBytes, resp.Header)
 		}
@@ -134,9 +144,7 @@ func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 			return nil, fmt.Errorf("unmarshal chat response error: %w", err)
 		}
 		chatResp.Model = req.Model
-
 		SeparateReasoningInResponse(&chatResp)
-
 		return &chatResp, nil
 	}
 }

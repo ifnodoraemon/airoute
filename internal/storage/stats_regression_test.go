@@ -69,10 +69,14 @@ func TestTimeSeriesAggregatesInSQLWithBoundedPercentileSample(t *testing.T) {
 		t.Fatalf("modality distribution wrong: %+v", data.ModalityStats)
 	}
 
-	// Percentiles must be drawn from a bounded sample but still report the full
-	// population in Total.
-	if data.Percentiles.Total != 11 {
-		t.Fatalf("percentile total = %d, want 11", data.Percentiles.Total)
+	// Percentiles must be drawn from a bounded sample and report the true TTFT
+	// population in Total (the 500 dall-e-3 row has ttft_ms=0, while Attention
+	// carries all 11 requests in the window).
+	if data.Attention == nil || data.Attention.TotalRequests != 11 {
+		t.Fatalf("attention total_requests = %+v, want 11", data.Attention)
+	}
+	if data.Percentiles.Total != 10 {
+		t.Fatalf("percentile total = %d, want 10", data.Percentiles.Total)
 	}
 	if data.Percentiles.Sampled > 3 {
 		t.Fatalf("percentile sample = %d, want <= 3 (bounded)", data.Percentiles.Sampled)
@@ -154,5 +158,91 @@ func TestSavedCostNeverNegative(t *testing.T) {
 	}
 	if stats.SavedCost < 0 {
 		t.Fatalf("saved cost is negative: %.6f", stats.SavedCost)
+	}
+}
+
+func resetTimeSeriesCache() {
+	tsCacheMu.Lock()
+	tsCache = make(map[string]struct {
+		data *TimeSeriesData
+		at   time.Time
+	})
+	tsCacheMu.Unlock()
+}
+
+func TestTimeSeriesPercentilesSpanFullWindowWhenSampleBounded(t *testing.T) {
+	repo := newRetentionRepo(t)
+	resetTimeSeriesCache()
+	t.Setenv("GATEWAY_TIMESERIES_TTFT_SAMPLE", "10")
+	now := time.Now()
+
+	for i := 0; i < 40; i++ {
+		at := now.Add(-6*24*time.Hour + time.Duration(i*3)*time.Hour)
+		if err := repo.RecordUsageLogContext(context.Background(), &UsageLogRecord{
+			APIKey: "k-span", Model: "gpt-4o", StatusCode: 200,
+			TotalTokens: 100, TTFTMs: 100, CreatedAt: at,
+		}); err != nil {
+			t.Fatalf("record early log %d: %v", i, err)
+		}
+	}
+	for i := 0; i < 10; i++ {
+		at := now.Add(-50*time.Minute + time.Duration(i*4)*time.Minute)
+		if err := repo.RecordUsageLogContext(context.Background(), &UsageLogRecord{
+			APIKey: "k-span", Model: "gpt-4o", StatusCode: 200,
+			TotalTokens: 100, TTFTMs: 900, CreatedAt: at,
+		}); err != nil {
+			t.Fatalf("record recent log %d: %v", i, err)
+		}
+	}
+
+	data, err := repo.GetStatsTimeSeries("7d", []string{"k-span"})
+	if err != nil {
+		t.Fatalf("GetStatsTimeSeries: %v", err)
+	}
+	if data.Percentiles.Sampled != 10 || data.Percentiles.Total != 50 {
+		t.Fatalf("got sampled=%d total=%d, want 10/50", data.Percentiles.Sampled, data.Percentiles.Total)
+	}
+	if data.Percentiles.P50 == nil || *data.Percentiles.P50 != 100 {
+		t.Fatalf("P50 = %v, want 100 (uniform full-window sampling)", data.Percentiles.P50)
+	}
+	if data.Percentiles.P90 == nil || *data.Percentiles.P90 != 900 {
+		t.Fatalf("P90 = %v, want 900", data.Percentiles.P90)
+	}
+}
+
+func TestTimeSeriesBoundaryConsistency(t *testing.T) {
+	repo := newRetentionRepo(t)
+	resetTimeSeriesCache()
+	now := time.Now().Truncate(time.Second).Add(700 * time.Millisecond)
+	startTime := now.Add(-24 * time.Hour)
+	buckets, interval := timeSeriesBuckets("24h", now)
+	window := repo.newTimeSeriesWindow(now, len(buckets), interval, []string{NormalizeStoredAPIKeyReference("k-bound")})
+
+	// Row at startTime+50ms lies in (startTime, now] with floor(at) == floor(now)-24h,
+	// which used to yield bucket_idx = -1 under second-level epoch truncation.
+	for _, at := range []time.Time{startTime.Add(50 * time.Millisecond), now.Add(-2 * time.Minute), now} {
+		if err := repo.RecordUsageLogContext(context.Background(), &UsageLogRecord{
+			APIKey: "k-bound", Model: "gpt-4o", StatusCode: 200,
+			TotalTokens: 50, TTFTMs: 120, CreatedAt: at,
+		}); err != nil {
+			t.Fatalf("record log at %v: %v", at, err)
+		}
+	}
+
+	totalReqs, totalTTFT, err := repo.readTimeSeriesBuckets(window, buckets)
+	if err != nil {
+		t.Fatalf("readTimeSeriesBuckets: %v", err)
+	}
+	att, err := repo.readTimeSeriesAttention(window)
+	if err != nil {
+		t.Fatalf("readTimeSeriesAttention: %v", err)
+	}
+	var bucketSum int64
+	for _, b := range buckets {
+		bucketSum += b.Requests
+	}
+	if bucketSum != 3 || totalReqs != 3 || totalTTFT != 3 || att.TotalRequests != 3 {
+		t.Fatalf("boundary mismatch: bucketSum=%d totalReqs=%d totalTTFT=%d attention=%d",
+			bucketSum, totalReqs, totalTTFT, att.TotalRequests)
 	}
 }

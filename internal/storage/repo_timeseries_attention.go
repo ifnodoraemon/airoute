@@ -15,7 +15,7 @@ func (r *Repository) readTimeSeriesAttention(window timeSeriesWindow) (*Attentio
 	rows, err := r.db.Query(`SELECT COALESCE(status_code, 200), COUNT(*),
 		SUM(CASE WHEN COALESCE(status_code, 200) >= 400 OR COALESCE(status_code, 200) < 200
 		OR COALESCE(error_message, '') <> '' THEN 1 ELSE 0 END)
-		FROM usage_logs WHERE created_at >= ?`+window.keyCond+` GROUP BY COALESCE(status_code, 200)`, window.windowArgs...)
+		FROM usage_logs WHERE `+window.whereClause()+` GROUP BY COALESCE(status_code, 200)`, window.windowArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("query timeseries attention: %w", err)
 	}

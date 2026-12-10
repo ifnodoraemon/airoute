@@ -90,6 +90,8 @@ var (
 	sensitivePattern = regexp.MustCompile(`(?i)\b(api[-_]?key|access[-_]?token|secret|password|passwd)(["']?\s*[:=]\s*["']?)([^\s"',}\]]{4,})`)
 	bearerPattern    = regexp.MustCompile(`(?i)\b(bearer)\s+([A-Za-z0-9_\-\.\+=/]{8,})`)
 	providerKeyRegex = regexp.MustCompile(`\b(sk-[A-Za-z0-9_\-]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_\-]{20,})`)
+	httpVerbURLRegex = regexp.MustCompile(`\b(Get|Post|Put|Patch|Delete|Head)\s+"https?://[^"]+"`)
+	socketTupleRegex = regexp.MustCompile(`\b(read|write|dial)\s+(tcp[46]?|udp[46]?)\s+[0-9a-fA-F:.\[\]]+->[0-9a-fA-F:.\[\]]+[0-9a-fA-F\]]`)
 )
 
 // auditErrorMessage is the audit-trail counterpart of sanitizeErrorMessage. The
@@ -128,6 +130,8 @@ func sanitizeErrorMessage(err error) string {
 		}
 	})
 	msg = sensitivePattern.ReplaceAllString(msg, "$1$2[REDACTED]")
+	msg = httpVerbURLRegex.ReplaceAllString(msg, `$1 "[REDACTED_UPSTREAM_URL]"`)
+	msg = socketTupleRegex.ReplaceAllString(msg, `$1 $2 [REDACTED_ENDPOINT]`)
 	return msg
 }
 

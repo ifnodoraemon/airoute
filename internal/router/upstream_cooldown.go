@@ -17,19 +17,38 @@ import (
 // admissionError is local backpressure: no upstream call was made, and the
 // error must neither trip the breaker nor invalidate a working session pin.
 type admissionError struct {
-	reason string
-	until  time.Time
+	channel string
+	status  int
+	reason  string
+	body    []byte
+	until   time.Time
 }
 
 func (e *admissionError) Error() string { return e.reason }
 func (e *admissionError) Unwrap() error {
 	seconds := max(1, int(time.Until(e.until).Seconds()+1))
-	return provider.NewUpstreamError("", http.StatusTooManyRequests, []byte(e.reason), http.Header{"Retry-After": {strconv.Itoa(seconds)}})
+	status := e.status
+	if status == 0 {
+		status = http.StatusTooManyRequests
+	}
+	body := e.body
+	if len(body) == 0 {
+		body = []byte(e.reason)
+	}
+	return provider.NewUpstreamError(e.channel, status, body, http.Header{"Retry-After": {strconv.Itoa(seconds)}})
+}
+
+type cooldownEntry struct {
+	until   time.Time
+	channel string
+	status  int
+	reason  string
+	body    []byte
 }
 
 type cooldowns struct {
 	mu          sync.Mutex
-	until       map[string]time.Time
+	until       map[string]cooldownEntry
 	defaultWait time.Duration
 }
 
@@ -38,7 +57,7 @@ func newCooldowns() *cooldowns {
 	if n, err := strconv.Atoi(os.Getenv("GATEWAY_UPSTREAM_COOLDOWN_SEC")); err == nil && n >= 0 && n <= 86400 {
 		wait = time.Duration(n) * time.Second
 	}
-	return &cooldowns{until: make(map[string]time.Time), defaultWait: wait}
+	return &cooldowns{until: make(map[string]cooldownEntry), defaultWait: wait}
 }
 
 // upstreamIdentity shares protection across duplicate channels using the same
@@ -49,22 +68,32 @@ func cooldownKey(ch *model.ChannelConfig, modelName string) string {
 	return upstreamIdentity(ch) + "\x00" + ch.GetUpstreamModel(modelName)
 }
 
+func newerCooldown(a, b cooldownEntry) cooldownEntry {
+	if b.until.After(a.until) {
+		return b
+	}
+	return a
+}
+
 func (c *cooldowns) check(ch *model.ChannelConfig, modelName string) error {
 	now := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	until := maxTime(c.until[cooldownKey(ch, modelName)], c.until[upstreamIdentity(ch)+"\x00*"])
-	if now.Before(until) {
-		return &admissionError{reason: "upstream is cooling down after a rate limit; no upstream was called", until: until}
+	entry := newerCooldown(c.until[cooldownKey(ch, modelName)], c.until[upstreamIdentity(ch)+"\x00*"])
+	if now.Before(entry.until) {
+		reason := entry.reason
+		if reason == "" {
+			reason = "upstream is cooling down after a rate limit; no upstream was called"
+		}
+		return &admissionError{
+			channel: entry.channel,
+			status:  entry.status,
+			reason:  reason,
+			body:    entry.body,
+			until:   entry.until,
+		}
 	}
 	return nil
-}
-
-func maxTime(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }
 
 func (c *cooldowns) record(ch *model.ChannelConfig, modelName string, err error) {
@@ -73,36 +102,54 @@ func (c *cooldowns) record(ch *model.ChannelConfig, modelName string, err error)
 		return
 	}
 	ue, ok := provider.AsUpstreamError(err)
-	if !ok || ue.Status != http.StatusTooManyRequests {
+	if !ok || (ue.Status != http.StatusTooManyRequests && ue.Status != http.StatusPaymentRequired) {
 		return
 	}
 	now := time.Now()
 	wait := max(c.defaultWait, provider.RetryDelay(ue.Headers, now))
+	key := cooldownKey(ch, modelName)
+	entry := cooldownEntry{
+		status: http.StatusTooManyRequests,
+		reason: "upstream is cooling down after a rate limit; no upstream was called",
+	}
+	if ue.Status == http.StatusPaymentRequired {
+		wait = max(30*time.Second, wait)
+		key = upstreamIdentity(ch) + "\x00*"
+		entry.channel = ch.Name
+		entry.status = http.StatusPaymentRequired
+		entry.reason = "upstream is cooling down after payment required; no upstream was called (" + ue.Error() + ")"
+		entry.body = append([]byte(nil), ue.Body...)
+	} else {
+		switch strings.ToLower(ue.Headers.Get("X-RateLimit-Scope")) {
+		case "account", "key", "global":
+			key = upstreamIdentity(ch) + "\x00*"
+		}
+	}
 	if wait <= 0 {
 		return
 	}
-	key := cooldownKey(ch, modelName)
-	switch strings.ToLower(ue.Headers.Get("X-RateLimit-Scope")) {
-	case "account", "key", "global":
-		key = upstreamIdentity(ch) + "\x00*"
-	}
+	entry.until = now.Add(wait)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.until) >= maxSessionPins {
-		var oldest string
-		var first time.Time
-		for k, until := range c.until {
-			if !now.Before(until) {
-				delete(c.until, k)
-			} else if first.IsZero() || until.Before(first) {
-				oldest, first = k, until
-			}
-		}
-		if len(c.until) >= maxSessionPins {
-			delete(c.until, oldest)
+		c.evictSlotLocked(now)
+	}
+	c.until[key] = newerCooldown(c.until[key], entry)
+}
+
+func (c *cooldowns) evictSlotLocked(now time.Time) {
+	var oldest string
+	var first time.Time
+	for k, cur := range c.until {
+		if !now.Before(cur.until) {
+			delete(c.until, k)
+		} else if first.IsZero() || cur.until.Before(first) {
+			oldest, first = k, cur.until
 		}
 	}
-	c.until[key] = maxTime(c.until[key], now.Add(wait))
+	if len(c.until) >= maxSessionPins {
+		delete(c.until, oldest)
+	}
 }
 
 func (d *Dispatcher) observeUpstreamError(ctx context.Context, ch *model.ChannelConfig, modelName string, err error) {

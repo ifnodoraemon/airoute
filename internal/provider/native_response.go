@@ -11,16 +11,8 @@ import (
 )
 
 func nativeUnary(ctx context.Context, client *http.Client, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionResponse, bool, error) {
-	r, err := nativeHTTPRequest(ctx, req, channel)
-	if err != nil {
-		return nil, true, err
-	}
-	resp, err := client.Do(r)
-	if err != nil {
-		return nil, true, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		done, err := readNativeError(resp, req, channel)
+	resp, done, err := doNativeRequest(ctx, client, req, channel)
+	if err != nil || !done {
 		return nil, done, err
 	}
 	defer resp.Body.Close()

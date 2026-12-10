@@ -12,10 +12,11 @@ import (
 
 // Repository manages persistence for channels, keys, logs, pricing, users, and plugins.
 type Repository struct {
-	db           *DB
-	statsCache   *StatsOverview
-	statsCacheAt time.Time
-	statsMu      sync.RWMutex
+	db             *DB
+	statsCache     *StatsOverview
+	statsCacheAt   time.Time
+	statsMu        sync.RWMutex
+	statsComputeMu sync.Mutex
 
 	// facetMu guards facetCache, a short-lived per-scope cache of the audit
 	// filter dropdowns. They used to cost two full-history DISTINCT scans on
@@ -84,18 +85,30 @@ func (r *Repository) Dialect() string {
 // GROUP BY stays cheap behind the 5-second cache.
 const overviewPeakWindow = time.Hour
 
-// GetStatsOverview queries summary metrics with a 5-second in-memory cache to prevent full-table scan bottlenecks.
-func (r *Repository) GetStatsOverview() (*StatsOverview, error) {
+const statsOverviewCacheTTL = 10 * time.Second
+
+func (r *Repository) readCachedStatsOverview() *StatsOverview {
 	r.statsMu.RLock()
-	if r.statsCache != nil && time.Since(r.statsCacheAt) < 5*time.Second {
+	defer r.statsMu.RUnlock()
+	if r.statsCache != nil && time.Since(r.statsCacheAt) < statsOverviewCacheTTL {
 		cached := *r.statsCache
-		r.statsMu.RUnlock()
-		return &cached, nil
+		return &cached
 	}
-	r.statsMu.RUnlock()
+	return nil
+}
+
+// GetStatsOverview queries summary metrics with a 10-second single-flight cache to prevent full-table scan stampedes.
+func (r *Repository) GetStatsOverview() (*StatsOverview, error) {
+	if cached := r.readCachedStatsOverview(); cached != nil {
+		return cached, nil
+	}
+	r.statsComputeMu.Lock()
+	defer r.statsComputeMu.Unlock()
+	if cached := r.readCachedStatsOverview(); cached != nil {
+		return cached, nil
+	}
 
 	stats := &StatsOverview{}
-
 	row := r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(total_tokens), 0), COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(completion_tokens), 0), COALESCE(SUM(cached_tokens), 0), COALESCE(SUM(cost_units), 0) / 1000000000.0, COALESCE(AVG(ttft_ms), 0), COALESCE(AVG(duration_ms), 0), ` +
 		`COALESCE(SUM(CASE WHEN status_code >= 400 AND status_code < 500 THEN 1 ELSE 0 END), 0), ` +
 		`COALESCE(SUM(CASE WHEN ` + usageLogErrorSQL + ` AND (COALESCE(status_code, 0) < 400 OR status_code >= 500) THEN 1 ELSE 0 END), 0), ` +
@@ -107,7 +120,6 @@ func (r *Repository) GetStatsOverview() (*StatsOverview, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scan usage stats error: %w", err)
 	}
-
 	if err := r.loadOverviewSpend(stats, nil, time.Now()); err != nil {
 		return nil, err
 	}
@@ -115,16 +127,10 @@ func (r *Repository) GetStatsOverview() (*StatsOverview, error) {
 		stats.SavedCost = r.cachedTokenSavings("", nil)
 	}
 
-	_ = r.db.QueryRow(`SELECT COUNT(*) FROM channels WHERE status='active'`).Scan(&stats.ActiveChannels)
-	_ = r.db.QueryRow(`SELECT COUNT(*) FROM api_keys WHERE status='active'`).Scan(&stats.ActiveKeys)
-
-	// Real-time RPM & TPM over the trailing 60 seconds
 	oneMinAgo := r.dialectTimePrecise(time.Now().Add(-60 * time.Second))
-	_ = r.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(total_tokens), 0) FROM usage_logs WHERE created_at >= ?`, oneMinAgo).Scan(&stats.CurrentRPM, &stats.CurrentTPM)
+	_ = r.db.QueryRow(`SELECT (SELECT COUNT(*) FROM channels WHERE status='active'), (SELECT COUNT(*) FROM api_keys WHERE status='active'), COUNT(*), COALESCE(SUM(total_tokens), 0) FROM usage_logs WHERE created_at >= ?`, oneMinAgo).
+		Scan(&stats.ActiveChannels, &stats.ActiveKeys, &stats.CurrentRPM, &stats.CurrentTPM)
 
-	// Peak rates over the trailing hour. These two fields used to be declared,
-	// serialized and read by the console's fallback path but never assigned, so a
-	// dashboard without time-series data displayed a fabricated 0.
 	peakSince := time.Now().Add(-overviewPeakWindow)
 	if peakRPM, peakTPM, err := r.peakRates(r.dialectTimePrecise(peakSince), "", nil); err == nil {
 		stats.PeakRPM, stats.PeakTPM = peakRPM, peakTPM

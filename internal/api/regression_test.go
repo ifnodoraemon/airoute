@@ -65,6 +65,8 @@ func TestSanitizeErrorMessageRedactsCredentials(t *testing.T) {
 		{"groq key", `invalid key gsk_ABCDEFGH12345678`, "gsk_ABCDEFGH12345678"},
 		{"google key", `API key not valid: AIzaSyA1234567890abcdefghijklmnopqrstu`, "AIzaSyA1234567890abcdefghijklmnopqrstu"},
 		{"key=value", `upstream said api_key=supersecretvalue`, "supersecretvalue"},
+		{"upstream transport url", `Post "https://api.xrtoken.net/v1/messages": read tcp 172.22.0.6:57330->115.191.25.250:443: read: connection reset by peer`, "api.xrtoken.net"},
+		{"internal socket endpoint", `read native stream: read tcp 172.22.0.6:57330->115.191.25.250:443: read: connection reset by peer`, "172.22.0.6:57330"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

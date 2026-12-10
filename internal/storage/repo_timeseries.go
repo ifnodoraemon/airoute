@@ -72,7 +72,7 @@ func (r *Repository) GetStatsTimeSeries(timeframe string, keys []string) (*TimeS
 	buckets, interval := timeSeriesBuckets(timeframe, now)
 	window := r.newTimeSeriesWindow(now, len(buckets), interval, sortedKeys)
 	res := &TimeSeriesData{Timeframe: timeframe, Buckets: buckets}
-	totalRequests, err := r.readTimeSeriesBuckets(window, buckets)
+	_, totalTTFTSamples, err := r.readTimeSeriesBuckets(window, buckets)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (r *Repository) GetStatsTimeSeries(timeframe string, keys []string) (*TimeS
 	if err := r.readTimeSeriesRates(window, res); err != nil {
 		return nil, err
 	}
-	res.Percentiles, err = r.readTimeSeriesPercentiles(window, totalRequests)
+	res.Percentiles, err = r.readTimeSeriesPercentiles(window, totalTTFTSamples)
 	if err != nil {
 		return nil, err
 	}
