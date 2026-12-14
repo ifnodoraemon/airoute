@@ -112,9 +112,9 @@ export default function DashboardView({
         stats
       }} />
 
-      {/* 3. CORE TELEMETRY KPIS (4 CARDS) */}
+      {/* 3. CORE TELEMETRY KPIS */}
       <DashboardKpis {...{
-        currentRPM, currentTPM, fmtPct, isZh, percentiles, slaAvailability, stats, tokenMetrics
+        fmtPct, isZh, percentiles, slaAvailability, stats, tokenMetrics
       }} />
 
       {/* 4. INTERACTIVE MULTI-METRIC TIME-SERIES VISUALIZER */}

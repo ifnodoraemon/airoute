@@ -90,11 +90,31 @@ describe('DashboardTrend', () => {
     const { pointsArr } = buildChartSvgData(twelve, 'requests', 12, true);
     expect(pointsArr[0].x).toBe(41.67);
     expect(pointsArr[11].x).toBe(958.33);
+    expect(pointsArr[11].y).toBe(0);
+    expect(pointsArr[5].y).toBe(50);
 
     const zeroBuckets = makeBuckets([{ requests: 0 }, { requests: 0 }]);
     const { container } = render(<StatefulTrend buckets={zeroBuckets} initialMetric="requests" />);
     expect(container.querySelector('polyline')).toBeNull();
     expect(screen.getByText('当前时间窗暂无该项指标数据')).toBeInTheDocument();
+  });
+
+  it('keeps details on click after hover and supports a single tab stop with boundary keys', () => {
+    const buckets = makeBuckets([{ requests: 1 }, { requests: 200 }, { requests: 300 }]);
+    render(<StatefulTrend buckets={buckets} />);
+    const bars = screen.getAllByRole('button', { name: /: .*请求量$/ });
+    expect(bars.map((bar) => bar.tabIndex)).toEqual([0, -1, -1]);
+    fireEvent.mouseEnter(bars[1]);
+    fireEvent.focus(bars[1]);
+    fireEvent.click(bars[1]);
+    expect(screen.getByRole('status')).toHaveTextContent('请求: 200');
+    fireEvent.keyDown(bars[1], { key: 'End' });
+    expect(bars[2]).toHaveFocus();
+    fireEvent.keyDown(bars[2], { key: 'Home' });
+    expect(bars[0]).toHaveFocus();
+    fireEvent.keyDown(bars[0], { key: 'Escape' });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('窗口汇总 (24h)')).toBeInTheDocument();
   });
 
   it('supports aria-pressed, keyboard focus/arrows, error cap and latency watermarks', () => {

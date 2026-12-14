@@ -1,4 +1,5 @@
-import { Gauge, X, Sliders } from 'lucide-react';
+import { slaToneClass } from '../lib/dashboardTrendMetrics';
+import { X } from 'lucide-react';
 import { keyDisplayRef } from '../lib/apiKey';
 
 function QuotaBar({ current, limit }) {
@@ -42,17 +43,16 @@ function ConcurrencyColumn({ activeKeyObj, activeRequests, attention, channels, 
   const activeCount = channels.filter((c) => c.status === 'active').length;
   const disabled = activeKeyObj?.status === 'disabled';
   return (
-    <div className="pt-4 md:pt-0 md:pl-6 flex flex-col justify-between">
+    <div className="pt-4 @3xl:pt-0 @3xl:pl-6 flex flex-col justify-between">
       <div>
-        <div className="flex items-center justify-between text-xs text-secondary">
+        <div className="flex flex-wrap gap-1 items-center justify-between text-xs text-secondary">
           <span className="font-medium">
             {selectedKey ? (isZh ? '密钥运行状态与分组' : 'Key Status & Group') : (isZh ? '网关并发健康度' : 'Gateway Concurrency')}
           </span>
-          <Sliders className="w-3.5 h-3.5 text-secondary" />
         </div>
         {selectedKey ? (
           <div className="mt-2.5 space-y-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium border ${disabled ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${disabled ? 'bg-rose-500' : 'bg-emerald-500'}`} />
                 {disabled ? (isZh ? '已停用' : 'Disabled') : (isZh ? '运行中' : 'Active')}
@@ -87,14 +87,14 @@ function ConcurrencyColumn({ activeKeyObj, activeRequests, attention, channels, 
           </div>
         )}
       </div>
-      <div className="mt-3 pt-2.5 border-t border-light/70 text-xs text-secondary flex items-center justify-between tabular-nums">
+      <div className="mt-3 pt-2.5 border-t border-light/70 text-xs text-secondary flex flex-wrap gap-2 items-center justify-between tabular-nums">
         <span>
           {isZh ? '调用成功率' : 'Success Rate'}:{' '}
-          <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+          <strong className={`font-mono ${slaToneClass(slaAvailability)}`}>
             {slaAvailability}{slaAvailability === '—' ? '' : '%'}
           </strong>
         </span>
-        <span className="font-mono">TTFT ~{Math.round(stats.avg_ttft_ms || 0)}ms</span>
+        <span className="font-mono">TTFT {stats.avg_ttft_ms > 0 ? `~${Math.round(stats.avg_ttft_ms)}ms` : '—'}</span>
       </div>
     </div>
   );
@@ -115,12 +115,9 @@ export default function DashboardLiveMetrics({
       : (isZh ? '我的密钥聚合实时遥测' : 'My Keys Real-time Telemetry'));
 
   return (
-    <section className="ui-card p-5">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-light">
+    <section className="ui-card @container p-4 sm:p-5 [overflow-wrap:anywhere]">
+      <div className="flex flex-col @3xl:flex-row @3xl:items-center justify-between gap-4 pb-4 border-b border-light">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-brand-selected text-brand-active flex items-center justify-center shrink-0">
-            <Gauge className="w-4 h-4" />
-          </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold text-primary tracking-tight">{heading}</h3>
@@ -134,11 +131,11 @@ export default function DashboardLiveMetrics({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-secondary whitespace-nowrap">
+        <div className="flex items-center gap-2 min-w-0 @3xl:w-80 @3xl:shrink-0">
+          <span className="hidden @md:inline text-xs font-medium text-secondary whitespace-nowrap">
             {isZh ? '下钻分析:' : 'Drill-down:'}
           </span>
-          <div className="relative min-w-[220px]">
+          <div className="min-w-0 flex-1">
             <select
               value={selectedKey}
               onChange={(e) => handleSelectKeyDrilldown(e.target.value)}
@@ -158,7 +155,7 @@ export default function DashboardLiveMetrics({
             </select>
           </div>
           {selectedKey && (
-            <button type="button" onClick={() => handleSelectKeyDrilldown('')} className="ui-btn-secondary ui-btn-sm" title={isZh ? '返回全局大盘' : 'Reset drill-down'}>
+            <button type="button" onClick={() => handleSelectKeyDrilldown('')} className="ui-btn-secondary ui-btn-sm shrink-0" title={isZh ? '返回全局大盘' : 'Reset drill-down'}>
               <X className="w-3.5 h-3.5" />
               <span>{isZh ? '重置' : 'Reset'}</span>
             </button>
@@ -167,19 +164,19 @@ export default function DashboardLiveMetrics({
       </div>
 
       {/* Flattened 3-column hairline telemetry strip (no nested gray cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-light pt-4 gap-y-4 md:gap-y-0">
-        <div className="pb-4 md:pb-0 md:pr-6 flex flex-col justify-between">
+      <div className="grid grid-cols-1 @3xl:grid-cols-3 divide-y @3xl:divide-y-0 @3xl:divide-x divide-light pt-4">
+        <div className="pb-4 @3xl:pb-0 @3xl:pr-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between text-xs text-secondary">
+            <div className="flex flex-wrap gap-1 items-center justify-between text-xs text-secondary">
               <span className="font-medium">{isZh ? '实时请求速率' : 'Real-time RPS / RPM'}</span>
               <span className="font-mono tabular-nums text-brand-active font-semibold">{currentRPM} RPM</span>
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
               <span className="ui-metric-number">{(currentRPM / 60).toFixed(1)}</span>
               <span className="text-sm font-medium text-secondary">req/s</span>
             </div>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-light/70 text-xs text-secondary flex items-center justify-between tabular-nums">
+          <div className="mt-3 pt-2.5 border-t border-light/70 text-xs text-secondary flex flex-wrap gap-2 items-center justify-between tabular-nums">
             <span>{isZh ? '周期峰值' : 'Peak RPM'}: <strong className="font-mono text-primary">{peakRPM}</strong> RPM</span>
             {activeKeyObj?.rpm ? (
               <span className="font-mono">{isZh ? '限流水位' : 'Limit'}: {Math.min(100, Math.round((currentRPM / activeKeyObj.rpm) * 100))}%</span>
@@ -188,15 +185,12 @@ export default function DashboardLiveMetrics({
           <QuotaBar current={currentRPM} limit={activeKeyObj?.rpm} />
         </div>
 
-        <div className="py-4 md:py-0 md:px-6 flex flex-col justify-between">
+        <div className="py-4 @3xl:py-0 @3xl:px-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between text-xs text-secondary">
+            <div className="flex flex-wrap gap-1 items-center justify-between text-xs text-secondary">
               <span className="font-medium">{isZh ? '实时 Token 吞吐' : 'Real-time TPM'}</span>
-              <span className="font-mono tabular-nums text-brand-active font-semibold">
-                {currentTPM >= 1000 ? `${(currentTPM / 1000).toFixed(1)}k` : currentTPM} /min
-              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
               <span className="ui-metric-number">{currentTPM.toLocaleString()}</span>
               <span className="text-sm font-medium text-secondary">Tokens/min</span>
             </div>

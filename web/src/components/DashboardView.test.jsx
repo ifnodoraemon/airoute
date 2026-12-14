@@ -100,6 +100,7 @@ describe('DashboardView', () => {
   it('splits the token totals between prompt and completion', () => {
     setup({ logs: [{ id: 1, prompt_tokens: 750, completion_tokens: 250 }] });
 
+    expect(screen.getByText('近期日志占比')).toBeInTheDocument();
     // 750/1000 prompt, 250/1000 completion.
     expect(screen.getAllByText(/75%/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/25%/).length).toBeGreaterThan(0);

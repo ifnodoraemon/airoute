@@ -58,7 +58,7 @@ export function buildChartSvgData(timeBuckets, chartMetric, scaleMax, hasData = 
     const val = bucketMetricValue(b, chartMetric);
     const ratio = scaleMax > 0 ? Math.min(1, Math.max(0, val / scaleMax)) : 0;
     const x = Number((((i + 0.5) / count) * width).toFixed(2));
-    const y = Number((height - ratio * 96 - 1).toFixed(2));
+    const y = Number((height - ratio * height).toFixed(2));
     return { x, y, bucket: b, val };
   });
   const pointsStr = pointsArr.map((p) => `${p.x},${p.y}`).join(' ');
