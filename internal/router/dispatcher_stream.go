@@ -44,6 +44,7 @@ func (d *Dispatcher) failStreamAttempt(ctx context.Context, req *model.ChatCompl
 
 // DispatchStream executes streaming chat with Safe Fallback Window before the first token.
 func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompletionRequest) (<-chan *model.StreamEvent, error) {
+	ctx = withStreamPreambleDeadline(ctx)
 	proto := "chat"
 	if req.Protocol != "" {
 		proto = req.Protocol
@@ -80,6 +81,10 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 	var skipped []string   // channels bypassed by the circuit breaker, never called
 	for i, candidate := range channels {
 		ch, callReq := candidate.ChannelConfig, candidate.request
+		waitTimeout, budgetErr := d.streamWaitWindow(ctx, ch, req.Model, attempted, skipped, lastErr)
+		if budgetErr != nil {
+			return nil, budgetErr
+		}
 		// High-Availability Circuit Breaker: fail fast if upstream is down
 		admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
 		if !admitted {
@@ -132,9 +137,12 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 			continue
 		}
 
-		preamble, firstErr := waitStreamPreamble(ctx, attemptCtx, streamChan, ch.Name, d.GetFirstTokenTimeout(ch, req.Model))
+		preamble, firstErr := waitStreamPreamble(ctx, attemptCtx, streamChan, ch.Name, waitTimeout)
 		if firstErr != nil {
 			attemptCancel()
+			if budgetErr := streamPreambleExhaustedError(ctx, d, ch.Name, breakerGen, req.Model, attempted, skipped, firstErr); budgetErr != nil {
+				return nil, budgetErr
+			}
 			if stopErr := d.failStreamAttempt(ctx, req, ch, attempted, skipped, firstErr, "channel failed before first valid token, falling back", breakerGen); stopErr != nil {
 				return nil, stopErr
 			}
@@ -219,6 +227,31 @@ func (d *Dispatcher) GetFirstTokenTimeout(ch *model.ChannelConfig, modelName str
 // stay silent; the reasoning-model default only applies when the channel sets no
 // timeout. GATEWAY_FIRST_TOKEN_TIMEOUT is documented as an upper bound, so it can
 // shorten that window but never extend it past the channel budget.
+func (d *Dispatcher) streamWaitWindow(ctx context.Context, ch *model.ChannelConfig, modelName string, attempted, skipped []string, lastErr error) (time.Duration, error) {
+	waitTimeout := d.GetFirstTokenTimeout(ch, modelName)
+	rem, bounded := streamPreambleRemaining(ctx)
+	if !bounded {
+		return waitTimeout, nil
+	}
+	if rem <= 0 {
+		return 0, newDispatchError(ctx, modelName, attempted, skipped, newRequestBudgetError(modelName, attempted, lastErr))
+	}
+	if rem < waitTimeout {
+		return rem, nil
+	}
+	return waitTimeout, nil
+}
+
+func streamPreambleExhaustedError(ctx context.Context, d *Dispatcher, chName string, breakerGen uint64, modelName string, attempted, skipped []string, firstErr error) error {
+	rem, bounded := streamPreambleRemaining(ctx)
+	if !bounded || rem > 0 {
+		return nil
+	}
+	d.circuitBreaker.AbortCanaryGen(chName, breakerGen)
+	trail := append(append([]string(nil), attempted...), chName)
+	return newDispatchError(ctx, modelName, trail, skipped, newRequestBudgetError(modelName, trail, firstErr))
+}
+
 func resolveFirstTokenTimeout(ch *model.ChannelConfig, modelName string, override time.Duration) time.Duration {
 	timeout := 30 * time.Second
 	if ch != nil && ch.TimeoutSeconds > 0 {

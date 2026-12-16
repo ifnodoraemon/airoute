@@ -11,9 +11,9 @@ import (
 )
 
 // RequestBudgetEnv bounds how long a non-streaming dispatch may spend across
-// channel attempts and cross-model fallback. Streaming keeps the first-token
-// timeout instead: a total deadline would cut long generations that are working
-// as intended.
+// channel attempts and cross-model fallback. For streaming dispatches, it
+// bounds only the pre-commit phase (before the first valid token commits the
+// stream) and never cuts post-commit generation.
 const RequestBudgetEnv = "GATEWAY_REQUEST_BUDGET_SEC"
 
 // DefaultRequestBudget is generous enough for the default timeout chain
@@ -52,6 +52,32 @@ func hasRequestBudget(ctx context.Context) bool {
 
 func requestBudgetExceeded(ctx context.Context, err error) bool {
 	return hasRequestBudget(ctx) && errors.Is(err, context.DeadlineExceeded)
+}
+
+// streamPreambleDeadlineKey carries the pre-commit deadline across streaming
+// channel attempts and cross-model fallbacks without cancelling post-commit output.
+type streamPreambleDeadlineKey struct{}
+
+func withStreamPreambleDeadline(ctx context.Context) context.Context {
+	if _, exists := ctx.Value(streamPreambleDeadlineKey{}).(time.Time); exists {
+		return ctx
+	}
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx
+	}
+	budget := requestBudgetFromEnv()
+	if budget <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, streamPreambleDeadlineKey{}, time.Now().Add(budget))
+}
+
+func streamPreambleRemaining(ctx context.Context) (time.Duration, bool) {
+	deadline, ok := ctx.Value(streamPreambleDeadlineKey{}).(time.Time)
+	if !ok {
+		return 0, false
+	}
+	return time.Until(deadline), true
 }
 
 // withRequestBudget derives a deadline from ctx unless the caller already set

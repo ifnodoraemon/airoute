@@ -42,6 +42,19 @@ type ModerationResponse struct {
 	Results []ModerationResult `json:"results"`
 }
 
+const moderationMaxResponseBytes int64 = 8 << 20
+
+func readModerationBody(stream io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(stream, moderationMaxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > moderationMaxResponseBytes {
+		return nil, fmt.Errorf("moderation upstream response exceeds %d byte limit", moderationMaxResponseBytes)
+	}
+	return body, nil
+}
+
 // HandleModerations handles POST /v1/moderations for OpenAI moderation API clients.
 func (h *Handler) HandleModerations(c *gin.Context) {
 	var req ModerationRequest
@@ -118,7 +131,7 @@ func (h *Handler) HandleModerations(c *gin.Context) {
 
 		dur := time.Since(start)
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			body, readErr := io.ReadAll(resp.Stream)
+			body, readErr := readModerationBody(resp.Stream)
 			if readErr != nil {
 				recordFailedRequestWithError(c, sessionID, modModel, dur, http.StatusBadGateway, readErr)
 				RespondOpenAIError(c, http.StatusBadGateway, "Failed to read the moderation response", "upstream_error", "moderation_upstream_error")

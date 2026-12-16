@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/provider"
@@ -44,6 +45,45 @@ func TestStreamFallsBackAfterRoleOnlyPreamble(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].Chunk.Choices[0].Delta.Content != "backup response" || events[0].Channel != "primary→backup" {
 		t.Fatalf("expected only backup content after preamble failure, got %+v", events)
+	}
+}
+
+type silentStreamProvider struct{}
+
+func (p *silentStreamProvider) Name() string             { return "silent-stream" }
+func (p *silentStreamProvider) Type() model.ProviderType { return model.ProviderOpenAI }
+func (p *silentStreamProvider) ChatComplete(context.Context, *model.ChatCompletionRequest, *model.ChannelConfig) (*model.ChatCompletionResponse, error) {
+	return nil, errors.New("not used")
+}
+func (p *silentStreamProvider) ChatCompleteStream(ctx context.Context, _ *model.ChatCompletionRequest, _ *model.ChannelConfig) (<-chan *model.StreamEvent, error) {
+	out := make(chan *model.StreamEvent)
+	go func() {
+		defer close(out)
+		<-ctx.Done()
+	}()
+	return out, nil
+}
+
+func TestStreamPreambleBudgetAbortsWithoutTrippingBreaker(t *testing.T) {
+	t.Setenv(RequestBudgetEnv, "1")
+	d := NewDispatcher([]model.ChannelConfig{
+		{Name: "primary", Type: model.ProviderOpenAI, Status: "active", Models: []string{"example"}, Priority: 1, TimeoutSeconds: 30},
+		{Name: "backup", Type: model.ProviderOpenAI, Status: "active", Models: []string{"example"}, Priority: 2, TimeoutSeconds: 30},
+	})
+	d.RegisterProvider(&silentStreamProvider{})
+	start := time.Now()
+	_, err := d.DispatchStream(context.Background(), &model.ChatCompletionRequest{Model: "example", Stream: true})
+	elapsed := time.Since(start)
+	if !errors.Is(err, ErrRequestBudgetExceeded) {
+		t.Fatalf("err=%v, want ErrRequestBudgetExceeded", err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("stream preamble ignored request budget (took %v)", elapsed)
+	}
+	for _, chName := range []string{"primary", "backup"} {
+		if snap := d.circuitBreaker.Snapshot(chName); snap.Failures != 0 {
+			t.Fatalf("channel %s recorded failures=%d on budget expiry, want 0", chName, snap.Failures)
+		}
 	}
 }
 
