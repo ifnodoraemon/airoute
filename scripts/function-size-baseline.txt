@@ -101,9 +101,7 @@ internal/storage/billing_reconcile_job.go:BillingReconciler.runOnce 80
 internal/storage/migrations_api_key_digests.go:migrateAPIKeysToDigests 88
 internal/storage/migrations_partition_convert.go:partitionUsageLogs 235
 internal/storage/migrations_payments.go:addPaymentLifecycle 67
-internal/storage/migrations_postgres.go:DB.migratePostgres 525
 internal/storage/migrations_runner.go:DB.runMigrations 75
-internal/storage/migrations_sqlite.go:DB.migrate 492
 internal/storage/repo_channels.go:Repository.pruneChannelsFromModelRoutes 66
 internal/storage/repo_logs_purge.go:Repository.PurgeUsageLogsBefore 66
 internal/storage/repo_logs_query.go:Repository.buildUsageLogWhere 93

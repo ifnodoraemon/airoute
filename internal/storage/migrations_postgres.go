@@ -1,13 +1,7 @@
 package storage
 
 // migratePostgres creates required tables and indexes for PostgreSQL deployments.
-func (db *DB) migratePostgres() error {
-	migrations := []Migration{
-		{
-			Version: 1,
-			Name:    "initial_authoritative_schema_v1",
-			Up: func(db *DB) error {
-				schema := `
+const postgresInitialSchemaSQL = `
 				CREATE TABLE IF NOT EXISTS channels (
 					id BIGSERIAL PRIMARY KEY,
 					name VARCHAR(255) UNIQUE NOT NULL,
@@ -200,7 +194,70 @@ func (db *DB) migratePostgres() error {
 				CREATE INDEX IF NOT EXISTS idx_recharge_order ON recharge_orders(order_no);
 				CREATE INDEX IF NOT EXISTS idx_verify_email ON verification_codes(email, code);
 				`
-				_, err := db.DB.Exec(schema)
+
+const postgresMigrationV8SQL = `
+				CREATE TABLE IF NOT EXISTS system_skills (
+					id VARCHAR(128) PRIMARY KEY,
+					name VARCHAR(255) NOT NULL,
+					description TEXT NOT NULL,
+					category VARCHAR(64) NOT NULL,
+					tools TEXT NOT NULL,
+					loading_mode VARCHAR(32) DEFAULT 'lazy',
+					manifest TEXT DEFAULT '',
+					author VARCHAR(128) DEFAULT 'Airoute Official',
+					version VARCHAR(32) DEFAULT '1.0.0',
+					enabled INT DEFAULT 1,
+					created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+					updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+				);
+
+				CREATE TABLE IF NOT EXISTS system_mcp_servers (
+					id VARCHAR(128) PRIMARY KEY,
+					name VARCHAR(255) NOT NULL,
+					description TEXT NOT NULL,
+					category VARCHAR(64) NOT NULL,
+					transport VARCHAR(32) NOT NULL,
+					endpoint TEXT NOT NULL,
+					status VARCHAR(32) DEFAULT 'online',
+					author VARCHAR(128) DEFAULT 'Airoute Official',
+					version VARCHAR(32) DEFAULT '1.0.0',
+					tools TEXT NOT NULL,
+					prompts TEXT DEFAULT '[]',
+					resources TEXT DEFAULT '[]',
+					env_vars TEXT DEFAULT '{}',
+					enabled INT DEFAULT 1,
+					created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+					updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+				);
+				`
+
+const postgresMigrationV15SQL = `column "budget_units" does not exist`
+
+func (db *DB) migratePostgres() error {
+	return db.runMigrations(postgresMigrations())
+}
+
+func postgresMigrations() []Migration {
+	m := append(postgresEarlyMigrationsV1ToV3(), postgresEarlyMigrationsV4ToV5()...)
+	m = append(m, postgresEarlyMigrationsV6ToV7()...)
+	m = append(m, postgresEarlyMigrationsV8()...)
+	m = append(m, postgresEarlyMigrationsV9ToV12()...)
+	m = append(m, postgresEarlyMigrationsV13()...)
+	m = append(m, postgresEarlyMigrationsV14ToV15()...)
+	m = append(m, sharedMidMigrations()...)
+	if tablePartitioningEnabled() {
+		m = append(m, Migration{Version: 43, Name: "usage_logs_monthly_partitions", Up: addUsageLogsMonthlyPartitions})
+	}
+	return append(m, sharedLateMigrations()...)
+}
+
+func postgresEarlyMigrationsV1ToV3() []Migration {
+	return []Migration{
+		{
+			Version: 1,
+			Name:    "initial_authoritative_schema_v1",
+			Up: func(db *DB) error {
+				_, err := db.DB.Exec(postgresInitialSchemaSQL)
 				return err
 			},
 		},
@@ -220,6 +277,11 @@ func (db *DB) migratePostgres() error {
 				return err
 			},
 		},
+	}
+}
+
+func postgresEarlyMigrationsV4ToV5() []Migration {
+	return []Migration{
 		{
 			Version: 4,
 			Name:    "rename_virtual_keys_to_api_keys",
@@ -257,6 +319,11 @@ func (db *DB) migratePostgres() error {
 				return nil
 			},
 		},
+	}
+}
+
+func postgresEarlyMigrationsV6ToV7() []Migration {
+	return []Migration{
 		{
 			Version: 6,
 			Name:    "clean_legacy_orphan_api_keys",
@@ -285,48 +352,24 @@ func (db *DB) migratePostgres() error {
 				return err
 			},
 		},
+	}
+}
+
+func postgresEarlyMigrationsV8() []Migration {
+	return []Migration{
 		{
 			Version: 8,
 			Name:    "create_system_skills_and_mcp_servers",
 			Up: func(db *DB) error {
-				_, err := db.DB.Exec(`
-				CREATE TABLE IF NOT EXISTS system_skills (
-					id VARCHAR(128) PRIMARY KEY,
-					name VARCHAR(255) NOT NULL,
-					description TEXT NOT NULL,
-					category VARCHAR(64) NOT NULL,
-					tools TEXT NOT NULL,
-					loading_mode VARCHAR(32) DEFAULT 'lazy',
-					manifest TEXT DEFAULT '',
-					author VARCHAR(128) DEFAULT 'Airoute Official',
-					version VARCHAR(32) DEFAULT '1.0.0',
-					enabled INT DEFAULT 1,
-					created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-					updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-				);
-
-				CREATE TABLE IF NOT EXISTS system_mcp_servers (
-					id VARCHAR(128) PRIMARY KEY,
-					name VARCHAR(255) NOT NULL,
-					description TEXT NOT NULL,
-					category VARCHAR(64) NOT NULL,
-					transport VARCHAR(32) NOT NULL,
-					endpoint TEXT NOT NULL,
-					status VARCHAR(32) DEFAULT 'online',
-					author VARCHAR(128) DEFAULT 'Airoute Official',
-					version VARCHAR(32) DEFAULT '1.0.0',
-					tools TEXT NOT NULL,
-					prompts TEXT DEFAULT '[]',
-					resources TEXT DEFAULT '[]',
-					env_vars TEXT DEFAULT '{}',
-					enabled INT DEFAULT 1,
-					created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-					updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-				);
-				`)
+				_, err := db.DB.Exec(postgresMigrationV8SQL)
 				return err
 			},
 		},
+	}
+}
+
+func postgresEarlyMigrationsV9ToV12() []Migration {
+	return []Migration{
 		{
 			Version: 9,
 			Name:    "add_attempts_to_verification_codes",
@@ -376,6 +419,11 @@ func (db *DB) migratePostgres() error {
 				return nil
 			},
 		},
+	}
+}
+
+func postgresEarlyMigrationsV13() []Migration {
+	return []Migration{
 		{
 			Version: 13,
 			Name:    "create_request_traces",
@@ -405,38 +453,10 @@ func (db *DB) migratePostgres() error {
 				return err
 			},
 		},
-		{
-			Version: 14,
-			Name:    "add_error_message_to_usage_logs",
-			Up: func(db *DB) error {
-				_, err := db.DB.Exec("ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS error_message TEXT DEFAULT '';")
-				return err
-			},
-		},
-		{
-			// Version 12 originally created the *_nano money columns and was
-			// applied to existing deployments. It was later edited in place to
-			// create *_units instead, so databases that had already recorded
-			// version 12 kept the *_nano columns and never received *_units —
-			// every api_keys read and usage_logs insert then failed with
-			// `column "budget_units" does not exist`.
-			//
-			// This migration is the forward-only repair: it guarantees the
-			// *_units columns exist and backfills them from the legacy *_nano
-			// columns when those are still present. It is idempotent and safe on
-			// fresh databases (which already have *_units from version 12).
-			Version: 15,
-			Name:    "repair_integer_money_units_columns",
-			Up: func(db *DB) error {
-				stmts := []string{
-					"ALTER TABLE users ADD COLUMN IF NOT EXISTS balance_units BIGINT DEFAULT 0;",
-					"ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS used_cost_units BIGINT DEFAULT 0;",
-					"ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS budget_units BIGINT DEFAULT 0;",
-					"ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS cost_units BIGINT DEFAULT 0;",
-					// Backfill from the legacy columns only when they exist. The
-					// float columns are the authoritative display source and are
-					// mirrored here so ledger reads stop returning zero.
-					`DO $$
+	}
+}
+
+const postgresMigrationV15BackfillSQL = `DO $$
 					BEGIN
 						IF EXISTS (SELECT 1 FROM information_schema.columns
 						           WHERE table_schema = current_schema()
@@ -466,7 +486,42 @@ func (db *DB) migratePostgres() error {
 							UPDATE usage_logs SET cost_units = cost_nano
 							 WHERE cost_units = 0 AND cost_nano <> 0;
 						END IF;
-					END $$;`,
+					END $$;`
+
+func postgresEarlyMigrationsV14ToV15() []Migration {
+	return []Migration{
+		{
+			Version: 14,
+			Name:    "add_error_message_to_usage_logs",
+			Up: func(db *DB) error {
+				_, err := db.DB.Exec("ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS error_message TEXT DEFAULT '';")
+				return err
+			},
+		},
+		{
+			// Version 12 originally created the *_nano money columns and was
+			// applied to existing deployments. It was later edited in place to
+			// create *_units instead, so databases that had already recorded
+			// version 12 kept the *_nano columns and never received *_units —
+			// every api_keys read and usage_logs insert then failed with
+			// postgresMigrationV15SQL.
+			//
+			// This migration is the forward-only repair: it guarantees the
+			// *_units columns exist and backfills them from the legacy *_nano
+			// columns when those are still present. It is idempotent and safe on
+			// fresh databases (which already have *_units from version 12).
+			Version: 15,
+			Name:    "repair_integer_money_units_columns",
+			Up: func(db *DB) error {
+				stmts := []string{
+					"ALTER TABLE users ADD COLUMN IF NOT EXISTS balance_units BIGINT DEFAULT 0;",
+					"ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS used_cost_units BIGINT DEFAULT 0;",
+					"ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS budget_units BIGINT DEFAULT 0;",
+					"ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS cost_units BIGINT DEFAULT 0;",
+					// Backfill from the legacy columns only when they exist. The
+					// float columns are the authoritative display source and are
+					// mirrored here so ledger reads stop returning zero.
+					postgresMigrationV15BackfillSQL,
 					// Anything still at zero but with a non-zero float value is
 					// legacy data that predates both mirrors.
 					"UPDATE users SET balance_units = ROUND(balance * 1000000000)::BIGINT WHERE balance_units = 0 AND balance <> 0;",
@@ -481,48 +536,5 @@ func (db *DB) migratePostgres() error {
 				return nil
 			},
 		},
-		{Version: 16, Name: "independent_model_routes", Up: createModelRoutesTable},
-		{Version: 17, Name: "usage_pricing_snapshot", Up: addUsagePricingSnapshot},
-		{Version: 18, Name: "usage_log_query_indexes", Up: addUsageLogQueryIndexes},
-		{Version: 19, Name: "usage_log_search_indexes", Up: addUsageLogSearchIndexes},
-		{Version: 20, Name: "usage_log_sqlite_fts", Up: addUsageLogFTSIndex},
-		{Version: 21, Name: "usage_log_billing_id", Up: addUsageLogBillingID},
-		{Version: 22, Name: "usage_log_cost_units_backfill", Up: backfillUsageLogCostUnits},
-		{Version: 23, Name: "billing_settlements", Up: addBillingSettlements},
-		{Version: 24, Name: "reclassify_client_canceled", Up: reclassifyClientCanceledUsageLogs},
-		{Version: 25, Name: "oauth_identities", Up: createOAuthIdentities},
-		{Version: 26, Name: "video_tasks", Up: createVideoTasks},
-		{Version: 27, Name: "users_email_unique", Up: createUsersEmailUniqueIndex},
-		{Version: 28, Name: "operational_indexes", Up: addOperationalIndexes},
-		{Version: 29, Name: "api_key_digests", Up: migrateAPIKeysToDigests},
-		{Version: 31, Name: "response_contexts", Up: createResponseContexts},
-		{Version: 32, Name: "legacy_usage_log_reasons", Up: rewriteLegacyUsageLogReasons},
-		{Version: 33, Name: "billing_counter_artifact_repair", Up: repairDeletedAuditCounterDrift},
-		{Version: 34, Name: "drop_legacy_nano_money_mirrors", Up: dropLegacyNanoMoneyColumns},
-		{Version: 37, Name: "supplier_costs", Up: CreateSupplierCosts},
-		{Version: 39, Name: "api_key_public_ids", Up: addAPIKeyPublicIDs},
-		{Version: 40, Name: "drop_legacy_governance_objects", Up: dropLegacyGovernanceObjects},
-		{Version: 41, Name: "billing_scale_indexes", Up: addBillingScaleIndexes},
-		{Version: 42, Name: "storage_index_and_trace_search_repairs", Up: repairStorageIndexesAndTraceSearch},
 	}
-
-	// Migration 43 rewrites the live usage_logs table (copy-switch into monthly
-	// partitions) and is parked behind an explicit opt-in. It is registered only
-	// when GATEWAY_ENABLE_TABLE_PARTITIONING=true; with the default configuration
-	// the version list is the pre-partitioning one, so a restart can never surprise
-	// an operator by rewriting a 250 MB table and holding an ACCESS EXCLUSIVE lock
-	// on the audit write path.
-	//
-	// SQLite never registers it: SQLite has no declarative partitioning and keeps
-	// the single-table + UNIQUE(billing_id) dedupe path unchanged.
-	if tablePartitioningEnabled() {
-		migrations = append(migrations, Migration{
-			Version: 43,
-			Name:    "usage_logs_monthly_partitions",
-			Up:      addUsageLogsMonthlyPartitions,
-		})
-	}
-
-	migrations = append(migrations, sharedLateMigrations()...)
-	return db.runMigrations(migrations)
 }
