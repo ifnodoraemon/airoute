@@ -131,10 +131,14 @@ func doNativeRequest(ctx context.Context, client *http.Client, req *model.ChatCo
 				return retryResp, true, nil
 			}
 			done, err := readNativeError(retryResp, &retryReq, channel)
+			if !done && err == nil {
+				markNativeEndpointUnsupported(channel, req.Native.Protocol)
+			}
 			return nil, done, err
 		}
 	}
 	if nativeEndpointUnsupported(req.Native.Protocol, resp.StatusCode, body) {
+		markNativeEndpointUnsupported(channel, req.Native.Protocol)
 		return nil, false, nil
 	}
 	return nil, true, NewUpstreamError(channel.Name, resp.StatusCode, body, resp.Header)

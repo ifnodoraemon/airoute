@@ -39,6 +39,7 @@ func GeminiToCanonical(req *provider.GeminiRequest) (*model.ChatCompletionReques
 	tools := geminiCanonicalTools(req)
 
 	canonical := &model.ChatCompletionRequest{
+		Protocol:    model.ProtocolGemini,
 		Messages:    msgs,
 		Temperature: temp,
 		TopP:        topP,

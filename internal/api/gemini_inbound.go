@@ -177,7 +177,7 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 func convertInboundGeminiToCanonical(modelName string, geminiReq *provider.GeminiRequest, stream bool) *model.ChatCompletionRequest {
 	req, err := adapter.GeminiToCanonical(geminiReq)
 	if err != nil {
-		return &model.ChatCompletionRequest{Model: modelName, Stream: stream}
+		return &model.ChatCompletionRequest{Protocol: model.ProtocolGemini, Model: modelName, Stream: stream}
 	}
 	req.Model = modelName
 	req.Stream = stream

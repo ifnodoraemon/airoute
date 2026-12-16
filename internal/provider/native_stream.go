@@ -20,6 +20,9 @@ func nativeStreaming(ctx context.Context, client *http.Client, req *model.ChatCo
 		peek, compatible, err := peekNativeStream(resp.Body, req.Native.Protocol)
 		if err != nil || !compatible {
 			resp.Body.Close()
+			if err == nil {
+				markNativeEndpointUnsupported(channel, req.Native.Protocol)
+			}
 			return nil, err != nil, err
 		}
 		resp.Body = peek

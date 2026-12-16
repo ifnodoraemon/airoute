@@ -18,6 +18,9 @@ func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model
 	prepared := make(map[*model.ChannelConfig]*model.ChatCompletionRequest)
 	var lastErr error
 	eligible := func(ch *model.ChannelConfig) bool {
+		if !model.ResolveChannelCapabilities(ch).TextCapable {
+			return false
+		}
 		if req.Native != nil && req.Native.PinnedIdentity != "" && model.UpstreamIdentity(ch) != req.Native.PinnedIdentity {
 			return false
 		}
@@ -29,6 +32,10 @@ func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model
 			lastErr = &provider.UnsupportedTranslationError{Reason: "native Anthropic Messages upstream required for " + reason}
 			return false
 		}
+		if req.Native != nil && req.Native.TranslationError != nil && !provider.NativeMatches(req, ch) {
+			lastErr = &provider.UnsupportedTranslationError{Reason: req.Native.TranslationError.Error()}
+			return false
+		}
 		call, err := provider.PrepareThinkingRequest(req, ch)
 		if err != nil {
 			lastErr = err
@@ -37,11 +44,14 @@ func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model
 		prepared[ch] = call
 		return true
 	}
-	channels := d.channelsForRequest(ctx, req.Model, proto, eligible)
+	costFn := func(ch *model.ChannelConfig) int {
+		return ProtocolConversionCost(ch, req)
+	}
+	channels := d.channelsForRequestWithCost(ctx, req.Model, proto, eligible, costFn)
 	// Fall back across protocols only if there were no configured protocol matches,
-	// never to reintroduce a candidate rejected for its thinking contract.
+	// never to reintroduce a candidate rejected for its thinking contract or modality.
 	if len(channels) == 0 && proto != "" && len(d.ListChannelsForModel(req.Model, proto)) == 0 {
-		channels = d.channelsForRequest(ctx, req.Model, "", eligible)
+		channels = d.channelsForRequestWithCost(ctx, req.Model, "", eligible, costFn)
 	}
 	if len(channels) == 0 && lastErr != nil {
 		recordMessagesRejection(ctx, req)

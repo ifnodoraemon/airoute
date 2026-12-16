@@ -140,18 +140,7 @@ func IsAnthropicWireChannel(ch *model.ChannelConfig) bool {
 // Anthropic Messages protocol natively. Only the channel type and the explicit
 // native marker decide that, never the inbound protocol capability.
 func isAnthropicWireChannel(ch *model.ChannelConfig) bool {
-	if ch == nil {
-		return false
-	}
-	if ch.Type == model.ProviderAnthropic {
-		return true
-	}
-	for _, proto := range ch.Protocols {
-		if proto == AnthropicNativeProtocol {
-			return true
-		}
-	}
-	return false
+	return model.ResolveChannelCapabilities(ch).SupportsNativeWire(model.NativeMessages)
 }
 
 // getProviderForChannel selects the Provider implementation that talks to the
