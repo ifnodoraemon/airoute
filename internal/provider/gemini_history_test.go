@@ -87,3 +87,67 @@ func TestGeminiStreamCarriesSignatureUntilEmptyTextTerminalPart(t *testing.T) {
 		t.Fatalf("empty signed part lost: %+v", rawParts)
 	}
 }
+
+func TestRestoreGeminiHistorySynchronizesEmptyIDOnPrepopulatedBlocks(t *testing.T) {
+	ctx := nativestate.WithOwner(context.Background(), "history-owner-empty-id")
+	ch := &model.ChannelConfig{BaseURL: "https://gemini.invalid", Type: model.ProviderGemini}
+
+	// Simulate an upstream Gemini functionCall with an empty ID and thoughtSignature.
+	parts := []GeminiPart{{
+		ThoughtSignature: "sig-empty-id",
+		FunctionCall:     &GeminiFunctionCall{ID: "", Name: "lookup_weather", Args: map[string]any{"city": "Tokyo"}},
+	}}
+	assistantMsg := model.ChatMessage{
+		Role: "assistant",
+		ToolCalls: []model.ToolCall{{
+			ID:       "",
+			Type:     "function",
+			Function: model.FunctionCall{Name: "lookup_weather", Arguments: `{"city":"Tokyo"}`},
+		}},
+	}
+	if err := preserveGeminiMessage(ctx, ch, "m", parts, &assistantMsg); err != nil {
+		t.Fatalf("preserveGeminiMessage: %v", err)
+	}
+	synthID := assistantMsg.ToolCalls[0].ID
+	if !strings.HasPrefix(synthID, model.GeminiCallPrefix) {
+		t.Fatalf("expected synthetic gemini call id, got %q", synthID)
+	}
+
+	// Simulate next turn arriving via an adapter that populates ChatMessage.Blocks.
+	assistantMsg.Blocks = []model.ContentBlock{{
+		Kind:       model.BlockToolUse,
+		ToolCallID: synthID,
+		ToolName:   "lookup_weather",
+		ToolArgs:   `{"city":"Tokyo"}`,
+	}}
+	toolResultMsg := model.ChatMessage{
+		Role:       "tool",
+		ToolCallID: synthID,
+		Name:       "lookup_weather",
+		Content:    `{"temp":22}`,
+		Blocks: []model.ContentBlock{{
+			Kind:       model.BlockToolResult,
+			ToolCallID: synthID,
+			ToolName:   "lookup_weather",
+			Text:       `{"temp":22}`,
+		}},
+	}
+
+	restored, err := restoreGeminiHistory(ctx, &model.ChatCompletionRequest{
+		Model:    "m",
+		Messages: []model.ChatMessage{assistantMsg, toolResultMsg},
+	}, ch)
+	if err != nil {
+		t.Fatalf("restoreGeminiHistory: %v", err)
+	}
+	geminiReq, err := convertOpenAIToGemini(restored)
+	if err != nil {
+		t.Fatalf("convertOpenAIToGemini: %v", err)
+	}
+	if len(geminiReq.Contents) != 2 || len(geminiReq.Contents[1].Parts) != 1 || geminiReq.Contents[1].Parts[0].FunctionResponse == nil {
+		t.Fatalf("unexpected gemini contents: %+v", geminiReq.Contents)
+	}
+	if gotID := geminiReq.Contents[1].Parts[0].FunctionResponse.ID; gotID != "" {
+		t.Fatalf("expected restored empty Gemini FunctionResponse.ID, got stale synthetic ID %q", gotID)
+	}
+}

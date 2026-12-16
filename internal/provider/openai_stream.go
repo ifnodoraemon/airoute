@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,7 +22,10 @@ func (p *OpenAIProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 			return stream, err
 		}
 		if UsesOpenAIResponsesTranslation(req, channel) {
-			return p.chatCompleteStreamViaOpenAIResponses(ctx, req, channel)
+			stream, err := p.chatCompleteStreamViaOpenAIResponses(ctx, req, channel)
+			if !errors.Is(err, errResponsesEndpointUnsupported) {
+				return stream, err
+			}
 		}
 	}
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {

@@ -338,3 +338,88 @@ func TestOpenAIResponsesUnsupportedEndpointCached(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, upErr.Status)
 	require.True(t, IsNativeEndpointCachedUnsupported(ch, model.NativeResponses))
 }
+
+func TestOpenAIResponsesTranslateOnlyPrefersResponsesAndFallsBackToChat(t *testing.T) {
+	t.Cleanup(ResetNativeEndpointCache)
+
+	// 1. Dual-protocol OpenAI upstream that supports /v1/responses receives TranslateOnly /v1/responses
+	// with whitelisted extra fields preserved.
+	var seenPath string
+	var seenBody map[string]any
+	respSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &seenBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"resp_t1","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"via-responses"}]}]}`)
+	}))
+	defer respSrv.Close()
+
+	dualCh := &model.ChannelConfig{Name: "dual-resp", Type: model.ProviderOpenAI, BaseURL: respSrv.URL}
+	req := &model.ChatCompletionRequest{
+		Model:    "gpt-4.1",
+		Protocol: model.ProtocolOpenAIResponse,
+		Messages: []model.ChatMessage{{Role: "user", Content: "continue"}},
+		Native:   &model.NativeRequest{Protocol: model.NativeResponses, TranslateOnly: true},
+		Extra: model.ExtraFields{
+			"service_tier":      json.RawMessage(`"priority"`),
+			"prompt_cache_key":  json.RawMessage(`"cache-k"`),
+			"safety_identifier": json.RawMessage(`"user-hash"`),
+			"truncation":        json.RawMessage(`"disabled"`),
+		},
+	}
+	resp, err := NewOpenAIProvider(respSrv.Client()).ChatComplete(context.Background(), req, dualCh)
+	require.NoError(t, err)
+	require.Equal(t, "/v1/responses", seenPath)
+	require.Equal(t, "via-responses", resp.Choices[0].Message.Content)
+	require.Equal(t, "priority", seenBody["service_tier"])
+	require.Equal(t, "cache-k", seenBody["prompt_cache_key"])
+	require.Equal(t, "user-hash", seenBody["safety_identifier"])
+	require.Equal(t, "disabled", seenBody["truncation"])
+
+	// 2. Dual-protocol OpenAI upstream that only implements /v1/chat/completions (404 on /v1/responses)
+	// transparently falls back to /v1/chat/completions on both unary and streaming TranslateOnly calls.
+	var paths []string
+	chatOnlySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path == "/v1/responses" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"message":"404 page not found"}}`)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["stream"] == true {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"id\":\"chatcmpl-fb\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"fb-stream\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"chatcmpl-fb","choices":[{"index":0,"message":{"role":"assistant","content":"fb-unary"},"finish_reason":"stop"}]}`)
+	}))
+	defer chatOnlySrv.Close()
+
+	fbCh := &model.ChannelConfig{Name: "chat-only-dual", Type: model.ProviderOpenAI, BaseURL: chatOnlySrv.URL}
+	resp2, err := NewOpenAIProvider(chatOnlySrv.Client()).ChatComplete(context.Background(), req, fbCh)
+	require.NoError(t, err)
+	require.Equal(t, "fb-unary", resp2.Choices[0].Message.Content)
+	require.Equal(t, []string{"/v1/responses", "/v1/chat/completions"}, paths)
+	require.True(t, IsNativeEndpointCachedUnsupported(fbCh, model.NativeResponses))
+
+	// Reset cache and verify streaming fallback as well.
+	ResetNativeEndpointCache()
+	paths = nil
+	streamReq := *req
+	streamReq.Stream = true
+	evCh, err := NewOpenAIProvider(chatOnlySrv.Client()).ChatCompleteStream(context.Background(), &streamReq, fbCh)
+	require.NoError(t, err)
+	var out string
+	for ev := range evCh {
+		require.NoError(t, ev.Err)
+		if ev.Chunk != nil && len(ev.Chunk.Choices) > 0 {
+			out += ev.Chunk.Choices[0].Delta.Content
+		}
+	}
+	require.Equal(t, "fb-stream", out)
+	require.Equal(t, []string{"/v1/responses", "/v1/chat/completions"}, paths)
+}

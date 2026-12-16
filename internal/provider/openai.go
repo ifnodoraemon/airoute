@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -140,7 +141,10 @@ func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 			return response, err
 		}
 		if UsesOpenAIResponsesTranslation(req, channel) {
-			return p.chatCompleteViaOpenAIResponses(ctx, req, channel)
+			response, err := p.chatCompleteViaOpenAIResponses(ctx, req, channel)
+			if !errors.Is(err, errResponsesEndpointUnsupported) {
+				return response, err
+			}
 		}
 	}
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
@@ -203,7 +207,7 @@ func stripReasoningContent(messages []model.ChatMessage) []model.ChatMessage {
 	out := make([]model.ChatMessage, len(messages))
 	copy(out, messages)
 	for i := range out {
-		out[i].ReasoningContent = ""
+		out[i].StripThinking()
 	}
 	return out
 }

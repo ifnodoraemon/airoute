@@ -56,10 +56,12 @@ func applyResponsesToolsAndSampling(payload map[string]any, req *model.ChatCompl
 	if req.User != "" {
 		payload["user"] = req.User
 	}
-	if raw := req.Extra["metadata"]; len(raw) > 0 {
-		var meta any
-		if json.Unmarshal(raw, &meta) == nil && meta != nil {
-			payload["metadata"] = meta
+	for _, key := range []string{"metadata", "service_tier", "prompt_cache_key", "safety_identifier", "truncation"} {
+		if raw := req.Extra[key]; len(raw) > 0 {
+			var val any
+			if json.Unmarshal(raw, &val) == nil && val != nil {
+				payload[key] = val
+			}
 		}
 	}
 }

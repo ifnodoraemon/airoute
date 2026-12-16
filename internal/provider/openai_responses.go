@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,24 @@ import (
 
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
+
+var errResponsesEndpointUnsupported = errors.New("upstream responses endpoint unsupported")
+
+func requiresOpenAIResponsesForThinking(req *model.ChatCompletionRequest) bool {
+	if req == nil || req.PreparedThinking == nil {
+		return false
+	}
+	p := req.PreparedThinking
+	if p.Profile.ToolsRequireResponses && p.Control.Mode != "off" && len(req.Tools) > 0 {
+		return true
+	}
+	return p.Profile.Wire == "openai" && p.Control.IncludeSummary != nil && *p.Control.IncludeSummary &&
+		p.Profile.Output != "summary" && p.Profile.Output != "reasoning"
+}
+
+func canFallbackResponsesToOpenAIChat(req *model.ChatCompletionRequest, channel *model.ChannelConfig) bool {
+	return model.ResolveChannelCapabilities(channel).SupportsNativeWire(model.NativeChat) && !requiresOpenAIResponsesForThinking(req)
+}
 
 // UsesOpenAIResponsesTranslation reports whether req should be translated onto
 // the upstream OpenAI Responses endpoint (/v1/responses) instead of Chat Completions.
@@ -22,16 +41,13 @@ func UsesOpenAIResponsesTranslation(req *model.ChatCompletionRequest, channel *m
 	if !caps.SupportsNativeWire(model.NativeResponses) || IsNativeEndpointCachedUnsupported(channel, model.NativeResponses) {
 		return false
 	}
-	if p := req.PreparedThinking; p != nil {
-		if p.Profile.ToolsRequireResponses && p.Control.Mode != "off" && len(req.Tools) > 0 {
-			return true
-		}
-		if p.Profile.Wire == "openai" && p.Control.IncludeSummary != nil && *p.Control.IncludeSummary &&
-			p.Profile.Output != "summary" && p.Profile.Output != "reasoning" {
-			return true
-		}
+	if requiresOpenAIResponsesForThinking(req) {
+		return true
 	}
-	return caps.Explicit && !caps.Wildcard && caps.Tokens[model.ProtocolOpenAIResponse] && !caps.Tokens[model.ProtocolOpenAIChat]
+	if caps.Explicit && !caps.Wildcard && caps.Tokens[model.ProtocolOpenAIResponse] && !caps.Tokens[model.ProtocolOpenAIChat] {
+		return true
+	}
+	return req.InboundProtocol() == model.ProtocolOpenAIResponse && (req.Native == nil || req.Native.TranslateOnly)
 }
 
 func buildOpenAIResponsesHTTPRequest(ctx context.Context, channel *model.ChannelConfig, payload []byte, acceptSSE bool) (*http.Request, error) {
@@ -72,8 +88,18 @@ func (p *OpenAIProvider) chatCompleteViaOpenAIResponses(ctx context.Context, req
 	if resp.StatusCode != http.StatusOK {
 		if nativeEndpointUnsupported(model.NativeResponses, resp.StatusCode, bodyBytes) {
 			markNativeEndpointUnsupported(channel, model.NativeResponses)
+			if canFallbackResponsesToOpenAIChat(req, channel) {
+				return nil, errResponsesEndpointUnsupported
+			}
 		}
 		return nil, NewUpstreamError(channel.Name, resp.StatusCode, bodyBytes, resp.Header)
+	}
+	if nativeReplyWrongProtocol(model.NativeResponses, bodyBytes) {
+		markNativeEndpointUnsupported(channel, model.NativeResponses)
+		if canFallbackResponsesToOpenAIChat(req, channel) {
+			return nil, errResponsesEndpointUnsupported
+		}
+		return nil, NewUpstreamError(channel.Name, http.StatusBadGateway, bodyBytes, resp.Header)
 	}
 	return decodeOpenAIResponsesUnary(bodyBytes, channel.Name, req.Model)
 }
@@ -110,6 +136,18 @@ type responsesUnaryPayload struct {
 	Error             *responsesErrorPayload           `json:"error"`
 	Output            []responsesOutputItem            `json:"output"`
 	Usage             *model.ResponseUsage             `json:"usage"`
+}
+
+type responsesStreamEnvelope struct {
+	Type        string                 `json:"type"`
+	Delta       string                 `json:"delta"`
+	OutputIndex int                    `json:"output_index"`
+	ItemID      string                 `json:"item_id"`
+	Item        *responsesOutputItem   `json:"item"`
+	Response    *responsesUnaryPayload `json:"response"`
+	Error       *responsesErrorPayload `json:"error"`
+	Message     string                 `json:"message"`
+	Code        any                    `json:"code"`
 }
 
 func decodeOpenAIResponsesUnary(body []byte, channelName, requestModel string) (*model.ChatCompletionResponse, error) {

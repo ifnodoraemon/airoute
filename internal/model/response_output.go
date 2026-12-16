@@ -44,6 +44,17 @@ func ConvertChatResponseToResponseResult(chatResp *ChatCompletionResponse) *Resp
 func chatResponseOutputItems(chatResp *ChatCompletionResponse, resID string) []ResponseOutputItem {
 	var outputItems []ResponseOutputItem
 	for i, choice := range chatResp.Choices {
+		if choice.Message.ReasoningContent != "" {
+			outputItems = append(outputItems, ResponseOutputItem{
+				ID:     fmt.Sprintf("rs_%s_%d", resID, i),
+				Type:   "reasoning",
+				Status: "completed",
+				Summary: []ResponseContentPart{{
+					Type: "summary_text",
+					Text: choice.Message.ReasoningContent,
+				}},
+			})
+		}
 		msgID := fmt.Sprintf("msg_%s_%d", resID, i)
 		text := ""
 		if str, ok := choice.Message.Content.(string); ok {

@@ -82,12 +82,12 @@ func restoreGeminiHistory(ctx context.Context, req *model.ChatCompletionRequest,
 		for j, call := range copy.Messages[i].ToolCalls {
 			original := history.Calls[j].ID
 			ids[call.ID] = original
-			copy.Messages[i].ToolCalls[j].ID = original
+			copy.Messages[i].RewriteToolCallID(j, original)
 		}
 	}
 	for i, msg := range copy.Messages {
-		if id := ids[msg.ToolCallID]; id != "" {
-			copy.Messages[i].ToolCallID = id
+		if id, ok := ids[msg.ToolCallID]; ok {
+			copy.Messages[i].RewriteToolResultID(msg.ToolCallID, id)
 		}
 	}
 	return &copy, nil

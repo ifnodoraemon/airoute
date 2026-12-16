@@ -132,3 +132,72 @@ func (m *ChatMessage) EffectiveBlocks() []ContentBlock {
 	}
 	return out
 }
+
+// StripThinking removes reasoning text and thinking blocks from m without mutating
+// any previously shared Blocks backing array.
+func (m *ChatMessage) StripThinking() {
+	if m == nil {
+		return
+	}
+	m.ReasoningContent = ""
+	if len(m.Blocks) == 0 {
+		return
+	}
+	out := make([]ContentBlock, 0, len(m.Blocks))
+	for _, blk := range m.Blocks {
+		if blk.Kind == BlockThinking || blk.Kind == BlockRedactedThinking {
+			continue
+		}
+		out = append(out, blk)
+	}
+	m.Blocks = out
+}
+
+// RewriteToolCallID synchronizes both ToolCalls[callIndex].ID and the matching
+// BlockToolUse entry in m.Blocks without mutating a shared Blocks backing array.
+func (m *ChatMessage) RewriteToolCallID(callIndex int, newID string) {
+	if m == nil {
+		return
+	}
+	if callIndex >= 0 && callIndex < len(m.ToolCalls) {
+		m.ToolCalls[callIndex].ID = newID
+	}
+	if len(m.Blocks) == 0 {
+		return
+	}
+	cloned := append([]ContentBlock(nil), m.Blocks...)
+	seen := 0
+	for i := range cloned {
+		if cloned[i].Kind != BlockToolUse {
+			continue
+		}
+		if seen == callIndex {
+			cloned[i].ToolCallID = newID
+			break
+		}
+		seen++
+	}
+	m.Blocks = cloned
+}
+
+// RewriteToolResultID synchronizes both m.ToolCallID and matching BlockToolResult
+// entries in m.Blocks (including restoring an empty original ID such as Gemini "").
+func (m *ChatMessage) RewriteToolResultID(oldID, newID string) {
+	if m == nil {
+		return
+	}
+	m.ToolCallID = newID
+	if len(m.Blocks) == 0 {
+		return
+	}
+	cloned := append([]ContentBlock(nil), m.Blocks...)
+	for i := range cloned {
+		if cloned[i].Kind != BlockToolResult {
+			continue
+		}
+		if cloned[i].ToolCallID == oldID || len(cloned) == 1 {
+			cloned[i].ToolCallID = newID
+		}
+	}
+	m.Blocks = cloned
+}

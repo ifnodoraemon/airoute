@@ -32,10 +32,11 @@ type ResponseContentPart struct {
 // ResponseOutputItem represents an item in the response output array.
 type ResponseOutputItem struct {
 	ID      string                `json:"id"`
-	Type    string                `json:"type"` // "message" or "function_call"
+	Type    string                `json:"type"` // "reasoning", "message", or "function_call"
 	Status  string                `json:"status"`
 	Role    string                `json:"role,omitempty"`
 	Content []ResponseContentPart `json:"content,omitempty"`
+	Summary []ResponseContentPart `json:"summary,omitempty"`
 
 	// function_call fields (empty for message items).
 	CallID    string `json:"call_id,omitempty"`

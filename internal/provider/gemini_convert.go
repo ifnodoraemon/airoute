@@ -40,9 +40,17 @@ func convertOpenAIToGemini(req *model.ChatCompletionRequest) (*GeminiRequest, er
 func collectGeminiToolCallNames(messages []model.ChatMessage) map[string]string {
 	toolCallNames := make(map[string]string)
 	for _, m := range messages {
-		for _, tc := range m.ToolCalls {
-			if tc.ID != "" && tc.Function.Name != "" {
-				toolCallNames[tc.ID] = tc.Function.Name
+		if len(m.ToolCalls) > 0 {
+			for _, tc := range m.ToolCalls {
+				if tc.ID != "" && tc.Function.Name != "" {
+					toolCallNames[tc.ID] = tc.Function.Name
+				}
+			}
+			continue
+		}
+		for _, blk := range m.EffectiveBlocks() {
+			if blk.Kind == model.BlockToolUse && blk.ToolCallID != "" && blk.ToolName != "" {
+				toolCallNames[blk.ToolCallID] = blk.ToolName
 			}
 		}
 	}
@@ -90,9 +98,7 @@ func geminiToolResponseParts(msg model.ChatMessage, toolCallNames map[string]str
 	for _, blk := range msg.EffectiveBlocks() {
 		if blk.Kind == model.BlockToolResult {
 			payload = blk.Text
-			if blk.ToolCallID != "" {
-				callID = blk.ToolCallID
-			}
+			callID = blk.ToolCallID
 			if blk.ToolName != "" {
 				fnName = blk.ToolName
 			}

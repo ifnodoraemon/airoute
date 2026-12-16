@@ -31,9 +31,26 @@ func (p *OpenAIProvider) chatCompleteStreamViaOpenAIResponses(ctx context.Contex
 		resp.Body.Close()
 		if nativeEndpointUnsupported(model.NativeResponses, resp.StatusCode, bodyBytes) {
 			markNativeEndpointUnsupported(channel, model.NativeResponses)
+			if canFallbackResponsesToOpenAIChat(req, channel) {
+				return nil, errResponsesEndpointUnsupported
+			}
 		}
 		return nil, NewUpstreamError(channel.Name, resp.StatusCode, bodyBytes, resp.Header)
 	}
+	peek, compatible, err := peekNativeStream(resp.Body, model.NativeResponses)
+	if err != nil {
+		resp.Body.Close()
+		return nil, err
+	}
+	if !compatible {
+		resp.Body.Close()
+		markNativeEndpointUnsupported(channel, model.NativeResponses)
+		if canFallbackResponsesToOpenAIChat(req, channel) {
+			return nil, errResponsesEndpointUnsupported
+		}
+		return nil, NewUpstreamError(channel.Name, http.StatusBadGateway, []byte("upstream returned non-Responses stream"))
+	}
+	resp.Body = peek
 
 	eventChan := make(chan *model.StreamEvent, 64)
 	go runOpenAIResponsesStream(ctx, resp, channel.Name, req.Model, eventChan)
@@ -80,18 +97,6 @@ func runOpenAIResponsesStream(ctx context.Context, resp *http.Response, channelN
 			return
 		}
 	}
-}
-
-type responsesStreamEnvelope struct {
-	Type        string                 `json:"type"`
-	Delta       string                 `json:"delta"`
-	OutputIndex int                    `json:"output_index"`
-	ItemID      string                 `json:"item_id"`
-	Item        *responsesOutputItem   `json:"item"`
-	Response    *responsesUnaryPayload `json:"response"`
-	Error       *responsesErrorPayload `json:"error"`
-	Message     string                 `json:"message"`
-	Code        any                    `json:"code"`
 }
 
 type openAIResponsesStreamState struct {
