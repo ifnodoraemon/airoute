@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 // F-07 regression (inbound): the Anthropic Messages API accepts a remote image as
@@ -74,12 +73,12 @@ func TestAnthropicAdapterKeepsURLSourceImage(t *testing.T) {
 // A Gemini fileData part is a remote URI; it must survive the inbound conversion
 // as a URL so the outbound side can forward it as a URL (F-07).
 func TestGeminiAdapterKeepsFileDataURI(t *testing.T) {
-	req := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{{
+	req := &model.GeminiRequest{
+		Contents: []model.GeminiContent{{
 			Role: "user",
-			Parts: []provider.GeminiPart{
+			Parts: []model.GeminiPart{
 				{Text: "describe"},
-				{FileData: &provider.GeminiFileData{MimeType: "image/png", FileURI: "https://example.com/photo.png"}},
+				{FileData: &model.GeminiFileData{MimeType: "image/png", FileURI: "https://example.com/photo.png"}},
 			},
 		}},
 	}

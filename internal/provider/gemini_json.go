@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // Gemini uses ProtoJSON, whose field names accept both lowerCamelCase and the
@@ -62,37 +64,6 @@ func geminiCamelField(name string) string {
 	return strings.Join(parts, "")
 }
 
-func (call *GeminiFunctionCall) UnmarshalJSON(body []byte) error {
-	type wireCall GeminiFunctionCall
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	return decoder.Decode((*wireCall)(call))
-}
-
 func GeminiFunctionArguments(raw string) map[string]any {
-	var args map[string]any
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.UseNumber()
-	_ = decoder.Decode(&args)
-	if args == nil {
-		args = map[string]any{}
-	}
-	return args
-}
-
-func (part *GeminiPart) UnmarshalJSON(data []byte) error {
-	type fields GeminiPart
-	if err := json.Unmarshal(data, (*fields)(part)); err != nil {
-		return err
-	}
-	part.Raw = append([]byte(nil), data...)
-	return nil
-}
-
-func (part GeminiPart) MarshalJSON() ([]byte, error) {
-	if len(part.Raw) > 0 {
-		return part.Raw, nil
-	}
-	type fields GeminiPart
-	return json.Marshal(fields(part))
+	return model.GeminiFunctionArguments(raw)
 }

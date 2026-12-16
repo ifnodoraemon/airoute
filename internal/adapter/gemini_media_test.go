@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 func TestGeminiToCanonicalMediaMIMEAndURI(t *testing.T) {
@@ -24,7 +23,7 @@ func TestGeminiToCanonicalMediaMIMEAndURI(t *testing.T) {
 		}]
 	}`)
 
-	var gReq provider.GeminiRequest
+	var gReq model.GeminiRequest
 	if err := json.Unmarshal(body, &gReq); err != nil {
 		t.Fatalf("unmarshal error: %v", err)
 	}

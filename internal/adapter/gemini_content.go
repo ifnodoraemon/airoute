@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 type geminiConversation struct {
@@ -22,7 +21,7 @@ type geminiTurn struct {
 	results    []model.ChatMessage
 }
 
-func (conversation *geminiConversation) messages(c provider.GeminiContent) []model.ChatMessage {
+func (conversation *geminiConversation) messages(c model.GeminiContent) []model.ChatMessage {
 	role := c.Role
 	if role == "model" {
 		role = "assistant"
@@ -59,7 +58,7 @@ func (conversation *geminiConversation) messages(c provider.GeminiContent) []mod
 	return msgs
 }
 
-func (conversation *geminiConversation) appendPart(turn *geminiTurn, p provider.GeminiPart) {
+func (conversation *geminiConversation) appendPart(turn *geminiTurn, p model.GeminiPart) {
 	if p.Thought {
 		turn.reasoning += p.Text
 	} else if p.Text != "" {
@@ -118,7 +117,7 @@ func (conversation *geminiConversation) appendPart(turn *geminiTurn, p provider.
 	}
 }
 
-func (conversation *geminiConversation) appendCall(turn *geminiTurn, p provider.GeminiPart) {
+func (conversation *geminiConversation) appendCall(turn *geminiTurn, p model.GeminiPart) {
 	idx := len(turn.calls)
 	argsStr := "{}"
 	if p.FunctionCall.Args != nil {
@@ -146,7 +145,7 @@ func (conversation *geminiConversation) appendCall(turn *geminiTurn, p provider.
 	turn.calls[len(turn.calls)-1].SetThoughtSignature(p.ThoughtSignature)
 }
 
-func (conversation *geminiConversation) appendResult(turn *geminiTurn, p provider.GeminiPart) {
+func (conversation *geminiConversation) appendResult(turn *geminiTurn, p model.GeminiPart) {
 	// One canonical tool message per response: Gemini puts every parallel
 	// functionResponse of a turn in the same content, and collapsing them
 	// into one message silently dropped all but the last result.

@@ -54,10 +54,6 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 		RespondAnthropicError(c, http.StatusBadGateway, "upstream stream closed before response", "api_error")
 		return
 	}
-	if len(firstEvent.NativeAnthropicEvent) > 0 {
-		h.handleNativeAnthropicStream(c, streamChan, firstEvent, req.Model, sessionID, start)
-		return
-	}
 
 	writeMessagesWarnings(c, firstEvent.MessagesWarnings)
 	flusher, ok := InitSSEStream(c)

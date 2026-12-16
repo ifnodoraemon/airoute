@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 // The Anthropic adapter is inbound-only: Messages responses are rendered by
@@ -40,17 +39,17 @@ func TestAnthropicAdapter_InboundOnly(t *testing.T) {
 func TestGeminiAdapter_Bidirectional(t *testing.T) {
 
 	temp := 0.7
-	inbound := &provider.GeminiRequest{
-		SystemInstruction: &provider.GeminiSystemInstruction{
-			Parts: []provider.GeminiPart{{Text: "System prompt"}},
+	inbound := &model.GeminiRequest{
+		SystemInstruction: &model.GeminiSystemInstruction{
+			Parts: []model.GeminiPart{{Text: "System prompt"}},
 		},
-		Contents: []provider.GeminiContent{
+		Contents: []model.GeminiContent{
 			{
 				Role:  "user",
-				Parts: []provider.GeminiPart{{Text: "Explain quantum computing"}},
+				Parts: []model.GeminiPart{{Text: "Explain quantum computing"}},
 			},
 		},
-		GenerationConfig: &provider.GeminiGenerationConfig{
+		GenerationConfig: &model.GeminiGenerationConfig{
 			Temperature: &temp,
 		},
 	}
@@ -90,7 +89,7 @@ func TestGeminiAdapter_Bidirectional(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected map[string]any output, got %T", geminiOut)
 	}
-	candidates, ok := outMap["candidates"].([]provider.GeminiCandidate)
+	candidates, ok := outMap["candidates"].([]model.GeminiCandidate)
 	if !ok || len(candidates) != 1 {
 		t.Fatalf("expected 1 candidate in output, got %v", outMap["candidates"])
 	}
@@ -136,13 +135,13 @@ func TestAnthropicAdapter_ToolResultWithText(t *testing.T) {
 }
 
 func TestGeminiAdapter_ToolCalls(t *testing.T) {
-	inbound := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
+	inbound := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
 			{
 				Role: "model",
-				Parts: []provider.GeminiPart{
+				Parts: []model.GeminiPart{
 					{
-						FunctionCall: &provider.GeminiFunctionCall{
+						FunctionCall: &model.GeminiFunctionCall{
 							Name: "get_weather",
 							Args: map[string]any{"city": "Paris"},
 						},
@@ -201,7 +200,7 @@ func TestGeminiAdapter_ToolCalls(t *testing.T) {
 		t.Fatalf("FromCanonical failed: %v", err)
 	}
 	outMap := geminiOut.(map[string]any)
-	candidates := outMap["candidates"].([]provider.GeminiCandidate)
+	candidates := outMap["candidates"].([]model.GeminiCandidate)
 	if len(candidates) != 1 || len(candidates[0].Content.Parts) != 1 {
 		t.Fatalf("unexpected candidate parts: %+v", candidates)
 	}

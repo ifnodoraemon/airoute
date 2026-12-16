@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/ifnodoraemon/airoute/internal/config"
-	"github.com/ifnodoraemon/airoute/internal/provider"
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // ValidateGemini validates and sanitizes a GeminiRequest.
-func ValidateGemini(req *provider.GeminiRequest, rule *config.ModelValidationRule, level string) *ValidationResult {
+func ValidateGemini(req *model.GeminiRequest, rule *config.ModelValidationRule, level string) *ValidationResult {
 	res := &ValidationResult{
 		Level: level,
 		Valid: true,
@@ -33,7 +33,7 @@ func ValidateGemini(req *provider.GeminiRequest, rule *config.ModelValidationRul
 	}
 
 	// 2. Check for misplaced system messages in contents
-	var filteredContents []provider.GeminiContent
+	var filteredContents []model.GeminiContent
 	for i, c := range req.Contents {
 		roleLower := strings.ToLower(strings.TrimSpace(c.Role))
 		if roleLower == "system" {
@@ -48,7 +48,7 @@ func ValidateGemini(req *provider.GeminiRequest, rule *config.ModelValidationRul
 				return res
 			}
 			if req.SystemInstruction == nil {
-				req.SystemInstruction = &provider.GeminiSystemInstruction{Parts: c.Parts}
+				req.SystemInstruction = &model.GeminiSystemInstruction{Parts: c.Parts}
 			} else {
 				req.SystemInstruction.Parts = append(req.SystemInstruction.Parts, c.Parts...)
 			}
@@ -71,7 +71,7 @@ func ValidateGemini(req *provider.GeminiRequest, rule *config.ModelValidationRul
 	req.Contents = filteredContents
 
 	// 3. Roles and Turn Alternation (user <-> model)
-	var mergedContents []provider.GeminiContent
+	var mergedContents []model.GeminiContent
 	for i := 0; i < len(req.Contents); i++ {
 		cur := req.Contents[i]
 		curRole := strings.ToLower(strings.TrimSpace(cur.Role))
@@ -121,7 +121,7 @@ func ValidateGemini(req *provider.GeminiRequest, rule *config.ModelValidationRul
 				}
 				return res
 			}
-			cur.Parts = []provider.GeminiPart{{Text: " "}}
+			cur.Parts = []model.GeminiPart{{Text: " "}}
 			res.AddWarning(fmt.Sprintf("contents[%d]: added missing part", i))
 		}
 

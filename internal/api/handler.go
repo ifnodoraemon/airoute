@@ -91,16 +91,8 @@ func (h *Handler) HandleChatCompletions(c *gin.Context) {
 
 	// Extract or derive zero-touch LLM Session Affinity key
 	sessionID := resolveSessionID(c, req.Model, req.Messages, req.User)
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		// A18: the routing key is namespaced by the authenticated caller so a
-		// client-supplied session identifier can never steer another tenant's
-		// channel affinity.
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	start := time.Now()
 
@@ -137,22 +129,10 @@ func (h *Handler) handleChatUnary(c *gin.Context, reqCtx context.Context, req *m
 	if upstreamChatID != "" {
 		c.Set(ContextKeyChatID, upstreamChatID)
 	}
-	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(req, resp)
-	RecordUsage(c, AuditRecordParams{
-		ChatID:           upstreamChatID,
-		Channel:          resp.Channel,
-		SessionID:        sessionID,
-		Model:            req.Model,
-		PromptTokens:     pTokens,
-		CompletionTokens: cTokens,
-		CachedTokens:     cachedTokens,
-		Duration:         dur,
-		StatusCode:       http.StatusOK,
-		UsageSource:      usageSource,
-	})
+	recordUnaryIngressUsage(c, req, resp, req.Model, upstreamChatID, sessionID, dur, 0)
 	RecordSuccessTrace(c, req.Model, resp.Channel, dur, resp)
 	if len(resp.NativeResponse) > 0 {
-		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
+		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
 		return
 	}
 	c.JSON(http.StatusOK, resp)

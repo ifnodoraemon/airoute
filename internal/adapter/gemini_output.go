@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 // GeminiFromCanonical renders a chat response in the Gemini wire format.
@@ -13,7 +12,7 @@ func GeminiFromCanonical(resp *model.ChatCompletionResponse) (any, error) {
 		return nil, fmt.Errorf("empty canonical response")
 	}
 
-	var candidates []provider.GeminiCandidate
+	var candidates []model.GeminiCandidate
 	for i, choice := range resp.Choices {
 		candidates = append(candidates, geminiCanonicalCandidate(i, choice))
 	}
@@ -38,7 +37,7 @@ func GeminiFromCanonical(resp *model.ChatCompletionResponse) (any, error) {
 
 	return map[string]any{
 		"candidates": candidates,
-		"usageMetadata": provider.GeminiUsageMetadata{
+		"usageMetadata": model.GeminiUsageMetadata{
 			PromptTokenCount:        pTokens,
 			CandidatesTokenCount:    max(0, cTokens-geminiReasoningTokens(resp)),
 			ThoughtsTokenCount:      geminiReasoningTokens(resp),
@@ -49,26 +48,26 @@ func GeminiFromCanonical(resp *model.ChatCompletionResponse) (any, error) {
 	}, nil
 }
 
-func geminiCanonicalCandidate(i int, choice model.ChatCompletionChoice) provider.GeminiCandidate {
-	var parts []provider.GeminiPart
+func geminiCanonicalCandidate(i int, choice model.ChatCompletionChoice) model.GeminiCandidate {
+	var parts []model.GeminiPart
 	if choice.Message.ReasoningContent != "" {
-		parts = append(parts, provider.GeminiPart{Text: choice.Message.ReasoningContent, Thought: true})
+		parts = append(parts, model.GeminiPart{Text: choice.Message.ReasoningContent, Thought: true})
 	}
 	if choice.Message.GetContentString() != "" {
-		parts = append(parts, provider.GeminiPart{Text: choice.Message.GetContentString()})
+		parts = append(parts, model.GeminiPart{Text: choice.Message.GetContentString()})
 	}
 	for _, tc := range choice.Message.ToolCalls {
-		args := provider.GeminiFunctionArguments(tc.Function.Arguments)
-		parts = append(parts, provider.GeminiPart{
+		args := model.GeminiFunctionArguments(tc.Function.Arguments)
+		parts = append(parts, model.GeminiPart{
 			ThoughtSignature: tc.ThoughtSignature(),
-			FunctionCall: &provider.GeminiFunctionCall{
+			FunctionCall: &model.GeminiFunctionCall{
 				ID:   tc.ID,
 				Name: tc.Function.Name,
 				Args: args,
 			},
 		})
 	}
-	c := provider.GeminiCandidate{
+	c := model.GeminiCandidate{
 		Index: max(i, choice.Index),
 	}
 	c.Content.Role = "model"

@@ -141,9 +141,6 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	if json.Unmarshal(bodyBytes, &original) == nil {
 		openAIResp.Choices[0].Message.Extra = anthropicHistoryExtra(original.Content)
 	}
-	if req.AnthropicOriginal != nil {
-		openAIResp.NativeAnthropicResponse = bodyBytes
-	}
 
 	return openAIResp, nil
 }

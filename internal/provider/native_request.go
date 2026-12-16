@@ -93,6 +93,9 @@ func RewriteNativeModel(body []byte, name string) []byte {
 	if nested, ok := object["interaction"]; ok {
 		object["interaction"] = RewriteNativeModel(nested, name)
 	}
+	if nested, ok := object["message"]; ok {
+		object["message"] = RewriteNativeModel(nested, name)
+	}
 	out, err := json.Marshal(object)
 	if err != nil {
 		return body

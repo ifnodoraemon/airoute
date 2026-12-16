@@ -153,15 +153,6 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 					sendEvent(&model.StreamEvent{Err: NewUpstreamError(channel.Name, status, []byte(message))})
 					return
 				}
-				if req.AnthropicOriginal != nil {
-					if !sendEvent(&model.StreamEvent{NativeAnthropicEvent: []byte(dataStr), NativeAnthropicType: currentEvent, IsDone: currentEvent == "message_stop"}) {
-						return
-					}
-					if currentEvent == "message_stop" {
-						return
-					}
-					continue
-				}
 
 				history.Observe([]byte(dataStr))
 				switch currentEvent {

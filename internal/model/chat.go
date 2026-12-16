@@ -194,12 +194,10 @@ type ChatCompletionResponse struct {
 
 	// Channel is the name of the upstream channel that actually served this
 	// request. Internal-only metadata for audit logging; never serialized.
-	Channel string `json:"-"`
-	// NativeAnthropicResponse is used only for native Messages ingress/egress.
-	NativeAnthropicResponse json.RawMessage `json:"-"`
-	NativeResponse          json.RawMessage `json:"-"`
-	NativeProtocol          string          `json:"-"`
-	NativeIdentity          string          `json:"-"`
+	Channel        string          `json:"-"`
+	NativeResponse json.RawMessage `json:"-"`
+	NativeProtocol string          `json:"-"`
+	NativeIdentity string          `json:"-"`
 	// Extra preserves unmodeled response fields (system_fingerprint,
 	// service_tier, prompt_filter_results, ...).
 	Extra ExtraFields `json:"-"`
@@ -255,17 +253,15 @@ type ModelListResponse struct {
 
 // StreamEvent is an internal event passed over channels during streaming.
 type StreamEvent struct {
-	MessagesWarnings     []string `json:"-"`
-	BeforeForward        func() error
-	NativeEvent          []byte
-	NativeProtocol       string
-	NativeIdentity       string
-	NativeContent        bool
-	NativeOutputChars    int
-	Chunk                *ChatCompletionChunk
-	Raw                  []byte
-	NativeAnthropicEvent []byte
-	NativeAnthropicType  string
+	MessagesWarnings  []string `json:"-"`
+	BeforeForward     func() error
+	NativeEvent       []byte
+	NativeProtocol    string
+	NativeIdentity    string
+	NativeContent     bool
+	NativeOutputChars int
+	Chunk             *ChatCompletionChunk
+	Raw               []byte
 	// Channel is the name of the upstream channel serving the stream.
 	// Populated by the dispatcher on the first event; internal-only.
 	Channel string

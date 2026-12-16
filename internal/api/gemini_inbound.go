@@ -11,8 +11,6 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/adapter"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
-	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 	"github.com/ifnodoraemon/airoute/internal/validator"
 )
@@ -68,7 +66,7 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		return
 	}
 
-	var geminiReq provider.GeminiRequest
+	var geminiReq model.GeminiRequest
 	native, err := bindNativeJSON(c, &geminiReq, model.NativeGemini)
 	if err != nil {
 		if isRequestBodyTooLarge(err) {
@@ -111,13 +109,8 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 	canonicalReq.Native = native
 
 	sessionID := resolveSessionID(c, canonicalReq.Model, canonicalReq.Messages, "")
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	telemetry.GlobalMetrics.IncActiveConns()
 	defer telemetry.GlobalMetrics.DecActiveConns()
@@ -153,28 +146,15 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 	}
 
 	dur := time.Since(start)
-	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-	RecordUsage(c, AuditRecordParams{
-		SessionID:        sessionID,
-		ChatID:           resp.ID,
-		Channel:          resp.Channel,
-		Model:            modelName,
-		PromptTokens:     pTokens,
-		CompletionTokens: cTokens,
-		CachedTokens:     cachedTokens,
-		Duration:         dur,
-		TTFT:             dur,
-		StatusCode:       http.StatusOK,
-		UsageSource:      usageSource,
-	})
+	recordUnaryIngressUsage(c, canonicalReq, resp, modelName, resp.ID, sessionID, dur, dur)
 	if len(resp.NativeResponse) > 0 {
-		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
+		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
 		return
 	}
 	c.JSON(http.StatusOK, convertCanonicalToGeminiResponse(resp))
 }
 
-func convertInboundGeminiToCanonical(modelName string, geminiReq *provider.GeminiRequest, stream bool) *model.ChatCompletionRequest {
+func convertInboundGeminiToCanonical(modelName string, geminiReq *model.GeminiRequest, stream bool) *model.ChatCompletionRequest {
 	req, err := adapter.GeminiToCanonical(geminiReq)
 	if err != nil {
 		return &model.ChatCompletionRequest{Protocol: model.ProtocolGemini, Model: modelName, Stream: stream}

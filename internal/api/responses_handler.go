@@ -12,9 +12,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
+	"github.com/ifnodoraemon/airoute/internal/validator"
 )
 
 const contextSkipResponseStore = "skip_response_store"
@@ -56,6 +56,14 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 		RespondOpenAIError(c, http.StatusForbidden, fmt.Sprintf("Model '%s' not allowed for this key", req.Model), "forbidden", "model_not_allowed")
 		return
 	}
+	valRes := validator.ValidateResponsesRequest(&req, getAPIKeyConfig(c))
+	if !valRes.Valid && valRes.Error != nil {
+		rejectInvalidRequest(c, valRes.Error)
+		return
+	}
+	if len(valRes.Warnings) > 0 {
+		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
+	}
 
 	// B-06: the canonical request is tagged with the response protocol so channel
 	// selection prefers response-native upstreams instead of routing this as a
@@ -84,13 +92,8 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 		sessionID = "resp_" + sessionID
 		publishSession(c, sessionID)
 	}
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	start := time.Now()
 
@@ -122,27 +125,14 @@ func (h *Handler) handleResponsesNonStreaming(
 	}
 
 	dur := time.Since(start)
-	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(chatReq, resp)
-
-	RecordUsage(c, AuditRecordParams{
-		ChatID:           resp.ID,
-		Channel:          resp.Channel,
-		SessionID:        sessionID,
-		Model:            req.Model,
-		PromptTokens:     pTokens,
-		CompletionTokens: cTokens,
-		CachedTokens:     cachedTokens,
-		Duration:         dur,
-		StatusCode:       http.StatusOK,
-		UsageSource:      usageSource,
-	})
+	pTokens, cTokens, _, _ := recordUnaryIngressUsage(c, chatReq, resp, req.Model, resp.ID, sessionID, dur, 0)
 
 	shouldStore := req.Store == nil || *req.Store
 	if len(resp.NativeResponse) > 0 {
 		if shouldStore {
 			persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
 		}
-		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
+		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
 		return
 	}
 	result := model.ConvertChatResponseToResponseResult(resp)

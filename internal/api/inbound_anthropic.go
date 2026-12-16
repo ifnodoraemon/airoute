@@ -14,7 +14,6 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/provider"
-	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 	"github.com/ifnodoraemon/airoute/internal/validator"
 )
@@ -81,13 +80,8 @@ func (h *Handler) HandleAnthropicMessages(c *gin.Context) {
 	canonicalReq.AnthropicBeta = c.GetHeader("anthropic-beta")
 
 	sessionID := resolveSessionID(c, canonicalReq.Model, canonicalReq.Messages, "")
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	if !req.Stream {
 		h.handleAnthropicUnary(c, reqCtx, &req, canonicalReq, sessionID, start)
@@ -109,37 +103,9 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		return
 	}
 	if len(resp.NativeResponse) > 0 {
-		input, output, cached, source := resolveChatUsage(canonicalReq, resp)
-		writes := 0
-		if resp.Usage != nil {
-			writes = resp.Usage.GetCacheCreationTokens()
-		}
-		RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model,
-			PromptTokens: input, CompletionTokens: output, CachedTokens: cached, CacheCreationTokens: writes,
-			Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: source})
-		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
+		recordUnaryIngressUsage(c, canonicalReq, resp, req.Model, resp.ID, sessionID, time.Since(start), 0)
+		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
 		return
-	}
-	if len(resp.NativeAnthropicResponse) > 0 {
-		var native map[string]any
-		if err := json.Unmarshal(resp.NativeAnthropicResponse, &native); err == nil {
-			native["model"] = req.Model
-			inputTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-			// C-02: cache writes are priced above the plain input rate. The
-			// streaming path already carried them separately, but this unary path
-			// read only cache_read_input_tokens, so prompt-cache writes were billed
-			// as ordinary prompt tokens (or not at all). The native payload is
-			// authoritative, so take the count from the same field the stream
-			// parser uses.
-			cacheCreationTokens := 0
-			if usage, ok := native["usage"].(map[string]any); ok {
-				cacheCreationTokens = nativeCacheCreationTokens(usage)
-			}
-			// resolveChatUsage already yields the full prompt count (input + cache reads + cache writes).
-			RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model, PromptTokens: inputTokens, CompletionTokens: outputTokens, CachedTokens: cachedTokens, CacheCreationTokens: cacheCreationTokens, Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: usageSource})
-			c.JSON(http.StatusOK, native)
-			return
-		}
 	}
 
 	writeMessagesWarnings(c, resp.MessagesWarnings)
