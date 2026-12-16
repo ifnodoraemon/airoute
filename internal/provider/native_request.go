@@ -87,6 +87,9 @@ func RewriteNativeModel(body []byte, name string) []byte {
 	if _, exists := object["model"]; exists {
 		object["model"], _ = json.Marshal(name)
 	}
+	if _, exists := object["modelVersion"]; exists {
+		object["modelVersion"], _ = json.Marshal(name)
+	}
 	if nested, ok := object["response"]; ok {
 		object["response"] = RewriteNativeModel(nested, name)
 	}

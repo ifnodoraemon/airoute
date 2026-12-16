@@ -24,7 +24,7 @@ func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model
 		if req.Native != nil && req.Native.PinnedIdentity != "" && model.UpstreamIdentity(ch) != req.Native.PinnedIdentity {
 			return false
 		}
-		if nativeOnly, nativeReason := req.RequiresNativeWire(); nativeOnly && !isAnthropicWireChannel(ch) {
+		if nativeOnly, nativeReason := req.RequiresNativeWire(); nativeOnly && (!isAnthropicWireChannel(ch) || model.IsNativeEndpointCachedUnsupported(ch, model.NativeMessages)) {
 			reason := nativeReason
 			if reason == "" {
 				reason = "requested features"

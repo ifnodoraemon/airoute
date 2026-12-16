@@ -58,6 +58,11 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeMessages); done {
 		return response, err
 	}
+	if openAIReq, fallback, err := fallbackUnsupportedNativeMessages(req, channel); err != nil {
+		return nil, err
+	} else if fallback {
+		return NewOpenAIProvider(p.client).ChatComplete(ctx, openAIReq, channel)
+	}
 	if err := validateAnthropicThinkingTranslation(req); err != nil {
 		return nil, err
 	}
@@ -163,4 +168,27 @@ func buildAnthropicHTTPRequest(ctx context.Context, channel *model.ChannelConfig
 		httpReq.Header.Set("anthropic-beta", beta)
 	}
 	return httpReq, nil
+}
+
+// fallbackUnsupportedNativeMessages redirects a dual-protocol relay away from
+// AnthropicProvider once /v1/messages returns a definitive unsupported-endpoint
+// error, or fails fast on Anthropic-only channels instead of retrying /v1/messages.
+func fallbackUnsupportedNativeMessages(req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionRequest, bool, error) {
+	if !model.IsNativeEndpointCachedUnsupported(channel, model.NativeMessages) {
+		return nil, false, nil
+	}
+	if model.ChatProviderType(channel, req) == model.ProviderAnthropic {
+		return nil, false, NewUpstreamError(channel.Name, http.StatusNotFound, []byte("upstream native /v1/messages endpoint is unsupported"))
+	}
+	if nativeOnly, reason := req.RequiresNativeWire(); nativeOnly {
+		if reason == "" {
+			reason = "requested features"
+		}
+		return nil, false, &UnsupportedTranslationError{Reason: "native Anthropic Messages upstream required for " + reason}
+	}
+	openAIReq, err := PrepareThinkingRequest(req, channel)
+	if err != nil {
+		return nil, false, err
+	}
+	return openAIReq, true, nil
 }

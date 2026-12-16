@@ -65,3 +65,14 @@ func finalizeNativeUnaryBody(resp *model.ChatCompletionResponse) []byte {
 	}
 	return merged
 }
+
+// writeThinkingHeader exposes thinking trace metadata via HTTP header for
+// protocols whose strict wire schemas must not receive custom JSON keys.
+func writeThinkingHeader(c *gin.Context, resp *model.ChatCompletionResponse) {
+	if c == nil || resp == nil {
+		return
+	}
+	if raw := resp.Extra["airoute_thinking"]; len(raw) > 0 {
+		c.Header("X-Airoute-Thinking", string(raw))
+	}
+}

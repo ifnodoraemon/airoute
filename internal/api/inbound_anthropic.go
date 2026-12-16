@@ -67,9 +67,7 @@ func (h *Handler) HandleAnthropicMessages(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncAnthropicNativeBody(native, &req) })
 
 	telemetry.GlobalMetrics.IncActiveConns()
 	defer telemetry.GlobalMetrics.DecActiveConns()
@@ -102,9 +100,10 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		RespondAnthropicError(c, statusCode, messagesErrorMessage(err), errType)
 		return
 	}
+	writeThinkingHeader(c, resp)
 	if len(resp.NativeResponse) > 0 {
 		recordUnaryIngressUsage(c, canonicalReq, resp, req.Model, resp.ID, sessionID, time.Since(start), 0)
-		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
+		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
 

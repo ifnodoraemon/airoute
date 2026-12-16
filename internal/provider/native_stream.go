@@ -41,7 +41,7 @@ func peekNativeStream(body io.ReadCloser, protocol string) (io.ReadCloser, bool,
 	reader := bufio.NewReader(body)
 	var seen bytes.Buffer
 	for seen.Len() < 1<<20 {
-		line, err := reader.ReadBytes('\n')
+		line, err := readCappedLine(reader)
 		seen.Write(line)
 		if bytes.HasPrefix(line, []byte("data:")) {
 			data := bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:")))
@@ -76,7 +76,7 @@ func readNativeStream(ctx context.Context, out chan<- *model.StreamEvent, body i
 	var frame []byte
 	terminal := false
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readCappedLine(reader)
 		if len(frame)+len(line) > 16<<20 {
 			send(&model.StreamEvent{Err: fmt.Errorf("upstream SSE event exceeds 16 MiB")})
 			return

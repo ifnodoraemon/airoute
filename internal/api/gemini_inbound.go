@@ -101,9 +101,7 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncGeminiNativeBody(native, &geminiReq) })
 
 	canonicalReq := convertInboundGeminiToCanonical(modelName, &geminiReq, isStream)
 	canonicalReq.Native = native
@@ -147,8 +145,9 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 
 	dur := time.Since(start)
 	recordUnaryIngressUsage(c, canonicalReq, resp, modelName, resp.ID, sessionID, dur, dur)
+	writeThinkingHeader(c, resp)
 	if len(resp.NativeResponse) > 0 {
-		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
+		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
 	c.JSON(http.StatusOK, convertCanonicalToGeminiResponse(resp))

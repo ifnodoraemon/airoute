@@ -18,6 +18,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeMessages); done {
 		return stream, err
 	}
+	if openAIReq, fallback, err := fallbackUnsupportedNativeMessages(req, channel); err != nil {
+		return nil, err
+	} else if fallback {
+		return NewOpenAIProvider(p.client).ChatCompleteStream(ctx, openAIReq, channel)
+	}
 	if err := validateAnthropicThinkingTranslation(req); err != nil {
 		return nil, err
 	}

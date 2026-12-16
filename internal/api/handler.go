@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -82,9 +81,7 @@ func (h *Handler) HandleChatCompletions(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncOpenAINativeBody(native, &req) })
 
 	telemetry.GlobalMetrics.IncActiveConns()
 	defer telemetry.GlobalMetrics.DecActiveConns()

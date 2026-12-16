@@ -61,9 +61,7 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncResponsesNativeBody(native, &req) })
 
 	// B-06: the canonical request is tagged with the response protocol so channel
 	// selection prefers response-native upstreams instead of routing this as a
@@ -127,12 +125,13 @@ func (h *Handler) handleResponsesNonStreaming(
 	dur := time.Since(start)
 	pTokens, cTokens, _, _ := recordUnaryIngressUsage(c, chatReq, resp, req.Model, resp.ID, sessionID, dur, 0)
 
+	writeThinkingHeader(c, resp)
 	shouldStore := req.Store == nil || *req.Store
 	if len(resp.NativeResponse) > 0 {
 		if shouldStore {
 			persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
 		}
-		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
+		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
 	result := model.ConvertChatResponseToResponseResult(resp)
