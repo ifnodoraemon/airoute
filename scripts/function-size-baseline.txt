@@ -35,7 +35,6 @@ internal/api/ops_handler.go:Handler.HandlePublicStatus 67
 internal/api/rerank_handler.go:Handler.HandleRerank 68
 internal/api/responses_handler.go:Handler.HandleResponses 87
 internal/api/responses_stream.go:Handler.handleResponsesStreaming 244
-internal/api/router.go:SetupRouter 278
 internal/billing/engine.go:BillingEngine.ReloadPrices 83
 internal/billing/engine_cost.go:BillingEngine.CalculateCostForUnitsWithCacheCreation 100
 internal/billing/engine_price_resolve.go:BillingEngine.resolvePriceWithSource 61
