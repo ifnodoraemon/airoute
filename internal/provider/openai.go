@@ -135,6 +135,14 @@ func healOpenAIBadRequest(clonedReq *model.ChatCompletionRequest, modelName, cha
 
 // ChatComplete executes a standard non-streaming chat request.
 func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionResponse, error) {
+	if UsesOpenAIResponsesTranslation(req, channel) {
+		if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeResponses); done {
+			return response, err
+		}
+		if UsesOpenAIResponsesTranslation(req, channel) {
+			return p.chatCompleteViaOpenAIResponses(ctx, req, channel)
+		}
+	}
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return response, err
 	}

@@ -16,6 +16,14 @@ import (
 // per the streaming/unary split rule.
 
 func (p *OpenAIProvider) ChatCompleteStream(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (<-chan *model.StreamEvent, error) {
+	if UsesOpenAIResponsesTranslation(req, channel) {
+		if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeResponses); done {
+			return stream, err
+		}
+		if UsesOpenAIResponsesTranslation(req, channel) {
+			return p.chatCompleteStreamViaOpenAIResponses(ctx, req, channel)
+		}
+	}
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return stream, err
 	}

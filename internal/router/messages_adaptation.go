@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 // Only log known protocol values. Never include metadata, raw tool input,
@@ -39,6 +40,8 @@ func recordMessagesAdaptation(ctx context.Context, req *model.ChatCompletionRequ
 	} else {
 		if model.IsGeminiProvider(wire) {
 			protocol = "gemini"
+		} else if provider.UsesOpenAIResponsesTranslation(req, ch) {
+			protocol = model.ProtocolOpenAIResponse
 		}
 		effective = ""
 		if prepared := req.PreparedThinking; prepared != nil && prepared.Control.Mode == "on" {
