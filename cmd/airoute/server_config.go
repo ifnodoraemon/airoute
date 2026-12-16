@@ -66,7 +66,7 @@ func loadServerSettings(args []string) (*config.Config, string) {
 	telemetry.InitLogger(cfg.Server.LogLevel)
 
 	// The effective store is DATABASE_URL when set, otherwise the SQLite -db path.
-	// Log the redacted effective source: the old line always printed the SQLite
+	// Log the redacted effective source rather than always printing the SQLite
 	// flag (so a PostgreSQL deployment logged a SQLite path), and logging
 	// DATABASE_URL verbatim would leak the database password into the log stream.
 	dataSource := dbPath

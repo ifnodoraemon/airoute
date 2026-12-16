@@ -100,7 +100,7 @@ func newExhaustedError(ctx context.Context, modelName string, attempted, skipped
 
 // newCanceledError attaches routing context to a request cancellation.
 //
-// When the downstream goes away, the dispatcher used to return the bare
+// When the downstream goes away, return a DispatchError carrying attempted/skipped trails rather than bare
 // ctx.Err(). That error carries no channel, so the audit row had an empty
 // channel column and an operator could not tell which upstream the request was
 // waiting on when the client gave up. The DispatchError keeps errors.Is(err,

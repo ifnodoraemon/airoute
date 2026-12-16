@@ -51,7 +51,7 @@ func defaultNodeID() string {
 // and every line logged before the first explicit InitLogger call (config load,
 // security warnings, startup failures) silently never reached the console.
 //
-// 5000 entries of real events: the buffer used to share its space with one
+// 5000 entries of real events without crowding from high-frequency
 // http_access line per request, so during a 300 req/s burst it held about six
 // seconds of history and an incident was evicted before anyone opened the
 // console.

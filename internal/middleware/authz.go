@@ -13,7 +13,7 @@ import (
 // AccessDenial describes a data-plane admission failure.
 //
 // The same rules now gate HTTP /v1/* requests (AuthMiddleware / RateLimitMiddleware)
-// and the MCP JSON-RPC transport, which used to authenticate the caller and then
+// and the MCP JSON-RPC transport enforce identical admission rules.
 // skip every one of them. Keeping the decision in these helpers is what stops
 // the two entrypoints from drifting back into subtly different policies.
 type AccessDenial struct {
@@ -117,7 +117,7 @@ func AccountDenial(userStatus, userRole string, userBalance float64) *AccessDeni
 // the in-memory snapshot was built without user fields and the authoritative
 // lookup timed out.
 //
-// Failing open here (the old behaviour) meant a database stall silently disabled
+// Fails closed on storage errors so a database stall never disables
 // the wallet gate *and* the pre-authorisation for those requests: exactly the
 // burst the amount reservation exists to stop. A short 503 with Retry-After is
 // the safe direction: the client retries when storage answers again.

@@ -18,9 +18,7 @@ import (
 //
 // A stdio MCP server is a child process speaking newline-delimited JSON-RPC on
 // its stdin/stdout. The lifecycle is the same as the HTTP transports: initialize,
-// notifications/initialized, tools/call. The previous implementation wrote a bare
-// tools/call to stdin and closed it, so a real server never even got past its
-// handshake.
+// notifications/initialized, tools/call.
 
 // mcpStdioStderrBuffer keeps only a bounded tail of the child's stderr for
 // diagnostics; an untrusted process must not be able to exhaust gateway memory.

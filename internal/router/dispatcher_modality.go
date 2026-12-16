@@ -53,7 +53,7 @@ func (d *Dispatcher) dispatchHTTPOnce(ctx context.Context, req *UpstreamRequest)
 			break
 		}
 		// The budget may have expired while waiting on the previous attempt; stop
-		// before paying the next channel timeout too (B-01).
+		// before paying the next channel timeout.
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			if requestBudgetExceeded(ctx, ctxErr) {
 				return nil, newRequestBudgetError(req.Model, attempted, lastErr)
@@ -166,7 +166,7 @@ func (d *Dispatcher) dispatchHTTPOnce(ctx context.Context, req *UpstreamRequest)
 				return nil, newCanceledError(ctx, attempted, ch.Name, model.EstimateTokensFromChars(len(req.Body)))
 			}
 			lastErr = err
-			// 404 is node-specific: another candidate may host the model (B-03).
+			// 404 is node-specific: another candidate may host the model.
 			if provider.IsModelNotFound(err) {
 				d.circuitBreaker.AbortCanary(ch.Name)
 				attempted = append(attempted, ch.Name)

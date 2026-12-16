@@ -19,7 +19,7 @@ const (
 	// (the amount ceiling still applies).
 	MaxInflightEnv = "GATEWAY_MAX_INFLIGHT_PER_USER"
 
-	// DefaultInflightReserveCNY is ~35x the old 0.0005 CNY reservation and 2-7x
+	// DefaultInflightReserveCNY covers typical small unary requests before resize.
 	// the recent mean request cost, while staying small enough not to reject
 	// ordinary low-balance traffic.
 	DefaultInflightReserveCNY = 0.05

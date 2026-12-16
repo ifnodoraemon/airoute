@@ -101,7 +101,7 @@ func (rl *RateLimiter) getBucket(key string, rpm int) *rpmWindow {
 		w.mu.Lock()
 		if w.rpm != rpm {
 			// A hot-updated limit starts a fresh window: keeping admissions counted
-			// against the old limit would make the new limit decision depend on the
+			// against the prior limit would distort enforcement of the new limit.
 			// old configuration. Operators expect a raised limit to apply now.
 			w.rpm = rpm
 			w.hits = nil

@@ -14,10 +14,7 @@ type BroadcastHandler struct {
 	next   slog.Handler
 	buffer *LogRingBuffer
 	level  slog.Level
-	// attrs carries attributes attached via With/WithAttrs (a scoped logger's
-	// category, for example). slog handlers are expected to remember them; this
-	// wrapper used to forward them only to the stdout handler, so they never
-	// reached the ring buffer.
+	// attrs carries attributes attached via With/WithAttrs for both stdout and the ring buffer.
 	attrs []slog.Attr
 }
 

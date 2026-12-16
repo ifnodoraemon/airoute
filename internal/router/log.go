@@ -9,7 +9,7 @@ import (
 
 // routerLog returns the router-category logger with the request trace id bound.
 //
-// Every routing line used to be emitted without the trace id, so a request that
+// Attach trace_id to every routing log line so a request that
 // went "attempt on channel A -> 429 -> breaker skip -> attempt on channel B ->
 // 502" produced several unrelated log lines and an operator could not join them
 // back into one request (nor tell one client retrying 43 times apart from 43

@@ -96,7 +96,7 @@ func initServerArtifactStorage(cfg *config.Config) storage.ArtifactStorage {
 	// Initialize Pluggable Artifact Storage (Local or Distributed RustFS / S3).
 	// An unusable configuration (unknown driver, or s3/rustfs without explicit
 	// endpoint/credentials) refuses to start instead of silently falling back to a
-	// local directory like it used to.
+	// local directory.
 	storageCfg := cfg.GetStorageConfig()
 	if err := storageCfg.Validate(); err != nil {
 		telemetry.ScopedLogger("system").Error("invalid storage configuration; refusing to start",

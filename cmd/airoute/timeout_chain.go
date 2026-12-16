@@ -18,7 +18,7 @@ var edgeProxyTimeout = time.Duration(model.EdgeProxyTimeoutSeconds) * time.Secon
 
 // serverWriteTimeout is the Go http.Server write deadline derived from the loaded
 // config. It is the layer that actually ends a non-streaming request (streaming
-// responses clear the deadline in InitSSEStream), yet the startup self-check used to
+// responses clear the deadline in InitSSEStream); include it in the startup self-check.
 // ignore it: it printed an "edge 86400s, channel 3600s" all-clear while the gateway
 // itself cut the response at write_timeout_sec (600s in the shipped config, 180s in
 // the Helm chart).

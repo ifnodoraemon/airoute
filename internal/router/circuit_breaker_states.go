@@ -88,7 +88,7 @@ func (s *openState) CanExecute(b *BreakerStatus, cb *CircuitBreaker, now time.Ti
 // half-open canary path.
 func (s *openState) RecordSuccess(b *BreakerStatus, cb *CircuitBreaker, now time.Time) {}
 
-// RecordFailure likewise does not extend the cooldown. It used to reset
+// RecordFailure does not extend the cooldown; it keeps the initial open timestamp
 // LastStateChange on every late failure, so a continuous trickle of in-flight
 // failures could keep the breaker OPEN forever.
 func (s *openState) RecordFailure(b *BreakerStatus, cb *CircuitBreaker, now time.Time) {}

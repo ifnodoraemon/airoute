@@ -170,7 +170,7 @@ func (d *Dispatcher) commitStream(ctx context.Context, req, callReq *model.ChatC
 // firstTokenTimeoutOverride reads GATEWAY_FIRST_TOKEN_TIMEOUT once per process. It
 // only applies to channels that have no timeout configured; a configured channel
 // timeout is always the window that governs.
-// It used to be parsed on every streaming request (os.Getenv + strconv.Atoi).
+// Parsed once per process via sync.OnceValue.
 var firstTokenTimeoutOverride = sync.OnceValue(func() time.Duration {
 	env := os.Getenv("GATEWAY_FIRST_TOKEN_TIMEOUT")
 	if env == "" {

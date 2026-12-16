@@ -17,12 +17,8 @@ import (
 
 // This file implements the client half of MCP: the gateway acting as an MCP
 // client towards the external servers an operator registered in the MCP plaza.
-// The previous implementation sent a bare tools/call POST (or wrote it to a
-// stdio process and closed stdin), skipping the MCP lifecycle — initialize,
-// protocol-version negotiation and the initialized notification — and could not
-// read SSE replies. Real MCP servers reject that. The three supported transports
-// live in mcp_client_http.go (streamable HTTP and legacy HTTP/SSE) and
-// mcp_client_stdio.go.
+// The three supported transports live in http.go (streamable HTTP),
+// legacy.go (HTTP/SSE), and stdio.go (newline-delimited JSON-RPC over stdio).
 
 const (
 	// mcpClientProtocolVersion is the revision this client implements. The

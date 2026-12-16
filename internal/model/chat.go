@@ -98,7 +98,7 @@ type PromptTokensDetails struct {
 	// cache_creation_input_tokens). They stay part of PromptTokens, because that
 	// is how the provider invoices them; exposing the write count separately is
 	// what lets billing apply the cache-write premium instead of the plain input
-	// rate (C-02).
+	// rate.
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
 	// Extra preserves unmodeled token-detail fields.
 	Extra ExtraFields `json:"-"`

@@ -152,7 +152,7 @@ func DefaultConfig() *Config {
 //
 // The file is required: a missing path is an operator error (typo'd -config,
 // failed bind mount, wrong working directory), and silently continuing with
-// DefaultConfig() used to start a gateway on the default SQLite path with no
+// DefaultConfig() leaves credentials empty so startup refuses insecure defaults.
 // channels and the built-in admin123 password. Fail where the operator can see
 // it instead of running a half-configured gateway.
 func LoadConfig(path string) (*Config, error) {

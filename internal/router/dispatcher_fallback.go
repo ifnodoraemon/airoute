@@ -149,7 +149,7 @@ func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, er
 // latency histograms. Recording them here too made every unary request count twice
 // (with the router sample measuring only upstream time), while the streaming path
 // counted once — so QPS, error rate and P99 disagreed with the per-model counters
-// derived from the API layer (B-04/C-08).
+// derived from the API layer.
 func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
 	d.circuitBreaker.RecordSuccess(chName)
 	trail := formatChannelTrail(ctx, attempted, chName)

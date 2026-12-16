@@ -98,10 +98,7 @@ func (content *anthropicMessageContent) appendThinking(m map[string]any) {
 func (content *anthropicMessageContent) appendImage(m map[string]any) {
 	content.hasImage = true
 	if src, ok := m["source"].(map[string]any); ok {
-		// The Messages API accepts two source forms. Only the
-		// base64 one used to be understood, so a remote image
-		// (source.type="url") was dropped silently and the model
-		// answered as if no picture had been sent (F-07).
+		// The Messages API accepts both base64 and remote URL image sources.
 		sourceType, _ := src["type"].(string)
 		if sourceType == "url" {
 			if remoteURL, _ := src["url"].(string); remoteURL != "" {

@@ -52,7 +52,7 @@ func (d *Dispatcher) RegisterProvider(p provider.Provider) {
 
 // swrrKeySeparator separates the model name from the channel name in the SWRR
 // weight map. It must not be ":" because both model and channel names may
-// contain colons, which made the old strings.Split(k, ":") prune check silently
+// contain colons, so prune checks match the model prefix explicitly instead of splitting on ":".
 // skip those entries and leak them forever.
 const swrrKeySeparator = "\x00"
 
@@ -160,7 +160,7 @@ func (d *Dispatcher) getProviderForRequest(ch *model.ChannelConfig, req *model.C
 // channelCallContext bounds an upstream call by the channel's configured
 // timeout_seconds. It is the only upstream budget an operator configures, so it
 // works for streaming, non-streaming and modality calls alike: the shared HTTP
-// client no longer imposes a transport-level header deadline (it used to cap
+// client imposes no transport-level header deadline (channel contexts bound attempts instead of capping
 // every call at 60s, far below the accepted maximum), and the first-token window
 // is derived from the same number. When a channel sets no timeout the documented
 // default applies, so no provider call is left without a deadline.

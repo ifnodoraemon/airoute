@@ -12,9 +12,9 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
-// Environment knobs for the control-plane access guard (D15).
+// Environment knobs for the control-plane access guard.
 //
-// The gateway used to rely on nginx's api.* / console.* Host routing to keep
+// Host-header routing in nginx is not a security boundary; this guard enforces access directly.
 // /api/v1/admin and /app away from inference clients. That is routing, not a
 // security boundary: the default catch-all vhost served both, so any client
 // could reach the admin API by simply not sending the special Host header.

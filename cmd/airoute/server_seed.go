@@ -100,7 +100,7 @@ func seedServerRepository(repo *storage.Repository, cfg *config.Config) {
 
 	// Seed DB from YAML config if DB is currently empty.
 	//
-	// Both reads used to discard their error, so a transient database failure at
+	// Fail closed on read errors so a transient database failure at
 	// boot was indistinguishable from "no rows": the seeder then inserted every
 	// configured channel and key a second time. Nothing enforces uniqueness on
 	// channels.name or api_keys.key, so that produced duplicate routing entries
