@@ -380,7 +380,7 @@ All Admin APIs are under `/api/v1/admin`:
 
 创建或调整 Key 的 `group_name` 仅可选择定价管理中已配置倍率或模型费率的分组，留空使用默认组（普通用户创建时沿用账号分组）。未知分组返回 `400`，不会随 Key 写入而创建分组；普通用户仍只能选择默认组或其账号已获授权的分组。
 
-付费请求按完整预估金额占用钱包余额和 Key 预算，补差不足时在请求上游之前返回 `402`；预留存储不可用时返回可重试的 `503 billing_unavailable`。缺省输出上限为 4096 token，可用对应协议的输出上限字段显式调整（MCP 使用 `max_tokens`）。请求侧结算等待超时不会归还待扣额度；最终扣款和该请求预留的释放在同一事务提交。异步任务的预留随任务持久保存，已付费结果读取与任务取消不要求再次预留。
+付费请求按完整预估金额占用钱包余额和 Key 预算，补差不足时在请求上游之前返回 `402 insufficient_quota`（或 Key 预算不足时 `402 key_budget_exceeded`）；单账号并发在途请求达到上限时返回 `429 too_many_inflight_requests`（附 `Retry-After: 1`）；预留存储不可用时返回可重试的 `503 billing_unavailable`（附 `Retry-After: 2`）。缺省输出上限为 4096 token，可用对应协议的输出上限字段显式调整（MCP 使用 `max_tokens`）。请求侧结算等待超时不会归还待扣额度；最终扣款和该请求预留的释放在同一事务提交。异步任务的预留随任务持久保存，已付费结果读取与任务取消不要求再次预留。
 
 实际用量异常超出预估时完整记入消费和钱包欠款，后续付费请求会因余额或预算不足而拒绝。文件输入的原生批任务返回 `422`，需改为内联输入；付费原生 Agent 调用需配置纯固定费用。预授权和集群升级要求见 [配置说明](CONFIGURATION.md#rate-limiting-and-sessions)。
 
@@ -460,8 +460,8 @@ The gateway is a full MCP server, so an agent (Cursor, Claude Desktop, Cline, th
 
 - **Protocol versions**: `2026-07-28` (default), `2025-11-25` and `2024-11-05` are supported; the server negotiates the client's `protocolVersion` and answers with the newest revision it implements when the requested one is unknown. The negotiated value is returned in the `MCP-Protocol-Version` header (and exposed via CORS) on every response.
 - **Authentication**: the caller presents an API key as `Authorization: Bearer …`, `X-API-Key`, `?apiKey=`, or (legacy) `?token=` / `?key=`. The same data-plane admission rules apply as `/v1/*`: key status, owner account state, key budget and wallet balance. Anonymous access is allowed only before the first key is ever created.
-- **Authorization**: `airoute_cluster_status`, `airoute_model_topology` and the SQL reflection tools (`read_query`, `list_tables`, `describe_table`) require a key owned by an administrator. Out-of-band callers (stdio adapter, tool arguments) may present `api_key` as a tool argument.
-- **Tool discovery**: `tools/list` is the authoritative catalog. Tools belonging to a disabled skill are hidden; remote MCP plaza servers contribute their own tools once enabled.
+- **Authorization**: MCP uses a default-deny tenant allowlist. Regular tenant API keys may discover and invoke only these 11 built-in tools: `airoute_search_skills`, `airoute_inspect_skill`, `airoute_get_skill_manifest`, `airoute_data_redact`, `airoute_sql_security_check`, `airoute_optimize_prompt`, `airoute_query_logs`, `airoute_chat`, `airoute_get_current_time`, `airoute_calc_eval`, and `sequentialthinking`. Every other tool — including infrastructure inspection (`airoute_cluster_status`, `airoute_model_topology`), SQL reflection (`read_query`, `list_tables`, `describe_table`), and all tools provided by external MCP servers — requires a gateway administrator key; non-admin callers do not see them in `tools/list` and receive JSON-RPC `-32002` on direct calls. Out-of-band callers (stdio adapter, tool arguments) may present `api_key` as a tool argument.
+- **Tool discovery**: `tools/list` is the authoritative caller-scoped catalog. Tools belonging to a disabled skill or requiring admin privileges (for non-admin callers) are hidden; enabled external MCP plaza servers contribute their tools only to administrators.
 
 ---
 
