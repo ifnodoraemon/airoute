@@ -74,8 +74,7 @@ func (db *DB) runMigrations(migrations []Migration) error {
 		// Up and the version record are two separate statements rather than one
 		// transaction; see applyMigration below. A crash between them replays the
 		// migration on the next start, which is safe because every migration is
-		// written to be idempotent. This comment used to claim the two were
-		// committed together, which they never were.
+		// written to be idempotent.
 		if err := db.applyMigration(m); err != nil {
 			if errors.Is(err, errMigrationDeferred) {
 				telemetry.ScopedLogger("system").Warn(

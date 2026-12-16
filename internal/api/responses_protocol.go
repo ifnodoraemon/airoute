@@ -10,10 +10,7 @@ const responsesProtocol = "responses"
 // responsesChatRequest converts a Responses request into the canonical chat
 // request and marks it as a response-protocol call.
 //
-// B-06: without the tag the dispatcher routed the request as an ordinary chat
-// turn, so response-native channels were never preferred even though the model
-// layer knows the pairing. The tag is internal metadata (json:"-") and is never
-// serialized to the client.
+// The tag steers dispatch toward response-native channels and is internal metadata (json:"-").
 func responsesChatRequest(req model.ResponseRequest) (*model.ChatCompletionRequest, error) {
 	chatReq, err := req.ToChatCompletionRequest()
 	if err != nil {

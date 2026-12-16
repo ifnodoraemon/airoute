@@ -36,8 +36,7 @@ type mcpAccessError struct {
 // admission rules HTTP /v1/* enforces in middleware.AuthMiddleware: active key,
 // existing owner, account lock, exhausted key budget and empty wallet.
 //
-// Before this, MCP only checked "key exists and status == active", so a locked
-// or insolvent tenant kept consuming billable inference (A02/A04).
+// Rejects locked, deleted, over-budget, or insolvent callers before tool dispatch.
 func (h *MCPHandler) resolveCaller(secret string) (*mcpCaller, *mcpAccessError) {
 	// A caller-supplied credential is cleartext; normalize it to the stored digest.
 	return h.resolveCallerDigest(storage.HashAPIKey(secret), secret)

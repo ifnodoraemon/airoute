@@ -27,15 +27,11 @@ func InitDefaultAdmin(repo *storage.Repository, cfgs ...*config.Config) {
 	existing, err := repo.GetUserByUsername(adminUser)
 	if errors.Is(err, sql.ErrNoRows) {
 		// A brand-new database has no accounts yet: "not found" is the normal
-		// first-boot state, not a lookup failure. Treating it as an error used to
-		// skip the bootstrap entirely and leave a fresh install without any
-		// administrator to log in as.
+		// first-boot state, not a lookup failure, so bootstrap proceeds to seed admin.
 		existing, err = nil, nil
 	}
 	if err != nil {
-		// A failed lookup (schema drift, NULL column, DB hiccup) used to be
-		// indistinguishable from "no admin yet", which is how a drifted schema
-		// silently produced a confusing login situation.
+		// Surface failed lookups explicitly instead of treating them as "no admin yet".
 		telemetry.ScopedLogger("sync").Error("could not look up the administrator account; admin bootstrap skipped",
 			"username", adminUser, "error", err.Error())
 		return

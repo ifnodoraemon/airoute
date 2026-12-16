@@ -156,7 +156,7 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 				}
 				if json.Unmarshal([]byte(dataContent), &errResp) == nil && errResp.Error.Message != "" {
 					// Carry the status so the router can classify a mid-stream
-					// abort with the same rules as a unary failure (B-02).
+					// abort with the same rules as a unary failure.
 					sendEvent(&model.StreamEvent{
 						Err: NewUpstreamError(channel.Name, streamErrorStatus(jsonStatusCode(errResp.Error.Code), errResp.Error.Type), []byte(errResp.Error.Message)),
 					})

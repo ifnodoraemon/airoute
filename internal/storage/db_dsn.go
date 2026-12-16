@@ -12,7 +12,7 @@ var keywordDSNPasswordPattern = regexp.MustCompile(`(?i)\b((?:ssl)?password\s*=\
 
 // redactDSN removes credentials from a database DSN before it is logged.
 //
-// It handles both supported forms. The previous implementation kept only the
+// Handles both supported DSN forms instead of keeping only the
 // text after the last "@", which works for postgres://user:pass@host/db but
 // leaves the whole string intact for a libpq keyword/value DSN — that form has no
 // "@", so "source=host=… password=…" logged the password verbatim.

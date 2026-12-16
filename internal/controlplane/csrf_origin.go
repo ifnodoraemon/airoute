@@ -36,9 +36,7 @@ import (
 //  2. when the browser does send Origin (or, failing that, Referer), it must name
 //     this origin. CLI and scripted clients send neither header and keep working.
 //
-// See BUG-CP-05 in docs/audit/2026-10-29-bughunt/01-controlplane.md (carried over
-// from the previous round's C-05, whose "SameSite=Lax mitigates it" conclusion
-// was wrong).
+// SameSite=Lax alone does not prevent cross-site form POSTs from setting or clearing cookies.
 
 // requireJSONBody enforces the JSON content type on an unauthenticated
 // state-changing endpoint, writing 415 otherwise.

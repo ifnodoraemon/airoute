@@ -1,18 +1,15 @@
 package storage
 
-// postgresChargeMergeSQL folds the three statements the settlement path used to
-// issue per key — UPDATE api_keys counters, UPDATE users wallet, and (on refusal)
-// SELECT users admin flag — into a single round trip.
+// postgresChargeMergeSQL executes the three settlement statements per key —
+// UPDATE api_keys counters, UPDATE users wallet, and (on refusal) SELECT users
+// admin flag — in a single round trip.
 //
 // Equivalence with the portable path, piece by piece:
-//   - key_update is exactly the old counter UPDATE (same columns, same expression).
-//   - wallet_update is exactly deductWallet's users UPDATE: the same integer subtraction and the same
-//     `role <> 'admin'` exemption. `AND ? > 0` reproduces deductWallet's early
-//     return for a charge that rounds to zero units (it never touched a wallet and
-//     fell through to the tenant fallback).
-//   - owner_is_admin reproduces the old "SELECT (role = 'admin')" probe that only
-//     ran after a refusal; NULL/absent users scan as 0, exactly like the discarded
-//     scan error did before.
+//   - key_update updates api_keys counters identically.
+//   - wallet_update is identical to deductWallet's users UPDATE: integer subtraction
+//     with the `role <> 'admin'` exemption. `AND ? > 0` reproduces deductWallet's
+//     early return for zero-unit charges.
+//   - owner_is_admin checks `role = 'admin'` when refused; NULL/absent users scan as 0.
 //   - the count columns distinguish "key row missing" from "wallet refused" without
 //     another query, and balance_units feeds the overdraft accounting.
 //

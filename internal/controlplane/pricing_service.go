@@ -34,13 +34,7 @@ type OffPeakEvaluator interface {
 // EnrichedPrice is a stored rate plus its live off-peak state. The embedded
 // record keeps the wire shape the console already reads.
 //
-// The field names here are the console's, not the gateway's own preference. They
-// used to be is_current_off_peak / effective_discount while PricingManager read
-// is_currently_off_peak / current_discount, so every one of these values arrived
-// as undefined and the "live effective rate" column silently showed the standard
-// price for every model, off-peak or not. Nothing caught it because no test tied
-// the two names together; TestEnrichedPriceFieldNamesAreTheConsoleContract now
-// does.
+// JSON field names are pinned to the console contract by TestEnrichedPriceFieldNamesAreTheConsoleContract.
 type EnrichedPrice struct {
 	*storage.ModelPriceRecord
 	IsCurrentlyOffPeak bool    `json:"is_currently_off_peak"`
@@ -67,9 +61,7 @@ type PricingOverview struct {
 // delete targets, how a batch delete picks its selection, and how a change
 // reaches the billing engine and the data plane.
 //
-// The clock and the billing engine are both injected. They used to be read from
-// time.Now() and the package-level billing.GlobalEngine inside the handler,
-// which is why none of this could be tested deterministically.
+// Both clock and billing engine are injected for deterministic testing.
 type PricingService struct {
 	store   PricingStore
 	sync    PricingSync

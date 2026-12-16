@@ -44,8 +44,7 @@ type KeyCreationOutcome struct {
 // These rules are what stop a tenant from minting a key for somebody else:
 // identity, tenant and group come from the session for a non-administrator, the
 // credential is generated unless an administrator supplies a well-formed one, and
-// the usage counters and status are server-owned. They used to be inline in the
-// handler, where the only way to reach them was through an HTTP request.
+// the usage counters and status are server-owned and directly unit-testable.
 type KeyCreationRules struct {
 	users   KeyOwnerLookup
 	entropy func() (string, error)
@@ -58,11 +57,8 @@ func NewKeyCreationRules(users KeyOwnerLookup) *KeyCreationRules {
 
 // GenerateAPIKey mints a credential from the system entropy source.
 //
-// This is the single definition of the credential format. It used to be written
-// out in five places — admin creation, self-service creation, user creation,
-// OAuth signup and registration — each with its own copy of "sk-airoute-" plus 16
-// random bytes. The format is a contract: the auth middleware looks keys up by it
-// and isWellFormedAPIKey validates it.
+// Single definition of the credential format ("sk-airoute-" plus 16 random
+// bytes), validated by isWellFormedAPIKey and matched by auth middleware.
 func GenerateAPIKey() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {

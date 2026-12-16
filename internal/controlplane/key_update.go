@@ -11,7 +11,7 @@ import (
 // plane understands. Anything else is not stored: the admission check in
 // internal/middleware only admits "" and "active", so an unrecognised value would
 // silently revoke a key (and a typo in a disable command would silently enable
-// one). See BUG-CP-03.
+// one).
 func validToggleStatus(status string) bool {
 	return status == "active" || status == "disabled"
 }
@@ -19,9 +19,7 @@ func validToggleStatus(status string) bool {
 // UpdateAPIKeyRequest is the wire shape of an API key update.
 //
 // Every field is a pointer (or a nilable slice) so an omitted field means "leave
-// unchanged" while an explicit zero still applies. It used to be an anonymous
-// struct declared inside the handler, which also kept it out of the pinned
-// contract in contract_test.go.
+// unchanged" while an explicit zero still applies. Pinned in contract_test.go.
 type UpdateAPIKeyRequest struct {
 	TenantID         *string  `json:"tenant_id"`
 	AllowedModels    []string `json:"allowed_models"`
@@ -125,8 +123,7 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 			existing.Status = status
 			existing.AdminDisabled = status == "disabled"
 		case status == "active" && existing.AdminDisabled:
-			// The tenant owns the key but not the revocation. Without this branch a
-			// single PATCH undid an operator's decision (BUG-CP-01).
+			// The tenant owns the key but cannot undo an administrator's revocation.
 			return KeyUpdateOutcome{
 				Denial:  KeyUpdateAdminRevoked,
 				Message: "该密钥已被管理员停用，无法自行启用，请联系管理员",

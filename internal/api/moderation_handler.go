@@ -88,17 +88,13 @@ func (h *Handler) HandleModerations(c *gin.Context) {
 	}
 
 	sessionID := resolveGenericSessionID(c, "mod")
-	// B-13: this is an existence check, not a routing decision. Asking the
+	// Existence check only; use the read-only selector to avoid advancing WRR or canary state.
 	// selector here advanced the smooth-weighted-round-robin state (and could take
 	// a half-open canary slot) for a request that may never be dispatched, so it
 	// must use the read-only variant.
 	channels := h.dispatcher.ListChannelsForModel(modModel, "moderation")
 	if len(channels) > 0 {
-		// C-13: moderation is a billable provider call and was the only charged
-		// ingress without the pricing-currency pre-flight gate. A legacy
-		// non-CNY rate card made every other endpoint answer 422 before doing
-		// upstream work; here it dispatched, paid the provider, and then zeroed the
-		// charge at settlement.
+		// Enforce the pricing-currency pre-flight gate before dispatching a billable moderation call.
 		if !validateModelCurrency(c, modModel) {
 			return
 		}

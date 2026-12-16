@@ -111,7 +111,7 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	contentBlocks, stopReason, stopSequence := buildAnthropicUnaryContent(resp)
 
 	pTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-	// C-02: when the canonical response carries the prompt-cache write count, pass it
+	// When the canonical response carries the prompt-cache write count, pass it
 	// through so the cache-write premium is billed instead of the plain input rate.
 	cacheCreationTokens := 0
 	if resp.Usage != nil {

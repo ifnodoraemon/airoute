@@ -12,7 +12,7 @@ import (
 // tokens that were served from the prompt cache, and cache writes are the tokens
 // billed at the cache-write premium. Both stay inside promptTokens (that is how
 // the provider composes its invoice) and are additionally exposed as breakdown
-// fields so billing can split the prompt into its three priced buckets (C-02).
+// fields so billing can split the prompt into its three priced buckets.
 func anthropicUsageToModel(u *AnthropicUsage) *model.Usage {
 	if u == nil {
 		return nil

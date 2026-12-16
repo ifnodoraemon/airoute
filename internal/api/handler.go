@@ -121,8 +121,7 @@ func (h *Handler) handleChatUnary(c *gin.Context, reqCtx context.Context, req *m
 	if req.Model != "" {
 		resp.Model = req.Model
 	}
-	// A12: publish the upstream chat id on the gin context so the trace archiver
-	// can persist it (it previously read a key nothing ever wrote).
+	// Publish the upstream chat id on the gin context so the trace archiver persists it.
 	if upstreamChatID != "" {
 		c.Set(ContextKeyChatID, upstreamChatID)
 	}

@@ -49,7 +49,7 @@ func (c *logStreamConsumer) start() {
 	// Group creation is retried and never silently ignored: if the group does not
 	// exist, every XREADGROUP fails with NOGROUP and the consumer can never make
 	// progress, while writers keep appending happy in the belief that the record is
-	// queued. A startup failure here used to be discarded (`_ =`).
+	// queued.
 	if err := c.logger.ensureLogConsumerGroup(c.ctx, c.client); err != nil {
 		telemetry.ScopedLogger("system").Error("failed to create the audit-log consumer group; the consumer will keep retrying and log once recovered",
 			"stream", RedisLogStreamKey,
@@ -88,8 +88,7 @@ func (c *logStreamConsumer) read() {
 	if err != nil {
 		// Never a bare sleep. A missing group is a *rebuild* signal: while it
 		// stays missing every read fails, writers keep appending, and nothing
-		// is ever persisted - the exact silent stall this branch used to
-		// create. Other failures are still counted and logged (throttled) so
+		// is ever persisted. Other failures are counted and logged (throttled) so
 		// "the pipeline is stuck" is visible without restarting.
 		telemetry.GlobalMetrics.UsageLogStreamReadFailures.Add(1)
 		if distributed.IsConsumerGroupMissing(err) {

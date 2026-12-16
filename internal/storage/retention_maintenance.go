@@ -10,7 +10,7 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
-// Opportunistic retention for the two tables that previously grew without bound.
+// Opportunistic retention for verification_codes and video_tasks.
 //
 // The gateway has no dedicated maintenance worker for them (usage_logs has one,
 // but that worker belongs to the audit trail). Both tables are written rarely —

@@ -160,7 +160,7 @@ func writeVideoResponse(resp *router.UpstreamResponse, payload map[string]any, r
 	if err != nil {
 		return err
 	}
-	// B-08: video providers answer with their own task envelope, which may carry
+	// Video providers answer with their own task envelope, which may carry
 	// the upstream model name instead of the one the client requested. Repairing
 	// it here keeps the CLI/SDK-visible model stable; the shared multimodal path
 	// re-checks the same field (a no-op once it matches).

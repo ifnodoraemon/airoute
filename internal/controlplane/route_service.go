@@ -51,9 +51,7 @@ func (e *RouteStageError) Unwrap() error { return e.Err }
 // price row for the edited group is derived from a partial update, which providers
 // are bound to this route, and how the change reaches the data plane.
 //
-// Both of the computations below used to be private methods on AdminHandler, so
-// the only way to exercise them was through an HTTP request against a live
-// repository. They are now reachable with fakes.
+// Exposed as package-level service methods so they are unit-testable with fakes.
 type RouteService struct {
 	store  RouteStore
 	sync   RouteSync
@@ -138,13 +136,7 @@ func (s *RouteService) UpdateModelRoute(ctx context.Context, req *UpdateModelRou
 // edited, WITHOUT writing it (the caller commits it with the rest of the route
 // change).
 //
-// Two defects are fixed here:
-//  1. It used to load the row with GetModelPrice(), which is hard-wired to the
-//     "default" group. Editing a VIP/enterprise route therefore seeded the form
-//     from (and wrote back) the default group's rates, silently dragging one
-//     group's prices into another.
-//  2. It wrote its own transaction, so a later channel failure left the price
-//     applied.
+// Loads the rate scoped to the edited group and defers persistence to the caller's transaction.
 // collectRouteProviders plans route-local providers; channel records
 // are read only to validate IDs and resolve inherited scheduling defaults.
 func (s *RouteService) collectRouteProviders(providerUpdates []ModelProviderUpdate) ([]storage.ModelRouteProvider, error) {

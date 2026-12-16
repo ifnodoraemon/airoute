@@ -27,7 +27,7 @@ func (r *Repository) getAuthAPIKeyContext(ctx context.Context, column string, va
 		return nil, sql.ErrNoRows
 	}
 	// Reader() keeps this per-request auth lookup off the single SQLite write
-	// connection, where it used to queue behind settlement flushes. Rebind is still
+	// connection instead of queueing behind settlement flushes. Rebind is still
 	// required: the read pool is a raw *sql.DB, so PostgreSQL needs $1.
 	row := r.db.Reader().QueryRowContext(ctx, r.db.Rebind(`SELECT k.id, k.public_id, k.key, k.tenant_id, COALESCE(k.allowed_models, ''), k.rpm, k.tpm, COALESCE(k.budget_units, 0) / 1000000000.0, k.used_tokens, COALESCE(k.used_cost_units, 0) / 1000000000.0, COALESCE(k.budget_units, 0), COALESCE(k.used_cost_units, 0), COALESCE(k.group_name, 'default'), COALESCE(k.user_id, 0), k.status, COALESCE(k.format_validation, ''), COALESCE(k.admin_disabled, FALSE), k.created_at, k.updated_at, COALESCE(u.status, ''), COALESCE(u.role, ''), COALESCE(u.balance_units, 0) / 1000000000.0 FROM api_keys k LEFT JOIN users u ON (k.user_id > 0 AND u.id = k.user_id) OR (COALESCE(k.user_id, 0) = 0 AND k.tenant_id != '' AND u.username = k.tenant_id) WHERE k.`+column+` = ?`), value)
 	var rec APIKeyRecord

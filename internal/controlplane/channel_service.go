@@ -54,8 +54,7 @@ func (e *ValidationError) Error() string { return e.Message }
 // The numeric fields are pointers so the merge can tell "the client omitted it"
 // from "the client sent 0". The distinction is load-bearing for priority and
 // weight: they are ordered/weighted router inputs where 0 is a value an operator
-// may want, and the old merge (`if patch.Priority != 0`) silently treated it as
-// "leave unchanged", so a request to set 0 returned 200 while changing nothing.
+// may want, so zero values are preserved explicitly rather than treated as omitted.
 //
 // Text fields stay plain strings where empty means "not provided". That is not an
 // oversight: name, type and base_url are required, so an empty value can never be

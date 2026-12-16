@@ -38,7 +38,7 @@ func (u *UserRecord) resolveBalanceUnits() {
 // everywhere else: the login throttle lower-cases the username before building
 // its lockout bucket (controlplane.login_guard), and allowing "Admin" and "admin"
 // to be two accounts let an attacker own the case variant of a victim's name and
-// reset the victim's failure counter by logging in (BUG-CP-02). Migration 44
+// reset the victim's failure counter by logging in. Migration 44
 // enforces the same rule as a unique index on LOWER(username); ORDER BY id keeps
 // the result deterministic on databases where that index is still deferred
 // because duplicate rows exist.

@@ -113,10 +113,7 @@ func (h *AdminHandler) Register(c *gin.Context) {
 	// Check if username or email already exists before consuming the email
 	// verification code.
 	//
-	// These checks used to run after VerifyCode, so a caller who mistyped their
-	// username (or raced another signup for the same address) lost a valid code to
-	// a refusal and had to request a new one for a retry that would have succeeded
-	// with the code they already had. The checks stay here, next to the throttle,
+	// Keep these checks ahead of VerifyCode so deterministic refusals do not consume a valid code;
 	// so a deterministic refusal costs no storage work and burns nothing. The
 	// insert is still guarded by the unique indexes; a race is reported by
 	// respondRegistrationFailure.

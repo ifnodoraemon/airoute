@@ -45,10 +45,7 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		return
 	}
 
-	// A08: :embedContent is a real embeddings call, not a chat completion. It
-	// must be parsed and dispatched through the embeddings path; previously the
-	// canonical chat converter silently turned it into a generateContent request
-	// and the client received chat candidates.
+	// :embedContent is an embeddings call and must be dispatched via the embeddings path.
 	if action == "batchGenerateContent" || action == "asyncBatchEmbedContent" || action == "batchEmbedContents" {
 		h.handleGeminiBatchAction(c, modelName, action)
 		return

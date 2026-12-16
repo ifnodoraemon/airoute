@@ -46,15 +46,9 @@ var mcpSQLDeniedKeywordRes = func() []*regexp.Regexp {
 
 // callerIsAdmin reports whether the MCP caller is a gateway administrator.
 //
-// Every admin-gated tool uses this one function. Two separate predicates used to
-// answer the same question differently: the infrastructure tools accepted the
-// stdio adapter's api_key argument as a fallback credential while the SQL
-// reflection tools only read the transport-bound context key, so an
-// administrator driving the stdio adapter could call cluster_status but never
-// read_query. The order below is deliberate: the caller the transport already
-// resolved and authorised wins (it cannot be spoofed by tool arguments), and the
-// historical key sources are consulted only for in-process invocations that have
-// no HTTP request to carry a credential.
+// Every admin-gated tool uses this single predicate. The transport-resolved caller
+// takes precedence (it cannot be spoofed by tool arguments); fallback key sources
+// apply only to in-process invocations without an HTTP request.
 func (h *MCPHandler) callerIsAdmin(ctx context.Context, args map[string]interface{}) bool {
 	if h.repo == nil {
 		return false

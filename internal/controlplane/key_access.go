@@ -5,9 +5,7 @@ import "github.com/ifnodoraemon/airoute/internal/storage"
 // KeyAccessDenial names why an ownership check refused a request.
 //
 // The rule layer reports the reason and the HTTP layer decides the status code
-// and payload. That split is the point: the single-key ownership guard used to
-// call c.JSON directly, which is why the IDOR check behind UpdateAPIKey and
-// DeleteAPIKey had no test at all.
+// and payload, keeping the ownership rules directly unit-testable.
 type KeyAccessDenial int
 
 const (
@@ -90,10 +88,7 @@ func (r *KeyAccessRules) CheckOwnership(claims *AdminClaims, keyRecord *storage.
 // their own, and a selection that includes none of them is refused rather than
 // silently becoming a no-op.
 //
-// A missing session used to return every requested id as authorised, which is the
-// opposite of what CheckOwnership does with the same condition. Both now fail
-// closed. The batch routes sit behind the admin middleware, so the change is
-// defence in depth rather than a reachable fix.
+// Fails closed when claims are nil, matching CheckOwnership.
 func (r *KeyAccessRules) FilterAuthorizedIDs(claims *AdminClaims, requestedIDs []int64) ([]int64, KeyAccess) {
 	if claims == nil {
 		return nil, KeyAccess{Denial: KeyAccessNoSession}

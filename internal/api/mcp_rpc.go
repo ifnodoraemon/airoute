@@ -56,7 +56,7 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 		})
 
 	case "notifications/initialized", "notifications/cancelled", "notifications/progress":
-		// A10: notifications must not receive a JSON-RPC response. The HTTP
+		// Notifications must not receive a JSON-RPC response. The HTTP
 		// handler answers 202 with an empty body; this empty value is the
 		// defensive contract for any other transport that reuses ProcessRPC.
 		if isJSONRPCNotification(req) || isMCPNotificationMethod(req.Method) {

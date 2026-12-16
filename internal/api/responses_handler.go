@@ -63,7 +63,7 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 	}
 	applyValidationWarnings(c, valRes.Warnings, func() { syncResponsesNativeBody(native, &req) })
 
-	// B-06: the canonical request is tagged with the response protocol so channel
+	// Tag the canonical request with the response protocol so channel
 	// selection prefers response-native upstreams instead of routing this as a
 	// plain chat turn.
 	chatReq, err := responsesChatRequest(req)

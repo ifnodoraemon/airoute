@@ -21,9 +21,8 @@ const (
 	logWriteTimeout = 10 * time.Second
 
 	// RedisLogDeadLetterStream receives stream entries the consumer could not
-	// decode. They are acknowledged (so they cannot wedge the billing PEL) but kept
-	// here with their original id, reason and payload, because a dropped record
-	// used to leave no trace at all.
+	// decode. They are acknowledged (so they cannot wedge the billing PEL) and
+	// preserved here with their original id, reason, and payload.
 	RedisLogDeadLetterStream = "airoute:stream:dead"
 	// usageLogDeadLetterMaxLen bounds the dead-letter stream. It is diagnostic, not
 	// billing-bearing (the audit row was never written), so a MAXLEN trim is safe.
@@ -33,9 +32,7 @@ const (
 	usageLogDeadLetterPayloadLimit = 4096
 
 	// defaultUsageSpillReplayInterval is how often the spill file is retried while
-	// the process runs. The replay used to happen exactly once, at startup, so
-	// records spilled by a mid-life database outage stayed on disk until the next
-	// restart - and were dropped once the file hit its size cap.
+	// the process runs so records spilled during a database outage recover promptly.
 	defaultUsageSpillReplayInterval = 60 * time.Second
 
 	// usageLogGroupEnsureAttempts is how many times the consumer retries the

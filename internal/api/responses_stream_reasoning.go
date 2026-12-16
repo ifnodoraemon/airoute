@@ -7,9 +7,7 @@ import (
 )
 
 // reasoningDelta streams one upstream reasoning increment as the documented
-// Responses reasoning-summary events. The adapted path used to count reasoning
-// bytes for billing only and drop the text, so a thinking model served by a chat
-// upstream produced no reasoning output at all. The reasoning output item is
+// Responses reasoning-summary events. The reasoning output item is
 // allocated the next output_index on first sight (before the message item, which
 // is announced lazily), matching the native Responses ordering.
 func (e *responsesStreamEmitter) reasoningDelta(delta string) {

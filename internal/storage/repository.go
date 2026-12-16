@@ -19,7 +19,7 @@ type Repository struct {
 	statsComputeMu sync.Mutex
 
 	// facetMu guards facetCache, a short-lived per-scope cache of the audit
-	// filter dropdowns. They used to cost two full-history DISTINCT scans on
+	// filter dropdowns, avoiding full-history DISTINCT scans on
 	// every console request, including the 10-second polls.
 	facetMu    sync.Mutex
 	facetCache map[string]usageLogFacetCacheEntry

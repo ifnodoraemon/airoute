@@ -142,7 +142,7 @@ func (h *MCPHandler) HandleMCPMessages(c *gin.Context) {
 	// is the capability and the session's key authenticates the request. When an
 	// explicit key IS supplied it must be the session owner's: falling back to the
 	// session key would let any valid key inject responses into another caller's
-	// stream (A17). The mismatch is rejected below instead.
+	// stream. The mismatch is rejected below instead.
 	if callerKey == "" && sess != nil {
 		callerKey = sess.apiKey
 	}
@@ -166,10 +166,7 @@ func (h *MCPHandler) HandleMCPMessages(c *gin.Context) {
 	reqCtx = context.WithValue(reqCtx, contextKeyCallerKey, caller.Key)
 	reqCtx = context.WithValue(reqCtx, contextKeyCallerRecord, caller)
 
-	// A10: a JSON-RPC request without an id is a notification. The spec forbids
-	// replying to it; the Streamable HTTP transport acknowledges with 202 and an
-	// empty body. Answering with a JSON-RPC result made strict clients see a
-	// response to a message that must not have one.
+	// Notifications (requests without an id) receive 202 with an empty body per JSON-RPC 2.0.
 	if isJSONRPCNotification(&req) {
 		protocolVersion := negotiateMCPProtocolVersion(c.GetHeader("MCP-Protocol-Version"))
 		c.Header("MCP-Protocol-Version", protocolVersion)
@@ -178,7 +175,7 @@ func (h *MCPHandler) HandleMCPMessages(c *gin.Context) {
 		return
 	}
 
-	// A10: protocol version is negotiated per request. initialize answers with
+	// Protocol version is negotiated per request. initialize answers with
 	// the client's requested revision when supported; every other call echoes the
 	// version the client declared in the MCP-Protocol-Version header.
 	protocolVersion := negotiateMCPProtocolVersion(c.GetHeader("MCP-Protocol-Version"))

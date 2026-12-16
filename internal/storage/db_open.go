@@ -19,7 +19,7 @@ func OpenDB(dataSourceName string) (*DB, error) {
 	}
 
 	// Detect PostgreSQL from the URL form or a libpq keyword/value DSN
-	// (host=... dbname=...). A path that merely contains "sslmode=" used to be
+	// (host=... dbname=...); paths merely containing "sslmode=" stay SQLite.
 	// misdetected as PostgreSQL and vice versa, so keyword DSNs need both keys.
 	lowerDSN := strings.ToLower(dataSourceName)
 	isPostgres := strings.HasPrefix(lowerDSN, "postgres://") ||

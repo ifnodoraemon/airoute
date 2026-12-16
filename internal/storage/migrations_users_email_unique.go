@@ -10,13 +10,8 @@ const usersEmailUniqueIndex = "uq_users_email_lower"
 // createUsersEmailUniqueIndex adds case-insensitive uniqueness for the email
 // login identifier.
 //
-// users.email used to be a plain column with a non-unique index, while
-// registration did a check-then-insert (GetUserByEmail, then CreateUser). Two
-// concurrent registrations carrying the same address could therefore both pass
-// the check and create accounts that share an email; GetUserByEmail has no
-// ORDER BY, so email login and OAuth account binding could then resolve either
-// row. The unique index makes the database the authority, and the repository
-// maps the resulting violation to ErrEmailAlreadyRegistered.
+// The unique index makes the database authoritative for email uniqueness so
+// concurrent registrations cannot share an email; violations map to ErrEmailAlreadyRegistered.
 //
 // The index is partial: accounts without an email address (NULL or ”) keep
 // working and are not constrained, including the many legacy rows created before

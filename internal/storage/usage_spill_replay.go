@@ -88,9 +88,7 @@ func (s *usageSpill) replay(repo *Repository) (int, error) {
 // claimable reports whether this process may take ownership of a spill file.
 //
 // A spill file is per process (its name carries the hostname and pid) and the
-// volume is shared by every replica, so a starting replica used to replay and
-// delete its peers' files: records a peer appended after the read were lost and
-// its later appends went to a recreated empty file. Only a file that is quiet
+// volume may be shared by replicas, so only a file that is quiet
 // (no write for the grace window) or that is our own is claimed here.
 func (s *usageSpill) claimable(info os.FileInfo, path string, now time.Time) bool {
 	if path == s.path {

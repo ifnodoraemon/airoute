@@ -26,7 +26,7 @@ func normalizeUnbillableCurrency(cost, savedCost float64, snapshot *storage.Usag
 
 // The wallet settles only CNY. Reject a legacy foreign rate before work starts.
 //
-// C-14: the gate covers every model settlement may price, not only the requested
+// The gate covers every model settlement may price, not only the requested
 // one. When a channel maps the alias to a served model that has its own rate card,
 // billing charges that rate card (see billingModelFor), so a non-CNY legacy row
 // there would sail past a requested-model-only check and only surface as a zeroed

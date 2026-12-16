@@ -555,7 +555,7 @@ func sqliteEarlyMigrationsV14ToV15() []Migration {
 // throttle lower-cases the username before building its lockout bucket, so
 // "victim" and "VICTIM" being two separate accounts would let an attacker who
 // owns the harmless-looking variant reset the victim's failure counter by logging
-// in (see BUG-CP-02 in docs/audit/2026-10-29-bughunt/01-controlplane.md). The
+// in. The
 // index makes the database the authority on uniqueness, and
 // Repository.GetUserByUsername resolves through LOWER(username) so lookups agree
 // with it.
@@ -645,7 +645,7 @@ func (db *DB) usernamesSharingNormalizedValue(normalized string) ([]string, erro
 // switched this key off" from "an administrator revoked it".
 //
 // Without it, a tenant could PATCH their own disabled key back to active and undo
-// an operator's revocation (BUG-CP-01), because updates had no way to know who
+// an operator's revocation, because updates must distinguish who
 // disabled the key. Default false keeps every existing row behaving as before.
 func addAPIKeyAdminDisabledColumn(db *DB) error {
 	exists, err := tableExists(db, "api_keys")

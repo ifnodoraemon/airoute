@@ -25,7 +25,7 @@ const ContextKeyChatID = "chat_id"
 // ContextKeyLLMSessionID carries the client-visible LLM affinity session id.
 //
 // The routing context key (router.ContextKeySessionID) now holds a value that is
-// namespaced by the authenticated caller (A18); traces must show the session the
+// namespaced by the authenticated caller; traces show the session the
 // client actually sent, so handlers publish that raw value here.
 const ContextKeyLLMSessionID = "llm_session_id"
 
@@ -66,7 +66,7 @@ func (b *replayBody) Close() error {
 //
 // Only the first snapshotMaxBytes are read and buffered; the rest stays in the
 // network stream and is presented to the handler through a chained reader. The
-// previous implementation read the whole body (600-750 KB on a typical chat
+// avoids buffering the entire request body (which can reach hundreds of KB on chat
 // request) to keep 32 KB of it, and the full byte slice stayed alive until the
 // response stream finished — hundreds of megabytes under concurrency.
 func CaptureRequestSnapshot(c *gin.Context) {
@@ -91,7 +91,7 @@ func CaptureRequestSnapshot(c *gin.Context) {
 // before the single sampling decision is drawn.
 //
 // E-01: the capture policy is evaluated once, in TraceCapture.Record. This
-// function used to pre-check Enabled here, and RecordTrace pre-checked it again
+// RecordTrace owns the Enabled check so callers cannot drift.
 // before Record checked it a third time; when Enabled also applied the success
 // sampling rate, a configured 10% became roughly 0.1% because each check drew an
 // independent random number. Record now returns whether the snapshot was queued,

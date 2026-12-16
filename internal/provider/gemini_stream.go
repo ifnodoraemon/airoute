@@ -117,7 +117,7 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 			// completion.
 			if geminiChunk.Error != nil {
 				// Carry the status so the router classifies a mid-stream abort
-				// with the same rules as a unary failure (B-02). Gemini's embedded
+				// with the same rules as a unary failure. Gemini's embedded
 				// code is the unary HTTP equivalent; the status string is the
 				// fallback for proxies that omit it.
 				status := streamErrorStatus(geminiChunk.Error.Code, geminiChunk.Error.Status)

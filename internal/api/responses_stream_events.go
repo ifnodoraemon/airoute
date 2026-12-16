@@ -28,11 +28,7 @@ func writeSSEJSON(w gin.ResponseWriter, flusher http.Flusher, event string, data
 // responsesStreamEmitter emits the documented OpenAI Responses API streaming
 // events.
 //
-// A07: the previous implementation sent only {"type": ...} plus raw text, with no
-// item_id/output_index/content_index/sequence_number and with the output item
-// under "output_item" instead of "item". Official SDKs build the final response
-// by correlating those fields, so a stream without them cannot be assembled and
-// the client reports a malformed event (or silently produces no output).
+// Includes item_id, output_index, content_index, sequence_number, and "item" so SDKs can assemble responses.
 type responsesStreamEmitter struct {
 	w         gin.ResponseWriter
 	flusher   http.Flusher

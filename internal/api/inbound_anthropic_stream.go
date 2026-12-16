@@ -76,9 +76,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 
 	// finalizeCompletion falls back to a character-based estimate when the
 	// upstream stream never reported usage, instead of counting SSE deltas.
-	// The estimate goes through the shared estimator: this endpoint used to
-	// divide by 3 while every other path divided by 4, so the same output was
-	// billed one third higher here.
+	// Uses the shared estimator so streaming token estimates match every other path.
 	finalizeCompletion := func() {
 		if upstreamUsageSeen {
 			return

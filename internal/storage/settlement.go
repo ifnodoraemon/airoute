@@ -28,13 +28,8 @@ func InitBillingSettlement(repo *Repository) {
 // SettleChargeNow applies a charge's wallet movement immediately, without waiting
 // for the audit log to be persisted.
 //
-// This is the second half of the billing/audit decoupling: the money side used to
-// live inside the audit write transaction, so a healthy database but an unhealthy
-// log pipeline meant a delayed charge. Now the data plane settles at request
-// completion and the audit row follows asynchronously. If this call fails (for
-// example the database is unreachable) the record still travels through
-// Redis/spill and is settled later, so a failure here degrades to the previous
-// behaviour instead of losing the charge.
+// Settles the wallet at request completion while the audit row follows asynchronously.
+// On failure (e.g. unreachable database) the record travels through Redis/spill for deferred settlement.
 func SettleChargeNow(ctx context.Context, rec *UsageLogRecord) error {
 	repo := settlementRepo
 	if repo == nil {

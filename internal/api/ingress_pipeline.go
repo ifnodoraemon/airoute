@@ -13,7 +13,7 @@ import (
 func prepareIngressContext(c *gin.Context, sessionID string) (context.Context, context.CancelFunc) {
 	reqCtx, cancelUpstream := upstreamRequestContext(c)
 	if sessionID != "" {
-		// A18: namespace session routing key by authenticated caller so one tenant
+		// Namespace session routing key by authenticated caller so one tenant
 		// cannot steer another tenant's channel affinity.
 		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
 	}

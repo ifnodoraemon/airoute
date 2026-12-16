@@ -90,11 +90,7 @@ func getBuiltinMCPTools() []gin.H {
 				"session_id": prop("string", "Optional session ID for multi-turn conversational memory and prefix cache affinity"),
 			},
 			[]string{"model", "message"}),
-		// D-06: these two built-in utilities were implemented and dispatched but
-		// never declared here, so tools/list never advertised them and a client
-		// could only call them by guessing the name. They are declared next to the
-		// other airoute_* tools so a consistency test can compare this list with
-		// the dispatch switch.
+		// Declare built-in utilities here so tools/list stays consistent with the dispatch switch.
 		tool("airoute_get_current_time",
 			"Return the gateway's current time in CST, plus whether the off-peak pricing window is active",
 			gin.H{},

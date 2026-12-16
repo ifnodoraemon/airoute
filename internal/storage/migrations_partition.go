@@ -14,7 +14,7 @@ package storage
 // exactly the kind of surprise a gateway must never spring on its operator, so
 // migration 43 is only registered when GATEWAY_ENABLE_TABLE_PARTITIONING=true is
 // set in the environment. With the flag unset (the default) no v43 migration is
-// registered, nothing is rewritten, and startup is byte-for-byte the old one.
+// registered, nothing is rewritten, and startup leaves existing tables untouched.
 //
 // Maintenance window: expect the audit write path to block for the duration of the
 // copy (roughly one second per 10–20 MB of table on local SSD; a 250 MB table

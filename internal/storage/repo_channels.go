@@ -192,7 +192,7 @@ func (r *Repository) pruneChannelsFromModelRoutes(tx *Tx, ids ...int64) error {
 	}
 	// The read-modify-write stays inside the delete transaction and locks the
 	// route rows on PostgreSQL, so a concurrent ApplyModelRouteBundle cannot have
-	// its edit silently rolled back (the old out-of-transaction prune could).
+	// its edit silently rolled back.
 	query := `SELECT model, providers FROM model_routes WHERE providers IS NOT NULL AND providers != ''`
 	if tx.db != nil && tx.db.Dialect() == "postgres" {
 		query += ` FOR UPDATE`

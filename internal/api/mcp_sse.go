@@ -70,7 +70,7 @@ func extractMCPKey(c *gin.Context) string {
 func genSessionID() string {
 	// 128 bits: when no API key is supplied on the POST, the sessionId itself is
 	// the only capability protecting the SSE channel, so it must not be
-	// brute-forceable (A08 raised the previous 64-bit value). The POST binding
+	// brute-forceable. The POST binding
 	// below is the primary control; entropy is defence in depth for log leaks.
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
@@ -86,7 +86,7 @@ func (h *MCPHandler) HandleMCPSSE(c *gin.Context) {
 		return
 	}
 
-	// Authenticate BEFORE the response is switched to text/event-stream. A11:
+	// Authenticate BEFORE the response is switched to text/event-stream:
 	// gin's renderer only sets Content-Type when it is still empty, so rejecting
 	// the request after the SSE headers were installed served a JSON error body
 	// labelled text/event-stream — strict MCP clients then tried to parse the

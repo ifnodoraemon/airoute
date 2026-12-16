@@ -134,13 +134,13 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 					continue
 				}
 				// Anthropic can abort a stream with an `event: error` frame at any
-				// point. Handle it for BOTH paths: previously the adapted
+				// point. Handle it for both native and adapted paths
 				// (OpenAI-shaped) path fell through the switch and silently
 				// dropped it, so the downstream client saw a truncated but
 				// "successful" 200 stream.
 				if currentEvent == "error" {
 					// Carry the status so the router classifies a mid-stream abort
-					// with the same rules as a unary failure (B-02).
+					// with the same rules as a unary failure.
 					var errFrame struct {
 						Error struct {
 							Type    string `json:"type"`
