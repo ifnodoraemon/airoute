@@ -157,3 +157,16 @@ func emitAnthropicMessageDelta(w http.ResponseWriter, flusher http.Flusher, stop
 	deltaBytes, _ := json.Marshal(deltaEvent)
 	fmt.Fprintf(w, "event: message_delta\ndata: %s\n\n", deltaBytes)
 }
+
+func anthropicStopReasonFromFinish(finishReason, current string) string {
+	switch finishReason {
+	case "tool_calls":
+		return "tool_use"
+	case "length":
+		return "max_tokens"
+	case "content_filter":
+		return "refusal"
+	default:
+		return current
+	}
+}

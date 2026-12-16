@@ -78,14 +78,9 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 	var lastErr error
 	var attempted []string // channels actually called and failed for this model
 	var skipped []string   // channels bypassed by the circuit breaker, never called
-	for i, ch := range channels {
+	for i, candidate := range channels {
+		ch, callReq := candidate.ChannelConfig, candidate.request
 		// High-Availability Circuit Breaker: fail fast if upstream is down
-		callReq, thinkingErr := provider.PrepareThinkingRequest(req, ch)
-		if thinkingErr != nil {
-			lastErr = thinkingErr
-			continue
-		}
-
 		admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
 		if !admitted {
 			telemetry.WarnLogger(routerLog(ctx), "breaker-open-stream:"+ch.Name, 30*time.Second,
@@ -125,6 +120,7 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 			logAdmissionFailure(ctx, ch.Name, attempted, skipped, admissionErr)
 			continue
 		}
+		warnings := recordMessagesAdaptation(ctx, callReq, ch)
 		streamChan, err := prov.ChatCompleteStream(attemptCtx, callReq, ch)
 		if err != nil {
 			attemptCancel()
@@ -147,6 +143,7 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 			continue
 		}
 
+		preamble[0].MessagesWarnings = warnings
 		d.circuitBreaker.RecordSuccessGen(ch.Name, breakerGen)
 		d.rememberSessionChannel(ctx, req.Model, ch.Name)
 		trail := formatChannelTrail(ctx, attempted, ch.Name)

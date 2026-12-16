@@ -85,9 +85,10 @@ type ChatCompletionRequest struct {
 	Native               *NativeRequest    `json:"-"`
 	// AnthropicOriginal preserves native-only fields and signed content blocks when
 	// a Messages request is routed to another Anthropic endpoint.
-	AnthropicOriginal   *AnthropicInboundRequest `json:"-"`
-	AnthropicNativeOnly bool                     `json:"-"`
-	AnthropicBeta       string                   `json:"-"`
+	AnthropicOriginal     *AnthropicInboundRequest `json:"-"`
+	AnthropicNativeReason string                   `json:"-"`
+	AnthropicNativeOnly   bool                     `json:"-"`
+	AnthropicBeta         string                   `json:"-"`
 	// Extra preserves unmodeled top-level fields (response_format, seed,
 	// logprobs, parallel_tool_calls, reasoning_effort, service_tier, ...).
 	Extra ExtraFields `json:"-"`
@@ -180,6 +181,7 @@ type ChatCompletionChoice struct {
 
 // ChatCompletionResponse is the standard OpenAI non-streaming response.
 type ChatCompletionResponse struct {
+	MessagesWarnings  []string               `json:"-"`
 	NativeOutputChars int                    `json:"-"`
 	ID                string                 `json:"id"`
 	Object            string                 `json:"object"`
@@ -249,6 +251,7 @@ type ModelListResponse struct {
 
 // StreamEvent is an internal event passed over channels during streaming.
 type StreamEvent struct {
+	MessagesWarnings     []string `json:"-"`
 	BeforeForward        func() error
 	NativeEvent          []byte
 	NativeProtocol       string

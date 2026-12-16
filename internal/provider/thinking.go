@@ -7,11 +7,19 @@ import (
 )
 
 // PrepareThinkingRequest applies console intent independently for each route
-// candidate. Legacy SDK requests without thinking_control remain untouched.
+// candidate. Native SDK settings stay intact on matching upstreams.
 func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionRequest, error) {
 	policy := channel.ThinkingPolicyFor(req.Model)
 	if !policy.Active() {
 		policy = nil
+	}
+	translated := req.AnthropicOriginal != nil && model.ChatProviderType(channel, req) != model.ProviderAnthropic
+	if translated {
+		var err error
+		req, err = translatedMessagesThinking(req, channel)
+		if err != nil {
+			return nil, err
+		}
 	}
 	control, active, err := resolveCandidateThinkingControl(req, policy)
 	if err != nil {
@@ -24,6 +32,11 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 	if !model.ThinkingProfileCompatible(model.ChatProviderType(channel, req), profile) {
 		return nil, &UnsupportedTranslationError{Reason: "thinking profile is incompatible with channel protocol"}
 	}
+	// Policy.Resolve has checked the requested effort. Check the mapped
+	// effort again below, including restrictions inherited across fallback.
+	if translated && req.AnthropicOriginal.OutputConfig["effort"] != nil {
+		control.Effort = messagesEffort(control.Effort, profile.Efforts)
+	}
 	control, err = restrictThinkingEffort(req, control, profile, policy)
 	if err != nil {
 		return nil, err
@@ -35,7 +48,7 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 	if err := applyThinkingWire(copy, channel); err != nil {
 		return nil, err
 	}
-	if req.Native != nil {
+	if req.Native != nil && !translated {
 		if err := prepareNativeThinking(copy, req.Native); err != nil {
 			return nil, err
 		}

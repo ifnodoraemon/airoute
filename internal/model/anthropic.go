@@ -27,6 +27,8 @@ type AnthropicInboundRequest struct {
 	ToolChoice    any                       `json:"tool_choice,omitempty"`
 	StopSequences []string                  `json:"stop_sequences,omitempty"`
 	Thinking      any                       `json:"thinking,omitempty"` // e.g. {"type": "enabled", "budget_tokens": 1024}
+	OutputConfig  map[string]any            `json:"output_config,omitempty"`
+	CacheControl  any                       `json:"cache_control,omitempty"`
 	Metadata      any                       `json:"metadata,omitempty"`
 }
 

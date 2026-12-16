@@ -9,12 +9,13 @@ import (
 )
 
 type anthropicMessageContent struct {
-	text     []string
-	thinking []string
-	calls    []model.ToolCall
-	parts    []model.ContentPart
-	hasImage bool
-	results  []model.ChatMessage
+	text       []string
+	thinking   []string
+	calls      []model.ToolCall
+	parts      []model.ContentPart
+	hasImage   bool
+	toolImages int
+	results    []model.ChatMessage
 }
 
 func anthropicMessageToCanonical(message model.AnthropicInboundMessage) []model.ChatMessage {
@@ -29,17 +30,14 @@ func anthropicMessageToCanonical(message model.AnthropicInboundMessage) []model.
 		}
 	}
 	reasoning := strings.Join(content.thinking, "\n")
-	if len(content.results) > 0 {
-		if len(content.text) > 0 {
-			content.results = append(content.results, model.ChatMessage{Role: message.Role, Content: strings.Join(content.text, "\n"), ReasoningContent: reasoning})
-		}
-		return content.results
-	}
 	var body any = strings.Join(content.text, "\n")
 	if content.hasImage {
 		body = content.parts
 	}
-	return []model.ChatMessage{{Role: message.Role, Content: body, ReasoningContent: reasoning, ToolCalls: content.calls}}
+	if len(content.results) > 0 && len(content.parts) == 0 && len(content.calls) == 0 && reasoning == "" {
+		return content.results
+	}
+	return append(content.results, model.ChatMessage{Role: message.Role, Content: body, ReasoningContent: reasoning, ToolCalls: content.calls})
 }
 
 func (content *anthropicMessageContent) appendBlock(m map[string]any) {
@@ -121,17 +119,9 @@ func (content *anthropicMessageContent) appendToolCall(m map[string]any) {
 
 func (content *anthropicMessageContent) appendToolResult(m map[string]any) {
 	toolID, _ := m["tool_use_id"].(string)
-	cText := ""
-	if s, ok := m["content"].(string); ok {
-		cText = s
-	} else if bArr, ok := m["content"].([]any); ok {
-		for _, item := range bArr {
-			if itemMap, ok := item.(map[string]any); ok {
-				if t, ok := itemMap["text"].(string); ok {
-					cText += t
-				}
-			}
-		}
+	cText := content.toolResultText(m["content"])
+	if failed, _ := m["is_error"].(bool); failed {
+		cText = "[tool_error] " + cText
 	}
 	content.results = append(content.results, model.ChatMessage{
 		Role:       "tool",

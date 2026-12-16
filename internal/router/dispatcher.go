@@ -71,18 +71,13 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequ
 	var lastErr error
 	var attempted []string // channels actually called and failed for this model
 	var skipped []string   // channels bypassed by the circuit breaker, never called
-	for i, ch := range channels {
+	for i, candidate := range channels {
+		ch, callReq := candidate.ChannelConfig, candidate.request
 		// The budget may have expired while waiting on the previous attempt (or
 		// the loop may start already expired). Stop here instead of paying the
 		// next channel timeout as well.
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, stoppedDispatchError(ctx, req.Model, attempted, skipped, "", 0, lastErr)
-		}
-
-		callReq, thinkingErr := provider.PrepareThinkingRequest(req, ch)
-		if thinkingErr != nil {
-			lastErr = thinkingErr
-			continue
 		}
 
 		// High-Availability Circuit Breaker: fail fast if upstream is down
@@ -124,6 +119,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequ
 			logAdmissionFailure(ctx, ch.Name, attempted, skipped, admissionErr)
 			continue
 		}
+		warnings := recordMessagesAdaptation(ctx, callReq, ch)
 		resp, err := prov.ChatComplete(callCtx, callReq, ch)
 		cancelCall()
 		if err == nil {
@@ -149,6 +145,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequ
 				promptTokens = resp.Usage.PromptTokens
 				compTokens = resp.Usage.CompletionTokens
 			}
+			resp.MessagesWarnings = warnings
 			resp.Channel = d.recordChannelSuccess(ctx, attempted, ch.Name, time.Since(start), promptTokens, compTokens)
 			return resp, nil
 		}
@@ -232,30 +229,6 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequ
 	// router used to record the same request here as well, so every unary request
 	// was counted twice in airoute_requests_total (B-04/C-08).
 	return nil, newExhaustedError(ctx, req.Model, attempted, skipped, fmt.Errorf("all %d candidate channels failed for model %s. Last error: %w", len(channels), req.Model, lastErr))
-}
-
-func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model.ChatCompletionRequest, proto string) ([]*model.ChannelConfig, error) {
-	var lastErr error
-	eligible := func(ch *model.ChannelConfig) bool {
-		if req.Native != nil && req.Native.PinnedIdentity != "" && model.UpstreamIdentity(ch) != req.Native.PinnedIdentity {
-			return false
-		}
-		if req.AnthropicNativeOnly && !isAnthropicWireChannel(ch) {
-			return false
-		}
-		if _, err := provider.PrepareThinkingRequest(req, ch); err != nil {
-			lastErr = err
-			return false
-		}
-		return true
-	}
-	channels := d.channelsForRequest(ctx, req.Model, proto, eligible)
-	// Fall back across protocols only if there were no configured protocol matches,
-	// never to reintroduce a candidate rejected for its thinking contract.
-	if len(channels) == 0 && proto != "" && len(d.ListChannelsForModel(req.Model, proto)) == 0 {
-		channels = d.channelsForRequest(ctx, req.Model, "", eligible)
-	}
-	return channels, lastErr
 }
 
 // Freeze route defaults before attempting a different model. A fallback cannot

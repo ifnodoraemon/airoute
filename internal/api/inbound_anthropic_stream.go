@@ -38,7 +38,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 	if err != nil {
 		statusCode, errType, _, _ := resolveUpstreamFailureStatus(err)
 		recordFailedRequestWithError(c, sessionID, canonicalReq.Model, time.Since(start), statusCode, err)
-		RespondAnthropicError(c, statusCode, sanitizeErrorMessage(err), errType)
+		RespondAnthropicError(c, statusCode, messagesErrorMessage(err), errType)
 		return
 	}
 	var nativeHandled bool
@@ -59,6 +59,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 		return
 	}
 
+	writeMessagesWarnings(c, firstEvent.MessagesWarnings)
 	flusher, ok := InitSSEStream(c)
 	if !ok {
 		RespondAnthropicError(c, http.StatusInternalServerError, "Streaming unsupported", "api_error")
@@ -246,13 +247,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 					chunkDelta := chunkChoice.Delta
 
 					if chunkChoice.FinishReason != nil {
-						if *chunkChoice.FinishReason == "tool_calls" {
-							stopReason = "tool_use"
-						} else if *chunkChoice.FinishReason == "length" {
-							stopReason = "max_tokens"
-						} else if *chunkChoice.FinishReason == "content_filter" {
-							stopReason = "refusal"
-						}
+						stopReason = anthropicStopReasonFromFinish(*chunkChoice.FinishReason, stopReason)
 					}
 
 					if chunkDelta.Content != "" {

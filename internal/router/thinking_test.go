@@ -29,7 +29,7 @@ func TestThinkingFiltersChannelsBeforeSchedulingAndPreservesFallbackIntent(t *te
 	// the fallback route's policy. Its default off cannot downgrade explicit on.
 	fallback := *req
 	fallback.Model = "fallback"
-	prepared, err := provider.PrepareThinkingRequest(&fallback, channels[0])
+	prepared, err := provider.PrepareThinkingRequest(&fallback, channels[0].ChannelConfig)
 	require.NoError(t, err)
 	require.Equal(t, "on", prepared.PreparedThinking.Control.Mode)
 	require.Equal(t, "low", prepared.PreparedThinking.Control.Effort)

@@ -110,7 +110,7 @@ func TestExplicitNativeMarkerUsesNativeProvider(t *testing.T) {
 	}
 }
 
-// R-04: native-only requests (extended thinking, cache_control, top_k) must not be
+// R-04: native-only requests (signed thinking, server tools, top_k) must not be
 // routed to an OpenAI channel that merely declares the capability; with no native
 // channel available it must fail rather than discard signed/native fields.
 func TestNativeOnlyCandidatesRequireNativeWire(t *testing.T) {

@@ -41,7 +41,11 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 ### 2.2 Anthropic Claude Messages API
 - **Endpoint**: `POST /v1/messages`
 - **Supported Clients**: Native Anthropic Python/TypeScript SDK, Claude Code, Cursor, Cline.
-- **Full-Duplex Translation**: Clients using Anthropic format can query upstream OpenAI or GPUStack clusters; request and SSE stream responses are bidirectionally converted with zero latency.
+- An `anthropic_messages` channel can translate both regular and streaming calls to OpenAI-compatible upstreams such as GPUStack. Translation omits metadata and cache hints. A translated thinking budget selects a supported reasoning effort and adds an `X-Airoute-Warning` header. It cannot enforce an exact token budget.
+- Claude Code can send `{"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}}`. The gateway translates the effort and omits reasoning from the response. Supplying just `output_config.effort` also enables reasoning. An unavailable standard effort maps to the nearest lower supported level if both levels satisfy route policy. Custom effort names require an exact match.
+- `thinking.display` accepts `summarized`, `omitted`, `null` or omission. Native channels preserve the original request. Translated responses omit unsigned reasoning and report unavailable summaries, effort changes, and omitted metadata or cache hints in `X-Airoute-Warning`. Streaming clients receive this header before the first event.
+- Translated tool results preserve call IDs and encode tool references, text search results and plain-text documents as JSON in the tool message. Images follow all parallel results in a numbered multimodal user message and require an image-capable upstream. Binary documents and citation requests require native support.
+- Signed reasoning, server tools and `top_k` require a native Messages upstream. When matching channels cannot translate the requested features, the gateway returns HTTP 400 with an explanation. See the [provider guide](PROVIDER_GUIDE.md).
 
 #### Request Example:
 ```bash

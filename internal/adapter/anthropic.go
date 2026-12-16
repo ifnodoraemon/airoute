@@ -30,21 +30,23 @@ func AnthropicToCanonical(req *model.AnthropicInboundRequest) (*model.ChatComple
 		streamOptions = &model.StreamOptions{IncludeUsage: true}
 	}
 
+	reason := anthropicNativeReason(req)
 	return &model.ChatCompletionRequest{
-		Model:               req.Model,
-		Messages:            canonicalMsgs,
-		Temperature:         req.Temperature,
-		TopP:                req.TopP,
-		MaxTokens:           maxTokens,
-		Stream:              req.Stream,
-		StreamOptions:       streamOptions,
-		Tools:               canonicalTools,
-		ToolChoice:          convertAnthropicToolChoice(req.ToolChoice),
-		ParallelToolCalls:   anthropicParallelToolCalls(req.ToolChoice),
-		Stop:                stop,
-		Protocol:            "anthropic_messages",
-		AnthropicOriginal:   req,
-		AnthropicNativeOnly: requiresNativeAnthropic(req),
+		Model:                 req.Model,
+		Messages:              canonicalMsgs,
+		Temperature:           req.Temperature,
+		TopP:                  req.TopP,
+		MaxTokens:             maxTokens,
+		Stream:                req.Stream,
+		StreamOptions:         streamOptions,
+		Tools:                 canonicalTools,
+		ToolChoice:            convertAnthropicToolChoice(req.ToolChoice),
+		ParallelToolCalls:     anthropicParallelToolCalls(req.ToolChoice),
+		Stop:                  stop,
+		Protocol:              "anthropic_messages",
+		AnthropicOriginal:     req,
+		AnthropicNativeOnly:   reason != "",
+		AnthropicNativeReason: reason,
 	}, nil
 }
 

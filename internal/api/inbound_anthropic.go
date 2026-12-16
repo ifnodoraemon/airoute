@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/adapter"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/provider"
 	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 	"github.com/ifnodoraemon/airoute/internal/validator"
@@ -103,7 +105,7 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	if err != nil {
 		statusCode, errType, _, _ := resolveUpstreamFailureStatus(err)
 		recordFailedRequestWithError(c, sessionID, canonicalReq.Model, time.Since(start), statusCode, err)
-		RespondAnthropicError(c, statusCode, sanitizeErrorMessage(err), errType)
+		RespondAnthropicError(c, statusCode, messagesErrorMessage(err), errType)
 		return
 	}
 	if len(resp.NativeResponse) > 0 {
@@ -142,53 +144,8 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		}
 	}
 
-	contentBlocks := make([]gin.H, 0)
-	stopReason := "end_turn"
-
-	if len(resp.Choices) > 0 {
-		choice := resp.Choices[0]
-		// Do NOT synthesise a {"type":"thinking"} block from ReasoningContent.
-		// The Anthropic Messages API requires every thinking block to carry a
-		// provider signature, and clients echo assistant content back on the next
-		// turn; an unsigned block therefore makes the follow-up request fail with
-		// "thinking.signature: Field required". Reasoning from adapted
-		// (non-Anthropic) upstreams is surfaced to OpenAI-shaped clients through
-		// reasoning_content instead, and native Anthropic thinking blocks are
-		// passed through verbatim by the native path above.
-		if replyText := choice.Message.GetContentString(); replyText != "" {
-			contentBlocks = append(contentBlocks, gin.H{
-				"type": "text",
-				"text": replyText,
-			})
-		}
-		for _, tc := range choice.Message.ToolCalls {
-			var parsedArgs any
-			if err := json.Unmarshal([]byte(tc.Function.Arguments), &parsedArgs); err != nil {
-				parsedArgs = map[string]any{}
-			}
-			contentBlocks = append(contentBlocks, gin.H{
-				"type":  "tool_use",
-				"id":    tc.ID,
-				"name":  tc.Function.Name,
-				"input": parsedArgs,
-			})
-		}
-
-		if len(choice.Message.ToolCalls) > 0 || (choice.FinishReason != nil && *choice.FinishReason == "tool_calls") {
-			stopReason = "tool_use"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "length" {
-			stopReason = "max_tokens"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
-			stopReason = "refusal"
-		}
-	}
-
-	if len(contentBlocks) == 0 {
-		contentBlocks = append(contentBlocks, gin.H{
-			"type": "text",
-			"text": "",
-		})
-	}
+	writeMessagesWarnings(c, resp.MessagesWarnings)
+	contentBlocks, stopReason := buildAnthropicUnaryContent(resp)
 
 	pTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
 	// Anthropic's input_tokens excludes prompt-cache reads; our canonical
@@ -244,4 +201,59 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	})
 
 	c.JSON(http.StatusOK, anthropicResp)
+}
+
+func buildAnthropicUnaryContent(resp *model.ChatCompletionResponse) ([]gin.H, string) {
+	contentBlocks := make([]gin.H, 0)
+	stopReason := "end_turn"
+
+	if len(resp.Choices) > 0 {
+		choice := resp.Choices[0]
+		// Do NOT synthesise a {"type":"thinking"} block from ReasoningContent.
+		// The Anthropic Messages API requires every thinking block to carry a
+		// provider signature, and clients echo assistant content back on the next
+		// turn; an unsigned block therefore makes the follow-up request fail with
+		// "thinking.signature: Field required". Reasoning from adapted
+		// (non-Anthropic) upstreams is surfaced to OpenAI-shaped clients through
+		// reasoning_content instead, and native Anthropic thinking blocks are
+		// passed through verbatim by the native path above.
+		if replyText := choice.Message.GetContentString(); replyText != "" {
+			contentBlocks = append(contentBlocks, gin.H{"type": "text", "text": replyText})
+		}
+		for _, tc := range choice.Message.ToolCalls {
+			var parsedArgs any
+			if err := json.Unmarshal([]byte(tc.Function.Arguments), &parsedArgs); err != nil {
+				parsedArgs = map[string]any{}
+			}
+			contentBlocks = append(contentBlocks, gin.H{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": parsedArgs})
+		}
+		if len(choice.Message.ToolCalls) > 0 || (choice.FinishReason != nil && *choice.FinishReason == "tool_calls") {
+			stopReason = "tool_use"
+		} else if choice.FinishReason != nil && *choice.FinishReason == "length" {
+			stopReason = "max_tokens"
+		} else if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
+			stopReason = "refusal"
+		}
+	}
+	if len(contentBlocks) == 0 {
+		contentBlocks = append(contentBlocks, gin.H{"type": "text", "text": ""})
+	}
+	return contentBlocks, stopReason
+}
+
+func writeMessagesWarnings(c *gin.Context, warnings []string) {
+	if len(warnings) > 0 {
+		c.Writer.Header().Add("X-Airoute-Warning", strings.Join(warnings, "; "))
+	}
+}
+
+var messagesInputOverflow = regexp.MustCompile(`(?i)the input \(([0-9]+) tokens\) is longer than the model's context length \(([0-9]+) tokens\)`)
+
+func messagesErrorMessage(err error) string {
+	if upstream, ok := provider.AsUpstreamError(err); ok && upstream.Status == http.StatusBadRequest {
+		if sizes := messagesInputOverflow.FindStringSubmatch(upstream.Body); sizes != nil {
+			return fmt.Sprintf("Input is %s tokens, above the model context limit of %s tokens. Reduce message history or tool definitions. Lowering max_tokens cannot reduce the input.", sizes[1], sizes[2])
+		}
+	}
+	return sanitizeErrorMessage(err)
 }
