@@ -149,58 +149,65 @@ func convertMessagesToResponsesInput(messages []model.ChatMessage) (string, []an
 		role := strings.ToLower(strings.TrimSpace(msg.Role))
 		switch role {
 		case "system", "developer":
-			for _, part := range model.ParseMessageContent(msg.Content) {
-				if part.Type == model.ContentPartText && part.Text != "" {
-					instructions = append(instructions, part.Text)
+			for _, blk := range msg.EffectiveBlocks() {
+				if blk.Kind == model.BlockText && blk.Text != "" {
+					instructions = append(instructions, blk.Text)
 				}
 			}
 		case "assistant":
 			input = append(input, responsesAssistantItems(msg)...)
 		case "tool":
-			input = append(input, map[string]any{
-				"type":    "function_call_output",
-				"call_id": msg.ToolCallID,
-				"output":  msg.GetContentString(),
-			})
+			input = append(input, responsesToolResultItem(msg))
 		default:
 			if role == "" {
 				role = "user"
 			}
 			input = append(input, map[string]any{
 				"role":    role,
-				"content": responsesUserParts(msg.Content),
+				"content": responsesUserParts(msg),
 			})
 		}
 	}
 	return strings.Join(instructions, "\n\n"), input
 }
 
-func responsesUserParts(raw any) []map[string]any {
-	parsed := model.ParseMessageContent(raw)
-	if len(parsed) == 0 {
-		return []map[string]any{{"type": "input_text", "text": ""}}
+func responsesToolResultItem(msg model.ChatMessage) map[string]any {
+	for _, blk := range msg.EffectiveBlocks() {
+		if blk.Kind == model.BlockToolResult {
+			return map[string]any{
+				"type":    "function_call_output",
+				"call_id": blk.ToolCallID,
+				"output":  blk.Text,
+			}
+		}
 	}
-	out := make([]map[string]any, 0, len(parsed))
-	for _, part := range parsed {
-		switch part.Type {
-		case model.ContentPartText:
-			out = append(out, map[string]any{"type": "input_text", "text": part.Text})
-		case model.ContentPartImageURL:
-			if part.ImageURL != nil && part.ImageURL.URL != "" {
-				item := map[string]any{"type": "input_image", "image_url": part.ImageURL.URL}
-				if part.ImageURL.Detail != "" {
-					item["detail"] = part.ImageURL.Detail
+	return map[string]any{
+		"type":    "function_call_output",
+		"call_id": msg.ToolCallID,
+		"output":  msg.GetContentString(),
+	}
+}
+
+func responsesUserParts(msg model.ChatMessage) []map[string]any {
+	blocks := msg.EffectiveBlocks()
+	out := make([]map[string]any, 0, len(blocks))
+	for _, blk := range blocks {
+		switch blk.Kind {
+		case model.BlockText:
+			out = append(out, map[string]any{"type": "input_text", "text": blk.Text})
+		case model.BlockImage:
+			if blk.URL != "" {
+				item := map[string]any{"type": "input_image", "image_url": blk.URL}
+				if blk.Detail != "" {
+					item["detail"] = blk.Detail
 				}
 				out = append(out, item)
 			}
-		case model.ContentPartInputAudio:
-			if part.InputAudio != nil && part.InputAudio.Data != "" {
+		case model.BlockAudio:
+			if blk.Data != "" {
 				out = append(out, map[string]any{
-					"type": "input_audio",
-					"input_audio": map[string]any{
-						"data":   part.InputAudio.Data,
-						"format": part.InputAudio.Format,
-					},
+					"type":        "input_audio",
+					"input_audio": map[string]any{"data": blk.Data, "format": blk.Format},
 				})
 			}
 		}
@@ -214,30 +221,33 @@ func responsesUserParts(raw any) []map[string]any {
 func responsesAssistantItems(msg model.ChatMessage) []any {
 	var items []any
 	var texts []map[string]any
-	for _, part := range model.ParseMessageContent(msg.Content) {
-		if part.Type == model.ContentPartText && part.Text != "" {
-			texts = append(texts, map[string]any{"type": "output_text", "text": part.Text})
+	var toolCalls []any
+	for _, blk := range msg.EffectiveBlocks() {
+		switch blk.Kind {
+		case model.BlockText:
+			if blk.Text != "" {
+				texts = append(texts, map[string]any{"type": "output_text", "text": blk.Text})
+			}
+		case model.BlockToolUse:
+			args := blk.ToolArgs
+			if args == "" {
+				args = "{}"
+			}
+			toolCalls = append(toolCalls, map[string]any{
+				"type":      "function_call",
+				"call_id":   blk.ToolCallID,
+				"name":      blk.ToolName,
+				"arguments": args,
+			})
 		}
 	}
-	if len(texts) > 0 || len(msg.ToolCalls) == 0 {
+	if len(texts) > 0 || len(toolCalls) == 0 {
 		items = append(items, map[string]any{
 			"role":    "assistant",
 			"content": texts,
 		})
 	}
-	for _, tc := range msg.ToolCalls {
-		args := tc.Function.Arguments
-		if args == "" {
-			args = "{}"
-		}
-		items = append(items, map[string]any{
-			"type":      "function_call",
-			"call_id":   tc.ID,
-			"name":      tc.Function.Name,
-			"arguments": args,
-		})
-	}
-	return items
+	return append(items, toolCalls...)
 }
 
 func convertToolsToResponses(tools []model.Tool) []map[string]any {

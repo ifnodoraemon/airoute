@@ -26,75 +26,82 @@ func convertMessagesToAnthropic(messages []model.ChatMessage) ([]string, []Anthr
 }
 
 func convertSingleChatMessageToAnthropic(msg model.ChatMessage, role string) AnthropicMessage {
-	if role == "tool" {
-		return AnthropicMessage{
-			Role: "user",
-			Content: []any{map[string]any{
-				"type":        "tool_result",
-				"tool_use_id": msg.ToolCallID,
-				"content":     msg.GetContentString(),
-			}},
-		}
-	}
 	if role == "assistant" {
 		if content := restoredAnthropicHistory(msg); len(content) > 0 {
 			return AnthropicMessage{Role: "assistant", Content: content}
 		}
-		if len(msg.ToolCalls) > 0 {
-			return AnthropicMessage{Role: "assistant", Content: buildAnthropicAssistantToolBlocks(msg)}
-		}
 	}
-	parts := model.ParseMessageContent(msg.Content)
-	if !hasImageContentPart(parts) {
-		return AnthropicMessage{Role: role, Content: msg.GetContentString()}
+	blocks := msg.EffectiveBlocks()
+	if role == "tool" {
+		return AnthropicMessage{Role: "user", Content: buildAnthropicToolResultBlocks(msg, blocks)}
 	}
-	return AnthropicMessage{Role: role, Content: buildAnthropicMultimodalBlocks(parts)}
+	if hasStructuredAnthropicBlock(blocks) {
+		return AnthropicMessage{Role: role, Content: buildAnthropicContentBlocks(blocks)}
+	}
+	return AnthropicMessage{Role: role, Content: msg.GetContentString()}
 }
 
-func buildAnthropicAssistantToolBlocks(msg model.ChatMessage) []any {
-	var blocks []any
-	if contentStr := msg.GetContentString(); contentStr != "" {
-		blocks = append(blocks, map[string]any{"type": "text", "text": contentStr})
-	}
-	for _, tc := range msg.ToolCalls {
-		var parsedInput any
-		if err := json.Unmarshal([]byte(tc.Function.Arguments), &parsedInput); err != nil {
-			parsedInput = map[string]any{}
+func buildAnthropicToolResultBlocks(msg model.ChatMessage, blocks []model.ContentBlock) []any {
+	var out []any
+	for _, blk := range blocks {
+		if blk.Kind != model.BlockToolResult {
+			continue
 		}
-		blocks = append(blocks, map[string]any{
-			"type":  "tool_use",
-			"id":    tc.ID,
-			"name":  tc.Function.Name,
-			"input": parsedInput,
-		})
+		item := map[string]any{
+			"type":        "tool_result",
+			"tool_use_id": blk.ToolCallID,
+			"content":     blk.Text,
+		}
+		if blk.IsError {
+			item["is_error"] = true
+		}
+		out = append(out, item)
 	}
-	return blocks
+	if len(out) > 0 {
+		return out
+	}
+	return []any{map[string]any{
+		"type":        "tool_result",
+		"tool_use_id": msg.ToolCallID,
+		"content":     msg.GetContentString(),
+	}}
 }
 
-func hasImageContentPart(parts []model.ContentPart) bool {
-	for _, p := range parts {
-		if p.Type == model.ContentPartImageURL {
+func hasStructuredAnthropicBlock(blocks []model.ContentBlock) bool {
+	for _, blk := range blocks {
+		if blk.Kind == model.BlockImage || blk.Kind == model.BlockToolUse || blk.Kind == model.BlockToolResult {
 			return true
 		}
 	}
 	return false
 }
 
-func buildAnthropicMultimodalBlocks(parts []model.ContentPart) []any {
-	var blocks []any
-	for _, p := range parts {
-		switch p.Type {
-		case model.ContentPartText:
-			if p.Text != "" {
-				blocks = append(blocks, map[string]any{"type": "text", "text": p.Text})
+func buildAnthropicContentBlocks(blocks []model.ContentBlock) []any {
+	var out []any
+	for _, blk := range blocks {
+		switch blk.Kind {
+		case model.BlockText:
+			if blk.Text != "" {
+				out = append(out, map[string]any{"type": "text", "text": blk.Text})
 			}
-		case model.ContentPartImageURL:
-			if block := anthropicImageBlock(p.ImageURL); block != nil {
-				blocks = append(blocks, block)
+		case model.BlockImage:
+			if block := anthropicImageBlock(&model.ImageURLPart{URL: blk.URL}); block != nil {
+				out = append(out, block)
 			}
+		case model.BlockToolUse:
+			var parsedInput any
+			if err := json.Unmarshal([]byte(blk.ToolArgs), &parsedInput); err != nil {
+				parsedInput = map[string]any{}
+			}
+			out = append(out, map[string]any{
+				"type":  "tool_use",
+				"id":    blk.ToolCallID,
+				"name":  blk.ToolName,
+				"input": parsedInput,
+			})
 		}
 	}
-	return blocks
+	return out
 }
 
 func anthropicImageBlock(img *model.ImageURLPart) map[string]any {

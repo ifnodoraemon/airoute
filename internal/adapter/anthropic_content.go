@@ -13,6 +13,7 @@ type anthropicMessageContent struct {
 	thinking   []string
 	calls      []model.ToolCall
 	parts      []model.ContentPart
+	blocks     []model.ContentBlock
 	hasImage   bool
 	toolImages int
 	results    []model.ChatMessage
@@ -21,7 +22,11 @@ type anthropicMessageContent struct {
 func anthropicMessageToCanonical(message model.AnthropicInboundMessage) []model.ChatMessage {
 	blocks, ok := message.Content.([]any)
 	if !ok {
-		return []model.ChatMessage{{Role: message.Role, Content: message.Content}}
+		var canonicalBlocks []model.ContentBlock
+		if text, ok := message.Content.(string); ok && text != "" {
+			canonicalBlocks = []model.ContentBlock{{Kind: model.BlockText, Text: text}}
+		}
+		return []model.ChatMessage{{Role: message.Role, Content: message.Content, Blocks: canonicalBlocks}}
 	}
 	var content anthropicMessageContent
 	for _, block := range blocks {
@@ -37,7 +42,13 @@ func anthropicMessageToCanonical(message model.AnthropicInboundMessage) []model.
 	if len(content.results) > 0 && len(content.parts) == 0 && len(content.calls) == 0 && reasoning == "" {
 		return content.results
 	}
-	return append(content.results, model.ChatMessage{Role: message.Role, Content: body, ReasoningContent: reasoning, ToolCalls: content.calls})
+	return append(content.results, model.ChatMessage{
+		Role:             message.Role,
+		Content:          body,
+		ReasoningContent: reasoning,
+		ToolCalls:        content.calls,
+		Blocks:           content.blocks,
+	})
 }
 
 func (content *anthropicMessageContent) appendBlock(m map[string]any) {
@@ -47,6 +58,10 @@ func (content *anthropicMessageContent) appendBlock(m map[string]any) {
 		content.appendText(m)
 	case "thinking":
 		content.appendThinking(m)
+	case "redacted_thinking":
+		if data, _ := m["data"].(string); data != "" {
+			content.blocks = append(content.blocks, model.ContentBlock{Kind: model.BlockRedactedThinking, Data: data})
+		}
 	case "image":
 		content.appendImage(m)
 	case "tool_use":
@@ -63,11 +78,20 @@ func (content *anthropicMessageContent) appendText(m map[string]any) {
 		Type: "text",
 		Text: t,
 	})
+	content.blocks = append(content.blocks, model.ContentBlock{Kind: model.BlockText, Text: t})
 }
 
 func (content *anthropicMessageContent) appendThinking(m map[string]any) {
-	if th, ok := m["thinking"].(string); ok && th != "" {
-		content.thinking = append(content.thinking, th)
+	sig, _ := m["signature"].(string)
+	if th, ok := m["thinking"].(string); ok && (th != "" || sig != "") {
+		if th != "" {
+			content.thinking = append(content.thinking, th)
+		}
+		content.blocks = append(content.blocks, model.ContentBlock{
+			Kind:      model.BlockThinking,
+			Text:      th,
+			Signature: sig,
+		})
 	}
 }
 
@@ -85,6 +109,10 @@ func (content *anthropicMessageContent) appendImage(m map[string]any) {
 					Type:     model.ContentPartImageURL,
 					ImageURL: &model.ImageURLPart{URL: remoteURL},
 				})
+				content.blocks = append(content.blocks, model.ContentBlock{
+					Kind: model.BlockImage,
+					URL:  remoteURL,
+				})
 			}
 			return
 		}
@@ -96,6 +124,12 @@ func (content *anthropicMessageContent) appendImage(m map[string]any) {
 				ImageURL: &model.ImageURLPart{
 					URL: fmt.Sprintf("data:%s;base64,%s", mediaType, data),
 				},
+			})
+			content.blocks = append(content.blocks, model.ContentBlock{
+				Kind:     model.BlockImage,
+				URL:      fmt.Sprintf("data:%s;base64,%s", mediaType, data),
+				Data:     data,
+				MIMEType: mediaType,
 			})
 		}
 	}
@@ -115,17 +149,30 @@ func (content *anthropicMessageContent) appendToolCall(m map[string]any) {
 			Arguments: string(argsBytes),
 		},
 	})
+	content.blocks = append(content.blocks, model.ContentBlock{
+		Kind:       model.BlockToolUse,
+		ToolCallID: id,
+		ToolName:   name,
+		ToolArgs:   string(argsBytes),
+	})
 }
 
 func (content *anthropicMessageContent) appendToolResult(m map[string]any) {
 	toolID, _ := m["tool_use_id"].(string)
 	cText := content.toolResultText(m["content"])
-	if failed, _ := m["is_error"].(bool); failed {
+	failed, _ := m["is_error"].(bool)
+	if failed {
 		cText = "[tool_error] " + cText
 	}
 	content.results = append(content.results, model.ChatMessage{
 		Role:       "tool",
 		Content:    cText,
 		ToolCallID: toolID,
+		Blocks: []model.ContentBlock{{
+			Kind:       model.BlockToolResult,
+			ToolCallID: toolID,
+			Text:       cText,
+			IsError:    failed,
+		}},
 	})
 }

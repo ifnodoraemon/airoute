@@ -79,7 +79,11 @@ func TestGeminiStreamCarriesSignatureUntilEmptyTextTerminalPart(t *testing.T) {
 		}
 	}
 	restored, err := restoreGeminiHistory(ctx, &model.ChatCompletionRequest{Model: "m", Messages: []model.ChatMessage{message}}, ch)
-	if err != nil || !strings.Contains(string(restored.Messages[0].GeminiParts), "empty-final-signature==") {
-		t.Fatalf("empty signed part lost: %v", err)
+	if err != nil {
+		t.Fatalf("restoreGeminiHistory error: %v", err)
+	}
+	rawParts := restored.Messages[0].RawBlocksFor(model.ProtocolGemini)
+	if len(rawParts) == 0 || !strings.Contains(string(rawParts[len(rawParts)-1]), "empty-final-signature==") {
+		t.Fatalf("empty signed part lost: %+v", rawParts)
 	}
 }

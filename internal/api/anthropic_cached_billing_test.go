@@ -65,13 +65,13 @@ func TestNativeAnthropicUnaryBillsCachedTokensAtCacheRate(t *testing.T) {
 	}
 	// Native Messages requests carry req.Native to reach the Anthropic upstream natively.
 	canonical := &model.ChatCompletionRequest{
-		Model:             "m",
-		AnthropicOriginal: inbound,
+		Model: "m",
 		Native: &model.NativeRequest{
 			Protocol: model.NativeMessages,
 			Body:     []byte(`{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`),
 		},
 	}
+	canonical.SetAnthropicSource(inbound, "")
 
 	c, _ := newTestContext(http.MethodPost, "/v1/messages")
 	handler.handleAnthropicUnary(c, c.Request.Context(), inbound, canonical, "sess-anthropic", time.Now())

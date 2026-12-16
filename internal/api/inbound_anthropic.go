@@ -77,7 +77,7 @@ func (h *Handler) HandleAnthropicMessages(c *gin.Context) {
 	start := time.Now()
 	canonicalReq := ConvertAnthropicToCanonical(&req)
 	canonicalReq.Native = native
-	canonicalReq.AnthropicBeta = c.GetHeader("anthropic-beta")
+	canonicalReq.SetVendorHeader("anthropic-beta", c.GetHeader("anthropic-beta"))
 
 	sessionID := resolveSessionID(c, canonicalReq.Model, canonicalReq.Messages, "")
 	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)

@@ -161,14 +161,14 @@ func TestAnthropicNativeStreamParsesUnterminatedMessageDelta(t *testing.T) {
 
 	inbound := &model.AnthropicInboundRequest{Model: "m", MaxTokens: 16}
 	req := &model.ChatCompletionRequest{
-		Model:             "m",
-		Stream:            true,
-		AnthropicOriginal: inbound,
+		Model:  "m",
+		Stream: true,
 		Native: &model.NativeRequest{
 			Protocol: model.NativeMessages,
 			Body:     []byte(`{"model":"m","stream":true,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`),
 		},
 	}
+	req.SetAnthropicSource(inbound, "")
 	channel := &model.ChannelConfig{
 		Name: "anthropic", Type: model.ProviderAnthropic, BaseURL: srv.URL,
 		Models: []string{"m"}, Protocols: []string{"anthropic_messages"},

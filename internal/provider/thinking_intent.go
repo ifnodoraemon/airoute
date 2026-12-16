@@ -24,7 +24,7 @@ func DecodeThinkingControl(raw json.RawMessage) (model.ThinkingControl, error) {
 }
 
 func hasNativeThinking(req *model.ChatCompletionRequest) bool {
-	if original := req.AnthropicOriginal; original != nil && (original.Thinking != nil || original.OutputConfig["effort"] != nil) {
+	if original := req.AnthropicSource(); original != nil && (original.Thinking != nil || original.OutputConfig["effort"] != nil) {
 		return true
 	}
 	for _, key := range []string{"reasoning_effort", "reasoning", "thinking", "enable_thinking", "think", "thinking_budget"} {
@@ -78,7 +78,7 @@ func ResolveThinkingIntent(req *model.ChatCompletionRequest, policy *model.Think
 		}
 		// Native Messages can still be translated by a fallback channel. Keep
 		// the original effort restrictions when that channel rounds an effort.
-		if req.AnthropicOriginal != nil && req.ThinkingIntentPolicy == nil && policy.AllowedEfforts != nil {
+		if req.AnthropicSource() != nil && req.ThinkingIntentPolicy == nil && policy.AllowedEfforts != nil {
 			copy := *req
 			copy.ThinkingIntentPolicy = policy
 			return &copy, nil

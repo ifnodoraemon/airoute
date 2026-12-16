@@ -17,6 +17,7 @@ type geminiTurn struct {
 	reasoning  string
 	calls      []model.ToolCall
 	parts      []model.ContentPart
+	blocks     []model.ContentBlock
 	multimodal bool
 	results    []model.ChatMessage
 }
@@ -39,7 +40,7 @@ func (conversation *geminiConversation) messages(c model.GeminiContent) []model.
 			if turn.multimodal {
 				content = turn.parts
 			}
-			msgs = append(msgs, model.ChatMessage{Role: "user", Content: content})
+			msgs = append(msgs, model.ChatMessage{Role: "user", Content: content, Blocks: turn.blocks})
 		}
 		return msgs
 	}
@@ -54,6 +55,7 @@ func (conversation *geminiConversation) messages(c model.GeminiContent) []model.
 		Role:             role,
 		Content:          content,
 		ToolCalls:        turn.calls,
+		Blocks:           turn.blocks,
 	})
 	return msgs
 }
@@ -61,59 +63,81 @@ func (conversation *geminiConversation) messages(c model.GeminiContent) []model.
 func (conversation *geminiConversation) appendPart(turn *geminiTurn, p model.GeminiPart) {
 	if p.Thought {
 		turn.reasoning += p.Text
+		turn.blocks = append(turn.blocks, model.ContentBlock{
+			Kind:      model.BlockThinking,
+			Text:      p.Text,
+			Signature: p.ThoughtSignature,
+		})
 	} else if p.Text != "" {
 		turn.text += p.Text
 		turn.parts = append(turn.parts, model.ContentPart{
 			Type: model.ContentPartText,
 			Text: p.Text,
 		})
+		turn.blocks = append(turn.blocks, model.ContentBlock{Kind: model.BlockText, Text: p.Text})
 	}
 	if p.InlineData != nil && p.InlineData.Data != "" {
-		turn.multimodal = true
-		mime := strings.ToLower(strings.TrimSpace(p.InlineData.MimeType))
-		switch {
-		case strings.HasPrefix(mime, "image/"):
-			turn.parts = append(turn.parts, model.ContentPart{
-				Type: model.ContentPartImageURL,
-				ImageURL: &model.ImageURLPart{
-					URL: fmt.Sprintf("data:%s;base64,%s", mime, p.InlineData.Data),
-				},
-			})
-		case mime == "audio/wav" || mime == "audio/wave" || mime == "audio/x-wav":
-			turn.parts = append(turn.parts, model.ContentPart{
-				Type: model.ContentPartInputAudio,
-				InputAudio: &model.InputAudioPart{
-					Data:   p.InlineData.Data,
-					Format: "wav",
-				},
-			})
-		case mime == "audio/mp3" || mime == "audio/mpeg":
-			turn.parts = append(turn.parts, model.ContentPart{
-				Type: model.ContentPartInputAudio,
-				InputAudio: &model.InputAudioPart{
-					Data:   p.InlineData.Data,
-					Format: "mp3",
-				},
-			})
-		}
+		appendGeminiInlineMedia(turn, p.InlineData)
 	}
 	// A fileData part is Gemini's remote-resource form; forward only
 	// HTTP(S) image URIs as OpenAI image_url parts.
 	if p.FileData != nil && p.FileData.FileURI != "" {
-		turn.multimodal = true
-		mime := strings.ToLower(strings.TrimSpace(p.FileData.MimeType))
-		if strings.HasPrefix(mime, "image/") && model.IsRemoteContentURL(p.FileData.FileURI) {
-			turn.parts = append(turn.parts, model.ContentPart{
-				Type:     model.ContentPartImageURL,
-				ImageURL: &model.ImageURLPart{URL: p.FileData.FileURI},
-			})
-		}
+		appendGeminiFileMedia(turn, p.FileData)
 	}
 	if p.FunctionCall != nil {
 		conversation.appendCall(turn, p)
 	}
 	if p.FunctionResponse != nil {
 		conversation.appendResult(turn, p)
+	}
+}
+
+func appendGeminiInlineMedia(turn *geminiTurn, data *model.GeminiInlineData) {
+	turn.multimodal = true
+	mime := strings.ToLower(strings.TrimSpace(data.MimeType))
+	switch {
+	case strings.HasPrefix(mime, "image/"):
+		dataURL := fmt.Sprintf("data:%s;base64,%s", mime, data.Data)
+		turn.parts = append(turn.parts, model.ContentPart{
+			Type:     model.ContentPartImageURL,
+			ImageURL: &model.ImageURLPart{URL: dataURL},
+		})
+		turn.blocks = append(turn.blocks, model.ContentBlock{
+			Kind:     model.BlockImage,
+			URL:      dataURL,
+			Data:     data.Data,
+			MIMEType: mime,
+		})
+	case mime == "audio/wav" || mime == "audio/wave" || mime == "audio/x-wav":
+		turn.parts = append(turn.parts, model.ContentPart{
+			Type:       model.ContentPartInputAudio,
+			InputAudio: &model.InputAudioPart{Data: data.Data, Format: "wav"},
+		})
+		turn.blocks = append(turn.blocks, model.ContentBlock{
+			Kind: model.BlockAudio, Data: data.Data, Format: "wav", MIMEType: mime,
+		})
+	case mime == "audio/mp3" || mime == "audio/mpeg":
+		turn.parts = append(turn.parts, model.ContentPart{
+			Type:       model.ContentPartInputAudio,
+			InputAudio: &model.InputAudioPart{Data: data.Data, Format: "mp3"},
+		})
+		turn.blocks = append(turn.blocks, model.ContentBlock{
+			Kind: model.BlockAudio, Data: data.Data, Format: "mp3", MIMEType: mime,
+		})
+	}
+}
+
+func appendGeminiFileMedia(turn *geminiTurn, fileData *model.GeminiFileData) {
+	turn.multimodal = true
+	mime := strings.ToLower(strings.TrimSpace(fileData.MimeType))
+	if strings.HasPrefix(mime, "image/") && model.IsRemoteContentURL(fileData.FileURI) {
+		turn.parts = append(turn.parts, model.ContentPart{
+			Type:     model.ContentPartImageURL,
+			ImageURL: &model.ImageURLPart{URL: fileData.FileURI},
+		})
+		turn.blocks = append(turn.blocks, model.ContentBlock{
+			Kind: model.BlockImage, URL: fileData.FileURI, MIMEType: mime,
+		})
 	}
 }
 
@@ -143,6 +167,14 @@ func (conversation *geminiConversation) appendCall(turn *geminiTurn, p model.Gem
 		},
 	})
 	turn.calls[len(turn.calls)-1].SetThoughtSignature(p.ThoughtSignature)
+	turn.blocks = append(turn.blocks, model.ContentBlock{
+		Kind:         model.BlockToolUse,
+		ToolCallID:   id,
+		ToolName:     p.FunctionCall.Name,
+		ToolArgs:     argsStr,
+		Signature:    p.ThoughtSignature,
+		ExtraContent: turn.calls[len(turn.calls)-1].ExtraContent,
+	})
 }
 
 func (conversation *geminiConversation) appendResult(turn *geminiTurn, p model.GeminiPart) {
@@ -160,5 +192,11 @@ func (conversation *geminiConversation) appendResult(turn *geminiTurn, p model.G
 		Content:    payload,
 		ToolCallID: toolCallID,
 		Name:       toolName,
+		Blocks: []model.ContentBlock{{
+			Kind:       model.BlockToolResult,
+			ToolCallID: toolCallID,
+			ToolName:   toolName,
+			Text:       payload,
+		}},
 	})
 }

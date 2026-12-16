@@ -14,7 +14,8 @@ func ChatProviderType(channel *ChannelConfig, request *ChatCompletionRequest) Pr
 	}
 	openAI := caps.Wildcard || caps.Tokens[ProtocolOpenAIChat] || caps.Tokens[ProtocolOpenAIResponse]
 	if caps.AnthropicNative {
-		if request == nil || !openAI || request.AnthropicNativeOnly || CanonicalizeProtocolToken(request.Protocol) == ProtocolAnthropicMessages || request.AnthropicOriginal != nil || (request.Native != nil && request.Native.Protocol == NativeMessages) {
+		nativeOnly, _ := request.RequiresNativeWire()
+		if request == nil || !openAI || nativeOnly || request.InboundProtocol() == ProtocolAnthropicMessages || request.AnthropicSource() != nil {
 			return ProviderAnthropic
 		}
 	}

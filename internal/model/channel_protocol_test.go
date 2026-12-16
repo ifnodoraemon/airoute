@@ -14,7 +14,7 @@ func TestChatProviderTypeForMultiProtocolRelay(t *testing.T) {
 		{"native chat", &ChatCompletionRequest{Native: &NativeRequest{Protocol: NativeChat}}, ProviderOpenAI},
 		{"native responses", &ChatCompletionRequest{Native: &NativeRequest{Protocol: NativeResponses}}, ProviderOpenAI},
 		{"native messages", &ChatCompletionRequest{Native: &NativeRequest{Protocol: NativeMessages}}, ProviderAnthropic},
-		{"native-only features", &ChatCompletionRequest{AnthropicNativeOnly: true}, ProviderAnthropic},
+		{"native-only features", &ChatCompletionRequest{Meta: &RequestMeta{NativeOnly: true}}, ProviderAnthropic},
 		{"translated messages provenance", &ChatCompletionRequest{Protocol: "anthropic_messages"}, ProviderAnthropic},
 	} {
 		t.Run(test.name, func(t *testing.T) {

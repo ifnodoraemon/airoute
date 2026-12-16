@@ -21,7 +21,7 @@ func ProtocolConversionCost(ch *model.ChannelConfig, req *model.ChatCompletionRe
 		return ProtocolCostNative
 	}
 	wire := model.ChatProviderType(ch, req)
-	switch effectiveInboundProtocol(req) {
+	switch req.InboundProtocol() {
 	case model.ProtocolAnthropicMessages:
 		if isAnthropicWireChannel(ch) && !provider.IsNativeEndpointCachedUnsupported(ch, model.NativeMessages) {
 			return ProtocolCostNative
@@ -47,24 +47,4 @@ func ProtocolConversionCost(ch *model.ChannelConfig, req *model.ChatCompletionRe
 		}
 		return ProtocolCostCrossVendor
 	}
-}
-
-func effectiveInboundProtocol(req *model.ChatCompletionRequest) string {
-	if req.Protocol != "" {
-		return model.CanonicalizeProtocolToken(req.Protocol)
-	}
-	if req.AnthropicOriginal != nil || req.AnthropicNativeOnly {
-		return model.ProtocolAnthropicMessages
-	}
-	if req.Native != nil {
-		switch req.Native.Protocol {
-		case model.NativeMessages:
-			return model.ProtocolAnthropicMessages
-		case model.NativeGemini:
-			return model.ProtocolGemini
-		case model.NativeResponses:
-			return model.ProtocolOpenAIResponse
-		}
-	}
-	return model.ProtocolOpenAIChat
 }

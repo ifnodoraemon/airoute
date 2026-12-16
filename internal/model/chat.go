@@ -6,13 +6,13 @@ import (
 
 // ChatMessage represents a single chat completion message.
 type ChatMessage struct {
-	GeminiParts      json.RawMessage `json:"-"`
-	Role             string          `json:"role"`
-	Content          any             `json:"content"` // can be string or structured content
-	ReasoningContent string          `json:"reasoning_content,omitempty"`
-	Name             string          `json:"name,omitempty"`
-	ToolCalls        []ToolCall      `json:"tool_calls,omitempty"`
-	ToolCallID       string          `json:"tool_call_id,omitempty"`
+	Role             string         `json:"role"`
+	Content          any            `json:"content"` // can be string or structured content
+	ReasoningContent string         `json:"reasoning_content,omitempty"`
+	Name             string         `json:"name,omitempty"`
+	ToolCalls        []ToolCall     `json:"tool_calls,omitempty"`
+	ToolCallID       string         `json:"tool_call_id,omitempty"`
+	Blocks           []ContentBlock `json:"-"`
 	// Extra preserves JSON fields this struct does not model, so they survive a
 	// same-protocol round trip instead of being silently dropped.
 	Extra ExtraFields `json:"-"`
@@ -83,12 +83,7 @@ type ChatCompletionRequest struct {
 	ThinkingIntent       *ThinkingControl  `json:"-"`
 	ThinkingIntentPolicy *ThinkingPolicy   `json:"-"`
 	Native               *NativeRequest    `json:"-"`
-	// AnthropicOriginal preserves native-only fields and signed content blocks when
-	// a Messages request is routed to another Anthropic endpoint.
-	AnthropicOriginal     *AnthropicInboundRequest `json:"-"`
-	AnthropicNativeReason string                   `json:"-"`
-	AnthropicNativeOnly   bool                     `json:"-"`
-	AnthropicBeta         string                   `json:"-"`
+	Meta                 *RequestMeta      `json:"-"`
 	// Extra preserves unmodeled top-level fields (response_format, seed,
 	// logprobs, parallel_tool_calls, reasoning_effort, service_tier, ...).
 	Extra ExtraFields `json:"-"`

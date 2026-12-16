@@ -23,7 +23,7 @@ func messagesOption(value any, allowed ...string) string {
 // Called after admission, once per actual attempt. Only the winning attempt's
 // warnings are attached to the response, including the first SSE event.
 func recordMessagesAdaptation(ctx context.Context, req *model.ChatCompletionRequest, ch *model.ChannelConfig) []string {
-	original := req.AnthropicOriginal
+	original := req.AnthropicSource()
 	if original == nil {
 		return nil
 	}
@@ -104,12 +104,13 @@ func hasCacheHint(content any) bool {
 // Rejected requests never reach the attempt logger. Keep the field values
 // bounded even for malformed input and don't record raw provider errors.
 func recordMessagesRejection(ctx context.Context, req *model.ChatCompletionRequest) {
-	original := req.AnthropicOriginal
+	original := req.AnthropicSource()
 	if original == nil {
 		return
 	}
+	_, nativeReason := req.RequiresNativeWire()
 	settings, _ := original.Thinking.(map[string]any)
-	routerLog(ctx).Info("messages translation rejected", "model", req.Model, "native_requirement", req.AnthropicNativeReason,
+	routerLog(ctx).Info("messages translation rejected", "model", req.Model, "native_requirement", nativeReason,
 		"thinking_type", messagesOption(settings["type"], "enabled", "adaptive", "disabled"),
 		"thinking_display", messagesOption(settings["display"], "omitted", "summarized"),
 		"requested_effort", messagesOption(original.OutputConfig["effort"], model.ThinkingEfforts()...))

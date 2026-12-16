@@ -28,7 +28,9 @@ func TestMessagesThinkingIsCandidateLocal(t *testing.T) {
 	const body = `{"model":"alias","max_tokens":32768,"thinking":{"type":"enabled","budget_tokens":30000},"metadata":{"user_id":"abc"}}`
 	req := nativeThinkingRequest(model.NativeMessages, body, nil)
 	req.Protocol = "anthropic_messages"
-	require.NoError(t, json.Unmarshal([]byte(body), &req.AnthropicOriginal))
+	var original model.AnthropicInboundRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &original))
+	req.SetAnthropicSource(&original, "")
 	channel := &model.ChannelConfig{Type: model.ProviderGPUStack, ModelMapping: map[string]string{"alias": "deepseek-v4.1-flash-1214"}}
 	adapted, err := PrepareThinkingRequest(req, channel)
 	require.NoError(t, err)
@@ -64,8 +66,10 @@ func TestClaudeCodeMessagesThinking(t *testing.T) {
 		t.Run(tc.fields, func(t *testing.T) {
 			body := `{"model":"deepseek-v4.1-flash-1214","max_tokens":32000,` + tc.fields + `}`
 			req := nativeThinkingRequest(model.NativeMessages, body, nil)
-			require.NoError(t, json.Unmarshal([]byte(body), &req.AnthropicOriginal))
-			req.Model = req.AnthropicOriginal.Model
+			var original model.AnthropicInboundRequest
+			require.NoError(t, json.Unmarshal([]byte(body), &original))
+			req.SetAnthropicSource(&original, "")
+			req.Model = original.Model
 			prepared, err := PrepareThinkingRequest(req, channel)
 			if tc.problem != "" {
 				require.ErrorContains(t, err, tc.problem)
@@ -82,8 +86,10 @@ func TestClaudeCodeMessagesThinking(t *testing.T) {
 func TestMessagesEffortMappingRespectsRouteRestrictions(t *testing.T) {
 	const body = `{"model":"deepseek-v4.1-flash-1214","thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"medium"}}`
 	req := nativeThinkingRequest(model.NativeMessages, body, nil)
-	require.NoError(t, json.Unmarshal([]byte(body), &req.AnthropicOriginal))
-	req.Model = req.AnthropicOriginal.Model
+	var original model.AnthropicInboundRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &original))
+	req.SetAnthropicSource(&original, "")
+	req.Model = original.Model
 	for _, allowed := range []string{"low", "medium"} {
 		policy := &model.ThinkingPolicy{DefaultMode: "on", AllowedEfforts: []string{allowed}}
 		channel := &model.ChannelConfig{Type: model.ProviderGPUStack, RouteRules: map[string]model.ModelRouteRule{req.Model: {ThinkingPolicy: policy}}}
@@ -113,7 +119,9 @@ func TestMessagesFallbackCannotBypassOriginalEffortPolicy(t *testing.T) {
 	for _, fields := range []string{`"thinking":{"type":"adaptive"},`, ""} {
 		body := `{"model":"alias",` + fields + `"output_config":{"effort":"max"}}`
 		req := nativeThinkingRequest(model.NativeMessages, body, nil)
-		require.NoError(t, json.Unmarshal([]byte(body), &req.AnthropicOriginal))
+		var original model.AnthropicInboundRequest
+		require.NoError(t, json.Unmarshal([]byte(body), &original))
+		req.SetAnthropicSource(&original, "")
 		policy := &model.ThinkingPolicy{DefaultMode: "on", AllowedEfforts: []string{"max"}}
 		resolved, err := ResolveThinkingIntent(req, policy)
 		require.NoError(t, err)
@@ -128,7 +136,9 @@ func TestMessagesFallbackCannotBypassOriginalEffortPolicy(t *testing.T) {
 func TestMessagesGeminiUsesDeclaredEfforts(t *testing.T) {
 	const body = `{"model":"alias","thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"medium"}}`
 	req := nativeThinkingRequest(model.NativeMessages, body, nil)
-	require.NoError(t, json.Unmarshal([]byte(body), &req.AnthropicOriginal))
+	var original model.AnthropicInboundRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &original))
+	req.SetAnthropicSource(&original, "")
 	ch := &model.ChannelConfig{Type: model.ProviderGemini, ModelCapabilities: map[string]model.ModelCapabilityConfig{"alias": {Thinking: &model.ThinkingConfig{Profile: "gemini-3-pro"}}}}
 	adapted, err := PrepareThinkingRequest(req, ch)
 	require.NoError(t, err)

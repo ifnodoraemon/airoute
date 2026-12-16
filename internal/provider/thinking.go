@@ -13,7 +13,7 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 	if !policy.Active() {
 		policy = nil
 	}
-	translated := req.AnthropicOriginal != nil && model.ChatProviderType(channel, req) != model.ProviderAnthropic
+	translated := req.AnthropicSource() != nil && model.ChatProviderType(channel, req) != model.ProviderAnthropic
 	if translated {
 		var err error
 		req, err = translatedMessagesThinking(req, channel)
@@ -34,7 +34,7 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 	}
 	// Policy.Resolve has checked the requested effort. Check the mapped
 	// effort again below, including restrictions inherited across fallback.
-	if translated && req.AnthropicOriginal.OutputConfig["effort"] != nil {
+	if original := req.AnthropicSource(); translated && original != nil && original.OutputConfig["effort"] != nil {
 		control.Effort = messagesEffort(control.Effort, profile.Efforts)
 	}
 	control, err = restrictThinkingEffort(req, control, profile, policy)

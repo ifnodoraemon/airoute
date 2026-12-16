@@ -17,7 +17,8 @@ func TestNativeAnthropicRequestPreservesSignedBlocksAndOptions(t *testing.T) {
 		ToolChoice: map[string]any{"type": "auto"},
 		Metadata:   map[string]any{"user_id": "user-1"},
 	}
-	req := &model.ChatCompletionRequest{Model: original.Model, AnthropicOriginal: original}
+	req := &model.ChatCompletionRequest{Model: original.Model}
+	req.SetAnthropicSource(original, "")
 	channel := &model.ChannelConfig{ModelMapping: map[string]string{"public-model": "upstream-model"}}
 	payload, err := json.Marshal(convertOpenAIToAnthropic(req, channel))
 	if err != nil {

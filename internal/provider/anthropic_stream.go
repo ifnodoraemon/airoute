@@ -31,7 +31,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
 	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
-		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.AnthropicBeta, true)
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.VendorHeader("anthropic-beta"), true)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to anthropic %s stream error: %w", channel.Name, err)

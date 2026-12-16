@@ -15,177 +15,172 @@ func convertOpenAIToGemini(req *model.ChatCompletionRequest) (*GeminiRequest, er
 	}
 	var contents []GeminiContent
 	var systemParts []GeminiPart
+	toolCallNames := collectGeminiToolCallNames(req.Messages)
 
+	for _, msg := range req.Messages {
+		if rawParts := msg.RawBlocksFor(model.ProtocolGemini); strings.EqualFold(msg.Role, "assistant") && len(rawParts) > 0 {
+			contents = append(contents, GeminiContent{Role: "model", Parts: decodeRawGeminiBlockParts(rawParts)})
+			continue
+		}
+		appendGeminiMessage(&systemParts, &contents, msg, toolCallNames)
+	}
+
+	geminiReq := &GeminiRequest{
+		Contents:         mergeGeminiContents(contents),
+		Tools:            buildGeminiToolContainers(req.Tools),
+		ToolConfig:       geminiToolConfig(req.ToolChoice),
+		GenerationConfig: geminiGenerationConfig(req),
+	}
+	if len(systemParts) > 0 {
+		geminiReq.SystemInstruction = &GeminiSystemInstruction{Parts: systemParts}
+	}
+	return geminiReq, nil
+}
+
+func collectGeminiToolCallNames(messages []model.ChatMessage) map[string]string {
 	toolCallNames := make(map[string]string)
-	for _, m := range req.Messages {
+	for _, m := range messages {
 		for _, tc := range m.ToolCalls {
 			if tc.ID != "" && tc.Function.Name != "" {
 				toolCallNames[tc.ID] = tc.Function.Name
 			}
 		}
 	}
+	return toolCallNames
+}
 
-	for _, msg := range req.Messages {
-		if strings.EqualFold(msg.Role, "assistant") && len(msg.GeminiParts) > 0 {
-			var parts []GeminiPart
-			_ = json.Unmarshal(msg.GeminiParts, &parts)
-			contents = append(contents, GeminiContent{Role: "model", Parts: parts})
-			continue
+func decodeRawGeminiBlockParts(rawParts []json.RawMessage) []GeminiPart {
+	parts := make([]GeminiPart, 0, len(rawParts))
+	for _, raw := range rawParts {
+		var part GeminiPart
+		if json.Unmarshal(raw, &part) == nil {
+			parts = append(parts, part)
 		}
-		if role := strings.ToLower(msg.Role); role == "system" || role == "developer" {
-			parts := model.ParseMessageContent(msg.Content)
-			for _, part := range parts {
-				if part.Text != "" {
-					systemParts = append(systemParts, GeminiPart{Text: part.Text})
+	}
+	return parts
+}
+
+func appendGeminiMessage(systemParts *[]GeminiPart, contents *[]GeminiContent, msg model.ChatMessage, toolCallNames map[string]string) {
+	role := strings.ToLower(strings.TrimSpace(msg.Role))
+	if role == "system" || role == "developer" {
+		for _, blk := range msg.EffectiveBlocks() {
+			if blk.Kind == model.BlockText && blk.Text != "" {
+				*systemParts = append(*systemParts, GeminiPart{Text: blk.Text})
+			}
+		}
+		return
+	}
+	if role == "tool" {
+		*contents = append(*contents, GeminiContent{Role: "user", Parts: geminiToolResponseParts(msg, toolCallNames)})
+		return
+	}
+	geminiRole := "user"
+	if role == "assistant" {
+		geminiRole = "model"
+	}
+	if parts := geminiPartsFromBlocks(msg.EffectiveBlocks()); len(parts) > 0 {
+		*contents = append(*contents, GeminiContent{Role: geminiRole, Parts: parts})
+	}
+}
+
+func geminiToolResponseParts(msg model.ChatMessage, toolCallNames map[string]string) []GeminiPart {
+	payload := msg.GetContentString()
+	callID := msg.ToolCallID
+	fnName := msg.Name
+	for _, blk := range msg.EffectiveBlocks() {
+		if blk.Kind == model.BlockToolResult {
+			payload = blk.Text
+			if blk.ToolCallID != "" {
+				callID = blk.ToolCallID
+			}
+			if blk.ToolName != "" {
+				fnName = blk.ToolName
+			}
+			break
+		}
+	}
+	var respMap map[string]any
+	if err := json.Unmarshal([]byte(payload), &respMap); err != nil {
+		respMap = map[string]any{"content": payload}
+	}
+	if fnName == "" && callID != "" {
+		fnName = toolCallNames[callID]
+	}
+	if fnName == "" {
+		fnName = "function_response"
+	}
+	return []GeminiPart{{
+		FunctionResponse: &GeminiFunctionResponse{ID: callID, Name: fnName, Response: respMap},
+	}}
+}
+
+func geminiPartsFromBlocks(blocks []model.ContentBlock) []GeminiPart {
+	var parts []GeminiPart
+	for _, blk := range blocks {
+		switch blk.Kind {
+		case model.BlockText:
+			if blk.Text != "" {
+				parts = append(parts, GeminiPart{Text: blk.Text})
+			}
+		case model.BlockImage:
+			if blk.Data != "" && blk.MIMEType != "" {
+				parts = append(parts, GeminiPart{InlineData: &GeminiInlineData{MimeType: blk.MIMEType, Data: blk.Data}})
+			} else if blk.URL != "" {
+				mime, b64 := model.ParseDataURI(blk.URL)
+				parts = append(parts, GeminiPart{InlineData: &GeminiInlineData{MimeType: mime, Data: b64}})
+			}
+		case model.BlockAudio:
+			if blk.Data != "" {
+				mime := "audio/wav"
+				if blk.Format == "mp3" {
+					mime = "audio/mp3"
 				}
+				parts = append(parts, GeminiPart{InlineData: &GeminiInlineData{MimeType: mime, Data: blk.Data}})
 			}
-			continue
-		}
-
-		if strings.ToLower(msg.Role) == "tool" {
-			var respMap map[string]any
-			if err := json.Unmarshal([]byte(msg.GetContentString()), &respMap); err != nil {
-				respMap = map[string]any{"content": msg.GetContentString()}
+		case model.BlockToolUse:
+			sig := blk.Signature
+			if sig == "" {
+				sig = (&model.ToolCall{ExtraContent: blk.ExtraContent}).ThoughtSignature()
 			}
-			fnName := msg.Name
-			if fnName == "" && msg.ToolCallID != "" {
-				fnName = toolCallNames[msg.ToolCallID]
-			}
-			if fnName == "" {
-				fnName = "function_response"
-			}
-			contents = append(contents, GeminiContent{
-				Role: "user",
-				Parts: []GeminiPart{
-					{
-						FunctionResponse: &GeminiFunctionResponse{
-							ID:       msg.ToolCallID,
-							Name:     fnName,
-							Response: respMap,
-						},
-					},
-				},
-			})
-			continue
-		}
-
-		if strings.ToLower(msg.Role) == "assistant" && len(msg.ToolCalls) > 0 {
-			var geminiParts []GeminiPart
-			if text := msg.GetContentString(); text != "" {
-				geminiParts = append(geminiParts, GeminiPart{Text: text})
-			}
-			for _, tc := range msg.ToolCalls {
-				args := GeminiFunctionArguments(tc.Function.Arguments)
-				geminiParts = append(geminiParts, GeminiPart{
-					ThoughtSignature: tc.ThoughtSignature(),
-					FunctionCall: &GeminiFunctionCall{
-						ID:   tc.ID,
-						Name: tc.Function.Name,
-						Args: args,
-					},
-				})
-			}
-			contents = append(contents, GeminiContent{
-				Role:  "model",
-				Parts: geminiParts,
-			})
-			continue
-		}
-
-		parts := model.ParseMessageContent(msg.Content)
-		if len(parts) == 0 {
-			continue
-		}
-
-		// Role mapping: "assistant" -> "model", "user" -> "user"
-		role := "user"
-		if strings.ToLower(msg.Role) == "assistant" {
-			role = "model"
-		}
-
-		var geminiParts []GeminiPart
-		for _, part := range parts {
-			switch part.Type {
-			case model.ContentPartText:
-				if part.Text != "" {
-					geminiParts = append(geminiParts, GeminiPart{Text: part.Text})
-				}
-			case model.ContentPartImageURL:
-				if part.ImageURL != nil && part.ImageURL.URL != "" {
-					mime, b64 := model.ParseDataURI(part.ImageURL.URL)
-					geminiParts = append(geminiParts, GeminiPart{
-						InlineData: &GeminiInlineData{
-							MimeType: mime,
-							Data:     b64,
-						},
-					})
-				}
-			case model.ContentPartInputAudio:
-				if part.InputAudio != nil && part.InputAudio.Data != "" {
-					mime := "audio/wav"
-					if part.InputAudio.Format == "mp3" {
-						mime = "audio/mp3"
-					}
-					geminiParts = append(geminiParts, GeminiPart{
-						InlineData: &GeminiInlineData{
-							MimeType: mime,
-							Data:     part.InputAudio.Data,
-						},
-					})
-				}
-			}
-		}
-
-		if len(geminiParts) > 0 {
-			contents = append(contents, GeminiContent{
-				Role:  role,
-				Parts: geminiParts,
+			parts = append(parts, GeminiPart{
+				ThoughtSignature: sig,
+				FunctionCall:     &GeminiFunctionCall{ID: blk.ToolCallID, Name: blk.ToolName, Args: GeminiFunctionArguments(blk.ToolArgs)},
 			})
 		}
 	}
+	return parts
+}
 
-	var toolContainers []GeminiToolDeclarationContainer
-	if len(req.Tools) > 0 {
-		var funcDecls []GeminiFunctionDeclaration
-		for _, t := range req.Tools {
-			fnName, _ := t.Function["name"].(string)
-			fnDesc, _ := t.Function["description"].(string)
-			fnParams := t.Function["parameters"]
-			funcDecls = append(funcDecls, GeminiFunctionDeclaration{
-				Name:                 fnName,
-				Description:          fnDesc,
-				ParametersJSONSchema: fnParams,
-			})
-		}
-		if len(funcDecls) > 0 {
-			toolContainers = append(toolContainers, GeminiToolDeclarationContainer{
-				FunctionDeclarations: funcDecls,
-			})
-		}
+func buildGeminiToolContainers(tools []model.Tool) []GeminiToolDeclarationContainer {
+	if len(tools) == 0 {
+		return nil
 	}
+	var funcDecls []GeminiFunctionDeclaration
+	for _, t := range tools {
+		fnName, _ := t.Function["name"].(string)
+		fnDesc, _ := t.Function["description"].(string)
+		funcDecls = append(funcDecls, GeminiFunctionDeclaration{
+			Name:                 fnName,
+			Description:          fnDesc,
+			ParametersJSONSchema: t.Function["parameters"],
+		})
+	}
+	if len(funcDecls) == 0 {
+		return nil
+	}
+	return []GeminiToolDeclarationContainer{{FunctionDeclarations: funcDecls}}
+}
 
-	// Merge consecutive same-role contents to strictly adhere to Gemini's alternating turns contract
-	var mergedContents []GeminiContent
+func mergeGeminiContents(contents []GeminiContent) []GeminiContent {
+	var merged []GeminiContent
 	for _, c := range contents {
-		if len(mergedContents) > 0 && mergedContents[len(mergedContents)-1].Role == c.Role {
-			mergedContents[len(mergedContents)-1].Parts = append(mergedContents[len(mergedContents)-1].Parts, c.Parts...)
+		if len(merged) > 0 && merged[len(merged)-1].Role == c.Role {
+			merged[len(merged)-1].Parts = append(merged[len(merged)-1].Parts, c.Parts...)
 		} else {
-			mergedContents = append(mergedContents, c)
+			merged = append(merged, c)
 		}
 	}
-
-	geminiReq := &GeminiRequest{
-		Contents:         mergedContents,
-		Tools:            toolContainers,
-		ToolConfig:       geminiToolConfig(req.ToolChoice),
-		GenerationConfig: geminiGenerationConfig(req),
-	}
-
-	if len(systemParts) > 0 {
-		geminiReq.SystemInstruction = &GeminiSystemInstruction{Parts: systemParts}
-	}
-
-	return geminiReq, nil
+	return merged
 }
 
 // geminiToolConfig maps an OpenAI tool_choice value onto Gemini's

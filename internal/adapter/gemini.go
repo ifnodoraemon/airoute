@@ -15,6 +15,7 @@ func GeminiToCanonical(req *model.GeminiRequest) (*model.ChatCompletionRequest, 
 			msgs = append(msgs, model.ChatMessage{
 				Role:    "system",
 				Content: sysText,
+				Blocks:  []model.ContentBlock{{Kind: model.BlockText, Text: sysText}},
 			})
 		}
 	}
@@ -37,6 +38,7 @@ func GeminiToCanonical(req *model.GeminiRequest) (*model.ChatCompletionRequest, 
 
 	canonical := &model.ChatCompletionRequest{
 		Protocol:    model.ProtocolGemini,
+		Meta:        &model.RequestMeta{InboundProtocol: model.ProtocolGemini},
 		Messages:    msgs,
 		Temperature: temp,
 		TopP:        topP,

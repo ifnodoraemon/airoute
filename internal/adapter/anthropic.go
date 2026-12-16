@@ -31,29 +31,32 @@ func AnthropicToCanonical(req *model.AnthropicInboundRequest) (*model.ChatComple
 	}
 
 	reason := anthropicNativeReason(req)
-	return &model.ChatCompletionRequest{
-		Model:                 req.Model,
-		Messages:              canonicalMsgs,
-		Temperature:           req.Temperature,
-		TopP:                  req.TopP,
-		MaxTokens:             maxTokens,
-		Stream:                req.Stream,
-		StreamOptions:         streamOptions,
-		Tools:                 canonicalTools,
-		ToolChoice:            convertAnthropicToolChoice(req.ToolChoice),
-		ParallelToolCalls:     anthropicParallelToolCalls(req.ToolChoice),
-		Stop:                  stop,
-		Protocol:              "anthropic_messages",
-		AnthropicOriginal:     req,
-		AnthropicNativeOnly:   reason != "",
-		AnthropicNativeReason: reason,
-	}, nil
+	canonical := &model.ChatCompletionRequest{
+		Model:             req.Model,
+		Messages:          canonicalMsgs,
+		Temperature:       req.Temperature,
+		TopP:              req.TopP,
+		MaxTokens:         maxTokens,
+		Stream:            req.Stream,
+		StreamOptions:     streamOptions,
+		Tools:             canonicalTools,
+		ToolChoice:        convertAnthropicToolChoice(req.ToolChoice),
+		ParallelToolCalls: anthropicParallelToolCalls(req.ToolChoice),
+		Stop:              stop,
+		Protocol:          "anthropic_messages",
+	}
+	canonical.SetAnthropicSource(req, reason)
+	return canonical, nil
 }
 
 func anthropicCanonicalMessages(req *model.AnthropicInboundRequest) []model.ChatMessage {
 	var messages []model.ChatMessage
 	if system := req.GetSystemPrompt(); system != "" {
-		messages = append(messages, model.ChatMessage{Role: "system", Content: system})
+		messages = append(messages, model.ChatMessage{
+			Role:    "system",
+			Content: system,
+			Blocks:  []model.ContentBlock{{Kind: model.BlockText, Text: system}},
+		})
 	}
 	for _, message := range req.Messages {
 		messages = append(messages, anthropicMessageToCanonical(message)...)

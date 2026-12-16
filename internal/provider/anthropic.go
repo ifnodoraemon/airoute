@@ -71,7 +71,7 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
 	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
-		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.AnthropicBeta, false)
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.VendorHeader("anthropic-beta"), false)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("do anthropic request error: %w", err)

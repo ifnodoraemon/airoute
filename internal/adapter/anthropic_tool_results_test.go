@@ -27,13 +27,14 @@ func TestMessagesStructuredToolResults(t *testing.T) {
 			require.NoError(t, err)
 			after, _ := json.Marshal(original)
 			require.Equal(t, before, after)
+			nativeOnly, nativeReason := req.RequiresNativeWire()
 			if tc.reason != "" {
-				require.True(t, req.AnthropicNativeOnly)
-				require.Contains(t, req.AnthropicNativeReason, tc.reason)
-				require.NotContains(t, req.AnthropicNativeReason, "private-marker")
+				require.True(t, nativeOnly)
+				require.Contains(t, nativeReason, tc.reason)
+				require.NotContains(t, nativeReason, "private-marker")
 				return
 			}
-			require.False(t, req.AnthropicNativeOnly)
+			require.False(t, nativeOnly)
 			require.Len(t, req.Messages, 1)
 			msg := req.Messages[0]
 			require.Equal(t, "tool", msg.Role)
@@ -54,7 +55,8 @@ func TestToolResultImagesFollowAllParallelResults(t *testing.T) {
  {"type":"text","text":"compare"}]}]}`), &original))
 	req, err := AnthropicToCanonical(&original)
 	require.NoError(t, err)
-	require.False(t, req.AnthropicNativeOnly)
+	nativeOnly, _ := req.RequiresNativeWire()
+	require.False(t, nativeOnly)
 	require.Len(t, req.Messages, 3)
 	require.Equal(t, "one", req.Messages[0].ToolCallID)
 	require.Contains(t, req.Messages[0].Content, "plot")

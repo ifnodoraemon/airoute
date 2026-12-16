@@ -9,7 +9,7 @@ import (
 
 // convertOpenAIToAnthropic converts OpenAI ChatCompletionRequest to Anthropic format.
 func convertOpenAIToAnthropic(req *model.ChatCompletionRequest, channel *model.ChannelConfig) *AnthropicRequest {
-	if original := req.AnthropicOriginal; original != nil {
+	if original := req.AnthropicSource(); original != nil {
 		return &AnthropicRequest{
 			Model: channel.GetUpstreamModel(req.Model), Messages: convertNativeMessages(original.Messages),
 			System: original.System, MaxTokens: original.MaxTokens, Temperature: original.Temperature,

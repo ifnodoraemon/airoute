@@ -10,8 +10,8 @@ import (
 // Resolve only on a translated candidate. A subsequent native attempt must
 // receive the original Messages body, including cache hints and SDK extensions.
 func translatedMessagesThinking(req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionRequest, error) {
-	original := req.AnthropicOriginal
-	if original.Thinking == nil && len(original.OutputConfig) == 0 {
+	original := req.AnthropicSource()
+	if original == nil || (original.Thinking == nil && len(original.OutputConfig) == 0) {
 		return req, nil
 	}
 	if len(thinkingControlRaw(req)) != 0 {

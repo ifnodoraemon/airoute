@@ -137,13 +137,13 @@ func TestAnthropicInboundCacheWriteUsageNotDoubleCounted(t *testing.T) {
 			Messages:  []model.AnthropicInboundMessage{{Role: "user", Content: "hi"}},
 		}
 		canonical := &model.ChatCompletionRequest{
-			Model:             "claude-sonnet-4-5",
-			AnthropicOriginal: inbound,
+			Model: "claude-sonnet-4-5",
 			Native: &model.NativeRequest{
 				Protocol: model.NativeMessages,
 				Body:     []byte(`{"model":"claude-sonnet-4-5","max_tokens":128,"messages":[{"role":"user","content":"hi"}]}`),
 			},
 		}
+		canonical.SetAnthropicSource(inbound, "")
 		c, w := newTestContext(http.MethodPost, "/v1/messages")
 		c.Set("api_key_config", &model.APIKeyConfig{Key: "sk-test", GroupName: "default"})
 		h.handleAnthropicUnary(c, c.Request.Context(), inbound, canonical, "sess-nat-unary", time.Now())
