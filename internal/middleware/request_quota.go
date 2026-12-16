@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/storage"
@@ -79,8 +80,22 @@ func (q *RequestQuota) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), authStorageTimeout)
 	defer cancel()
 	if err := q.repo.CancelBilling(ctx, q.Reservation.ID); err != nil {
-		telemetry.ScopedLogger("billing").Error("billing reservation cancellation deferred", "reservation_id", q.Reservation.ID, "error", err.Error())
+		telemetry.ScopedLogger("billing").Warn("billing reservation cancellation deferred; retrying", "reservation_id", q.Reservation.ID, "error", err.Error())
+		go retryCancelBilling(q.repo, q.Reservation.ID)
 	}
+}
+
+func retryCancelBilling(repo *storage.Repository, id string) {
+	for _, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second} {
+		time.Sleep(delay)
+		ctx, cancel := context.WithTimeout(context.Background(), authStorageTimeout)
+		err := repo.CancelBilling(ctx, id)
+		cancel()
+		if err == nil {
+			return
+		}
+	}
+	telemetry.ScopedLogger("billing").Error("billing reservation cancellation failed; lease reaper will release it after instance restart", "reservation_id", id)
 }
 
 // Hold transfers the request's reservation to an asynchronous provider job.
@@ -134,6 +149,8 @@ func RequireRequestQuota(c *gin.Context, targetCNY float64) bool {
 
 func QuotaErrorDenial(err error) *AccessDenial {
 	switch {
+	case errors.Is(err, storage.ErrInflightLimit):
+		return &AccessDenial{StatusCode: http.StatusTooManyRequests, Message: "Too many concurrent requests are in flight for this account. Retry after an in-flight request completes.", Type: "rate_limit_error", Code: "too_many_inflight_requests", Headers: map[string]string{"Retry-After": "1"}}
 	case errors.Is(err, storage.ErrWalletReserved):
 		return &AccessDenial{StatusCode: http.StatusPaymentRequired, Message: "Available wallet balance cannot cover this request and its pending charges.", Type: "insufficient_quota", Code: "insufficient_quota"}
 	case errors.Is(err, storage.ErrKeyBudgetReserved):

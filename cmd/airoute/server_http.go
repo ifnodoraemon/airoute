@@ -28,7 +28,21 @@ func runServerHTTP(cfg *config.Config, repo *storage.Repository, dispatcher *rou
 		defer close(paymentsDone)
 		adminHandler.RunPaymentReconciler(jobsCtx)
 	}()
-	defer func() { stopJobs(); <-paymentsDone }()
+	leasesDone := make(chan struct{})
+	go func() {
+		defer close(leasesDone)
+		repo.RunReservationLeases(jobsCtx)
+	}()
+	defer func() {
+		stopJobs()
+		<-paymentsDone
+		<-leasesDone
+		retireCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := repo.RetireInstance(retireCtx); err != nil {
+			telemetry.ScopedLogger("billing").Warn("failed to retire gateway instance lease", "error", err.Error())
+		}
+	}()
 	configureServerProxies(engine)
 	select {
 	case <-quit:

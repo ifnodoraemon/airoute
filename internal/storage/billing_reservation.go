@@ -8,6 +8,7 @@ import (
 var (
 	ErrWalletReserved     = errors.New("wallet balance cannot cover the request reservation")
 	ErrKeyBudgetReserved  = errors.New("api key budget cannot cover the request reservation")
+	ErrInflightLimit      = errors.New("concurrent in-flight request limit reached")
 	ErrReservationMissing = errors.New("billing reservation is no longer available")
 	ErrReservationAccount = errors.New("billing account is unavailable or inactive")
 )
@@ -40,8 +41,8 @@ func (r *Repository) ReserveBilling(ctx context.Context, key string, units int64
 		if err := checkReservationHeadroom(ctx, tx, account, reservation, maxInflight); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO billing_reservations (id, api_key, user_id, amount_units) VALUES (?, ?, ?, ?)`,
-			reservation.ID, reservation.APIKey, reservation.UserID, units)
+		_, err = tx.ExecContext(ctx, `INSERT INTO billing_reservations (id, api_key, user_id, amount_units, owner) VALUES (?, ?, ?, ?, ?)`,
+			reservation.ID, reservation.APIKey, reservation.UserID, units, InstanceID())
 		return err
 	})
 	if exempt {

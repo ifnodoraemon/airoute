@@ -17,5 +17,6 @@ func sharedLateMigrations() []Migration {
 		{Version: 54, Name: "billing_reservations", Up: createBillingReservations},
 		{Version: 55, Name: "drop_float_money_mirrors", Up: dropFloatMoneyColumns},
 		{Version: 56, Name: "retire_unsafe_mcp_seeds", Up: retireUnsafeMCPSeeds},
+		{Version: 57, Name: "billing_reservation_owners", Up: addReservationOwners},
 	}
 }

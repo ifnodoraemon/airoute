@@ -109,3 +109,10 @@ func TestRequestQuotaStorageFailureFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotaErrorDenialInflightLimit(t *testing.T) {
+	denial := QuotaErrorDenial(storage.ErrInflightLimit)
+	if denial.StatusCode != http.StatusTooManyRequests || denial.Type != "rate_limit_error" || denial.Code != "too_many_inflight_requests" || denial.Headers["Retry-After"] != "1" {
+		t.Fatalf("unexpected inflight denial: %+v", denial)
+	}
+}
