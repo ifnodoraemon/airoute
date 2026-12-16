@@ -9,6 +9,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
+import functionBaseline from './eslint.function-baseline.js';
 
 export default [
   {
@@ -50,6 +51,19 @@ export default [
       'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'none' }],
       // Keep the signal clean: these are stylistic and noisy in a large JSX file.
       'no-empty': ['error', { allowEmptyCatch: true }],
+      'max-lines-per-function': ['error', { max: 60, skipBlankLines: true, skipComments: true }],
     },
   },
+  {
+    files: ['src/**/*.test.{js,jsx}', 'src/test/**/*.{js,jsx}'],
+    rules: {
+      'max-lines-per-function': 'off',
+    },
+  },
+  ...Object.entries(functionBaseline).map(([file, max]) => ({
+    files: [file],
+    rules: {
+      'max-lines-per-function': ['error', { max, skipBlankLines: true, skipComments: true }],
+    },
+  })),
 ];
