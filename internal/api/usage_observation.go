@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/distributed"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
@@ -17,6 +20,18 @@ func observeUsageConsumption(c *gin.Context, params AuditRecordParams, totTokens
 	}
 	if keyCfg != nil && keyCfg.TPM > 0 {
 		middleware.GlobalTokenQuota.Consume(keyCfg.Key, keyCfg.TPM, totTokens)
+		if client := distributed.GetClient(); client != nil && client.IsActive() && totTokens > 0 {
+			apiKey := keyCfg.Key
+			go func() {
+				tpmCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+				err := client.ConsumeTPM(tpmCtx, apiKey, totTokens)
+				cancel()
+				if err != nil {
+					telemetry.WarnLogger(telemetry.ScopedLogger("sync"), "redis-tpm-write", 30*time.Second,
+						"redis tpm update failed; local window remains authoritative for this node", "error", err.Error())
+				}
+			}()
+		}
 	}
 
 	// A client that hung up is not a gateway failure: counting it as one inflated

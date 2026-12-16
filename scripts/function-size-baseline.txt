@@ -76,7 +76,7 @@ internal/controlplane/prober_gemini_anthropic.go:DownstreamProber.probeGemini 69
 internal/controlplane/route_pricing.go:RouteService.buildRoutePricing 114
 internal/controlplane/route_thinking_validation.go:RouteService.validateThinkingDefault 66
 internal/controlplane/user_create.go:AdminHandler.CreateUser 130
-internal/middleware/authz_ratelimit.go:CheckKeyRateLimits 74
+internal/middleware/authz_ratelimit.go:CheckKeyRateLimits 65
 internal/middleware/trace.go:AccessLogMiddleware 61
 internal/model/multimodal.go:ParseMessageContent 93
 internal/model/usage.go:Usage.UnmarshalJSON 64

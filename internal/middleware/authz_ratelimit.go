@@ -21,21 +21,12 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 	// Token-per-minute gate: reject before any upstream call when the key has
 	// already consumed its minute budget. RPM limiting below stays independent.
 	if key.TPM > 0 {
-		if !GlobalTokenQuota.Allow(key.Key, key.TPM) {
-			outcome.Denial = &AccessDenial{
-				StatusCode: http.StatusTooManyRequests,
-				Message:    "Token rate limit exceeded (TPM limit reached). Please slow down requests.",
-				Type:       "rate_limit_error",
-				Code:       "token_rate_limit_exceeded",
-				Headers: map[string]string{
-					"X-RateLimit-Limit-Tokens": strconv.Itoa(key.TPM),
-					"Retry-After":              "60",
-				},
-				LogMessage: "token rate limit exceeded (TPM)",
-			}
+		remaining, denial := checkKeyTPM(ctx, key)
+		if denial != nil {
+			outcome.Denial = denial
 			return outcome
 		}
-		outcome.RemainingTPM = GlobalTokenQuota.Remaining(key.Key, key.TPM)
+		outcome.RemainingTPM = remaining
 	}
 
 	if key.RPM <= 0 {
@@ -85,4 +76,37 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 		}
 	}
 	return outcome
+}
+
+func checkKeyTPM(ctx context.Context, key *model.APIKeyConfig) (int, *AccessDenial) {
+	client := distributed.GetClient()
+	if client != nil && client.IsActive() {
+		tpmCtx, cancel := context.WithTimeout(ctx, redisRateLimitTimeout)
+		used, err := client.TPMUsed(tpmCtx, key.Key)
+		cancel()
+		if err == nil {
+			if used >= int64(key.TPM) {
+				return 0, tpmExceededDenial(key.TPM)
+			}
+			return key.TPM - int(used), nil
+		}
+	}
+	if !GlobalTokenQuota.Allow(key.Key, key.TPM) {
+		return 0, tpmExceededDenial(key.TPM)
+	}
+	return GlobalTokenQuota.Remaining(key.Key, key.TPM), nil
+}
+
+func tpmExceededDenial(limit int) *AccessDenial {
+	return &AccessDenial{
+		StatusCode: http.StatusTooManyRequests,
+		Message:    "Token rate limit exceeded (TPM limit reached). Please slow down requests.",
+		Type:       "rate_limit_error",
+		Code:       "token_rate_limit_exceeded",
+		Headers: map[string]string{
+			"X-RateLimit-Limit-Tokens": strconv.Itoa(limit),
+			"Retry-After":              "60",
+		},
+		LogMessage: "token rate limit exceeded (TPM)",
+	}
 }
