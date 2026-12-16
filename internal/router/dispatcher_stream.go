@@ -56,145 +56,110 @@ func (d *Dispatcher) DispatchStream(ctx context.Context, req *model.ChatCompleti
 	}
 	channels, capabilityErr := d.candidateChannelsForRequest(ctx, req, proto)
 	if len(channels) == 0 {
-		if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
-			nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
-			if fbErr != nil {
-				routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
-				return nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s': %w", req.Model, fbErr))
-			}
-			routerLog(ctx).Warn("no upstream provider for stream model, triggering cross-model fallback",
-				"requested_model", req.Model,
-				"fallback_model", fb,
-			)
-			reqCopy := *req
-			reqCopy.Model = fb
-			return d.DispatchStream(nextCtx, &reqCopy)
+		nextCtx, nextReq, err := d.resolveNoCandidateFallback(ctx, req, capabilityErr, "no upstream provider for stream model, triggering cross-model fallback")
+		if err != nil {
+			return nil, err
 		}
-		if capabilityErr != nil {
-			return nil, capabilityErr
-		}
-		return nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s'", req.Model))
+		return d.DispatchStream(nextCtx, nextReq)
 	}
 
 	var lastErr error
-	var attempted []string // channels actually called and failed for this model
-	var skipped []string   // channels bypassed by the circuit breaker, never called
+	var attempted, skipped []string
 	for i, candidate := range channels {
-		ch, callReq := candidate.ChannelConfig, candidate.request
-		waitTimeout, budgetErr := d.streamWaitWindow(ctx, ch, req.Model, attempted, skipped, lastErr)
-		if budgetErr != nil {
-			return nil, budgetErr
+		outChan, stopErr, retryErr := d.attemptStreamCandidate(ctx, req, candidate, i+1, &attempted, &skipped, lastErr)
+		if outChan != nil {
+			return outChan, nil
 		}
-		// High-Availability Circuit Breaker: fail fast if upstream is down
-		admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
-		if !admitted {
-			telemetry.WarnLogger(routerLog(ctx), "breaker-open-stream:"+ch.Name, 30*time.Second,
-				"circuit breaker is OPEN, bypassing dead upstream stream",
-				"channel", ch.Name, "attempt", i+1)
-			skipped = append(skipped, ch.Name)
-			continue
+		if stopErr != nil {
+			return nil, stopErr
 		}
-
-		prov, exists := d.getProviderForRequest(ch, callReq)
-
-		if !exists {
-			lastErr = fmt.Errorf("unsupported provider type '%s' on channel %s", ch.Type, ch.Name)
-			d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
-			continue
+		if retryErr != nil {
+			lastErr = retryErr
 		}
-
-		routerLog(ctx).Debug("attempting streaming connection",
-			"channel", ch.Name,
-			"model", req.Model,
-			"attempt", i+1,
-		)
-
-		// The provider call is bounded by the channel's timeout_seconds, exactly
-		// like the non-streaming path: the gateway no longer imposes an absolute
-		// drain deadline on the whole request, so a channel configured for e.g.
-		// 300s is allowed to stream for 300s. The first-token window below is
-		// derived from the same number.
-		attemptCtx, attemptCancel, admissionErr := d.beginChannelCall(ctx, ch, req.Model)
-		if admissionErr != nil {
-			d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
-			skipped = append(skipped, ch.Name)
-			if ctx.Err() != nil {
-				return nil, admissionDispatchError(ctx, req.Model, attempted, skipped, admissionErr)
-			}
-			lastErr = admissionErr
-			logAdmissionFailure(ctx, ch.Name, attempted, skipped, admissionErr)
-			continue
-		}
-		warnings := recordMessagesAdaptation(ctx, callReq, ch)
-		streamChan, err := prov.ChatCompleteStream(attemptCtx, callReq, ch)
-		if err != nil {
-			attemptCancel()
-			if stopErr := d.failStreamAttempt(ctx, req, ch, attempted, skipped, err, "stream connection failed, trying next channel", breakerGen); stopErr != nil {
-				return nil, stopErr
-			}
-			lastErr = err
-			attempted = append(attempted, ch.Name)
-			continue
-		}
-
-		preamble, firstErr := waitStreamPreamble(ctx, attemptCtx, streamChan, ch.Name, waitTimeout)
-		if firstErr != nil {
-			attemptCancel()
-			if budgetErr := streamPreambleExhaustedError(ctx, d, ch.Name, breakerGen, req.Model, attempted, skipped, firstErr); budgetErr != nil {
-				return nil, budgetErr
-			}
-			if stopErr := d.failStreamAttempt(ctx, req, ch, attempted, skipped, firstErr, "channel failed before first valid token, falling back", breakerGen); stopErr != nil {
-				return nil, stopErr
-			}
-			lastErr = firstErr
-			attempted = append(attempted, ch.Name)
-			continue
-		}
-
-		preamble[0].MessagesWarnings = warnings
-		d.circuitBreaker.RecordSuccessGen(ch.Name, breakerGen)
-		d.rememberSessionChannel(ctx, req.Model, ch.Name)
-		trail := formatChannelTrail(ctx, attempted, ch.Name)
-		outChan := make(chan *model.StreamEvent, 64)
-		// Committing the stream only proves the channel produced a first token.
-		// Anything that goes wrong after this point (mid-stream error frame,
-		// truncated SSE, upstream-side timeout) is still a channel health signal,
-		// so pipeStreamEvents reports it back here (B-02).
-		recordPostCommitFailure := func(err error) {
-			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
-				d.observeUpstreamError(ctx, ch, req.Model, err)
-			}
-			d.recordStreamFailure(ctx, ch.Name, err, i+1)
-		}
-		trace := beginThinkingTrace(ctx, callReq, ch)
-		go pipeStreamEvents(ctx, outChan, preamble, streamChan, trail, attemptCancel, recordPostCommitFailure, trace.ObserveEvent)
-		return outChan, nil
 	}
-
-	// Only skipped channels (all circuit-broken) leave lastErr nil; name that
-	// condition instead of letting %w render "%!w(<nil>)" in the audit log.
-	if lastErr == nil {
-		lastErr = skippedOnlyError(req.Model, skipped)
+	nextCtx, nextReq, err := d.resolveExhaustedFallback(ctx, req, attempted, skipped, lastErr,
+		func(last error) error {
+			return fmt.Errorf("all channels failed for stream request on model %s. Last error: %w", req.Model, last)
+		},
+		func(last error, fb string, fbErr error) error {
+			return fmt.Errorf("all channels failed for stream request on model %s (last error: %v); cannot fallback to %s: %w", req.Model, last, fb, fbErr)
+		},
+		"all stream channels failed, triggering cross-model fallback")
+	if err != nil {
+		return nil, err
 	}
+	return d.DispatchStream(nextCtx, nextReq)
+}
 
-	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
-		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
-		if fbErr != nil {
-			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
-			return nil, newExhaustedError(ctx, req.Model, attempted, skipped, fmt.Errorf("all channels failed for stream request on model %s (last error: %v); cannot fallback to %s: %w", req.Model, lastErr, fb, fbErr))
+func (d *Dispatcher) attemptStreamCandidate(ctx context.Context, req *model.ChatCompletionRequest, candidate chatCandidate, attempt int, attempted, skipped *[]string, prevErr error) (<-chan *model.StreamEvent, error, error) {
+	ch, callReq := candidate.ChannelConfig, candidate.request
+	waitTimeout, budgetErr := d.streamWaitWindow(ctx, ch, req.Model, *attempted, *skipped, prevErr)
+	if budgetErr != nil {
+		return nil, budgetErr, nil
+	}
+	admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
+	if !admitted {
+		telemetry.WarnLogger(routerLog(ctx), "breaker-open-stream:"+ch.Name, 30*time.Second,
+			"circuit breaker is OPEN, bypassing dead upstream stream", "channel", ch.Name, "attempt", attempt)
+		*skipped = append(*skipped, ch.Name)
+		return nil, nil, nil
+	}
+	prov, exists := d.getProviderForRequest(ch, callReq)
+	if !exists {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		return nil, nil, fmt.Errorf("unsupported provider type '%s' on channel %s", ch.Type, ch.Name)
+	}
+	routerLog(ctx).Debug("attempting streaming connection", "channel", ch.Name, "model", req.Model, "attempt", attempt)
+	attemptCtx, attemptCancel, admissionErr := d.beginChannelCall(ctx, ch, req.Model)
+	if admissionErr != nil {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		*skipped = append(*skipped, ch.Name)
+		if ctx.Err() != nil {
+			return nil, admissionDispatchError(ctx, req.Model, *attempted, *skipped, admissionErr), nil
 		}
-		routerLog(ctx).Warn("all stream channels failed, triggering cross-model fallback",
-			"attempted", attempted, "skipped", skipped,
-			"requested_model", req.Model,
-			"fallback_model", fb,
-			"last_error", lastErr,
-		)
-		reqCopy := *req
-		reqCopy.Model = fb
-		return d.DispatchStream(withChannelTrail(nextCtx, attempted, skipped), &reqCopy)
+		logAdmissionFailure(ctx, ch.Name, *attempted, *skipped, admissionErr)
+		return nil, nil, admissionErr
 	}
+	warnings := recordMessagesAdaptation(ctx, callReq, ch)
+	streamChan, err := prov.ChatCompleteStream(attemptCtx, callReq, ch)
+	if err != nil {
+		attemptCancel()
+		if stopErr := d.failStreamAttempt(ctx, req, ch, *attempted, *skipped, err, "stream connection failed, trying next channel", breakerGen); stopErr != nil {
+			return nil, stopErr, nil
+		}
+		*attempted = append(*attempted, ch.Name)
+		return nil, nil, err
+	}
+	preamble, firstErr := waitStreamPreamble(ctx, attemptCtx, streamChan, ch.Name, waitTimeout)
+	if firstErr != nil {
+		attemptCancel()
+		if budgetErr := streamPreambleExhaustedError(ctx, d, ch.Name, breakerGen, req.Model, *attempted, *skipped, firstErr); budgetErr != nil {
+			return nil, budgetErr, nil
+		}
+		if stopErr := d.failStreamAttempt(ctx, req, ch, *attempted, *skipped, firstErr, "channel failed before first valid token, falling back", breakerGen); stopErr != nil {
+			return nil, stopErr, nil
+		}
+		*attempted = append(*attempted, ch.Name)
+		return nil, nil, firstErr
+	}
+	return d.commitStream(ctx, req, callReq, ch, attempt, *attempted, preamble, streamChan, warnings, breakerGen, attemptCancel), nil, nil
+}
 
-	return nil, newExhaustedError(ctx, req.Model, attempted, skipped, fmt.Errorf("all channels failed for stream request on model %s. Last error: %w", req.Model, lastErr))
+func (d *Dispatcher) commitStream(ctx context.Context, req, callReq *model.ChatCompletionRequest, ch *model.ChannelConfig, attempt int, attempted []string, preamble []*model.StreamEvent, streamChan <-chan *model.StreamEvent, warnings []string, breakerGen uint64, attemptCancel context.CancelFunc) <-chan *model.StreamEvent {
+	preamble[0].MessagesWarnings = warnings
+	d.circuitBreaker.RecordSuccessGen(ch.Name, breakerGen)
+	d.rememberSessionChannel(ctx, req.Model, ch.Name)
+	trail := formatChannelTrail(ctx, attempted, ch.Name)
+	outChan := make(chan *model.StreamEvent, 64)
+	recordPostCommitFailure := func(err error) {
+		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+			d.observeUpstreamError(ctx, ch, req.Model, err)
+		}
+		d.recordStreamFailure(ctx, ch.Name, err, attempt)
+	}
+	trace := beginThinkingTrace(ctx, callReq, ch)
+	go pipeStreamEvents(ctx, outChan, preamble, streamChan, trail, attemptCancel, recordPostCommitFailure, trace.ObserveEvent)
+	return outChan
 }
 
 // GetFirstTokenTimeout is how long a single attempt may stay silent before the

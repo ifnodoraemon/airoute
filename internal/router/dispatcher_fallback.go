@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
@@ -158,4 +159,40 @@ func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []strin
 		"total_tokens", promptTokens+compTokens,
 	)
 	return trail
+}
+
+func (d *Dispatcher) resolveNoCandidateFallback(ctx context.Context, req *model.ChatCompletionRequest, capabilityErr error, logMsg string) (context.Context, *model.ChatCompletionRequest, error) {
+	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
+		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
+		if fbErr != nil {
+			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
+			return nil, nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s': %w", req.Model, fbErr))
+		}
+		routerLog(ctx).Warn(logMsg, "requested_model", req.Model, "fallback_model", fb)
+		reqCopy := *req
+		reqCopy.Model = fb
+		return nextCtx, &reqCopy, nil
+	}
+	if capabilityErr != nil {
+		return nil, nil, capabilityErr
+	}
+	return nil, nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s'", req.Model))
+}
+
+func (d *Dispatcher) resolveExhaustedFallback(ctx context.Context, req *model.ChatCompletionRequest, attempted, skipped []string, lastErr error, exhaustedErr func(error) error, cycleErr func(error, string, error) error, logMsg string) (context.Context, *model.ChatCompletionRequest, error) {
+	if lastErr == nil {
+		lastErr = skippedOnlyError(req.Model, skipped)
+	}
+	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
+		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
+		if fbErr != nil {
+			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
+			return nil, nil, newExhaustedError(ctx, req.Model, attempted, skipped, cycleErr(lastErr, fb, fbErr))
+		}
+		routerLog(ctx).Warn(logMsg, "attempted", attempted, "skipped", skipped, "requested_model", req.Model, "fallback_model", fb, "last_error", lastErr)
+		reqCopy := *req
+		reqCopy.Model = fb
+		return withChannelTrail(nextCtx, attempted, skipped), &reqCopy, nil
+	}
+	return nil, nil, newExhaustedError(ctx, req.Model, attempted, skipped, exhaustedErr(lastErr))
 }

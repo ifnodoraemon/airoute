@@ -91,10 +91,8 @@ internal/provider/openai.go:OpenAIProvider.ChatComplete 71
 internal/provider/openai_embed.go:OpenAIProvider.postJSON 67
 internal/provider/openai_stream.go:OpenAIProvider.chatCompleteStream 156
 internal/provider/reasoning_adapter.go:ReasoningStreamAdapter.ProcessChunk 72
-internal/router/dispatcher.go:Dispatcher.Dispatch 207
 internal/router/dispatcher_modality.go:Dispatcher.dispatchHTTPOnce 241
 internal/router/dispatcher_routing.go:Dispatcher.channelsForRequest 64
-internal/router/dispatcher_stream.go:Dispatcher.DispatchStream 194
 internal/router/dispatcher_stream_pipe.go:pipeStreamEvents 65
 internal/router/multipart_model_rewrite.go:RewriteMultipartModel 89
 internal/router/thinking.go:Dispatcher.GetThinkingCapabilities 70
