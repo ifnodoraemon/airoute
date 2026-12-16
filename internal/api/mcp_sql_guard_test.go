@@ -60,6 +60,14 @@ func TestValidateMCPReadQueryRejectsBypassAttempts(t *testing.T) {
 		"SELECT * FROM usage_logs; DELETE FROM usage_logs",
 		"PRAGMA table_info(users)",
 		"ATTACH DATABASE '/tmp/x.db' AS x",
+		"SELECT * FROM usage_logs, not_a_real_table",
+		"SELECT * FROM usage_logs, request_traces",
+		`SELECT * FROM "not_a_real_table"`,
+		"SELECT * FROM (SELECT * FROM usage_logs, model_prices) sub",
+		"SELECT database_to_xml(true, false, '') FROM usage_logs",
+		"SELECT query_to_xml('select 1', true, false, '') FROM usage_logs",
+		"SELECT pg_read_file('/etc/passwd') FROM usage_logs",
+		"SELECT current_setting('config_file') FROM usage_logs",
 		"SELECT * FROM usage_logs -- trailing\n; DROP TABLE usage_logs",
 		"SELECT * FROM not_a_real_table",
 		"SELECT 1",
@@ -76,5 +84,15 @@ func TestValidateMCPReadQueryRejectsOverlongQuery(t *testing.T) {
 	q := "SELECT * FROM usage_logs WHERE model = '" + strings.Repeat("a", 9000) + "'"
 	if _, err := validateMCPReadQuery(q); err == nil {
 		t.Fatal("expected an overlong query to be rejected")
+	}
+}
+
+func TestValidateMCPReadQueryStripsCommentsFromReturnedSQL(t *testing.T) {
+	got, err := validateMCPReadQuery("/* note */ SELECT * FROM usage_logs -- trailing")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(got, "/*") || strings.Contains(got, "--") {
+		t.Fatalf("returned SQL still contains comments: %q", got)
 	}
 }

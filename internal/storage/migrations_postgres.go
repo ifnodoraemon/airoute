@@ -523,25 +523,6 @@ func (db *DB) migratePostgres() error {
 		})
 	}
 
-	// 44/45 close the two control-plane defects from the 2026-10-29 hunt: account
-	// identity must be case-insensitive at the storage level too, and an
-	// administrator's revocation of a key must be its own state so a tenant cannot
-	// undo it (see docs/audit/2026-10-29-bughunt/01-controlplane.md). They are
-	// appended after the opt-in partitioning step so versions stay ordered whether
-	// or not partitioning is enabled.
-	migrations = append(migrations,
-		Migration{Version: 44, Name: "users_username_lower_unique", Up: createUsersUsernameUniqueLowerIndex},
-		Migration{Version: 45, Name: "api_keys_admin_disabled", Up: addAPIKeyAdminDisabledColumn},
-		Migration{Version: 46, Name: "channel_capacity", Up: addChannelCapacity},
-		Migration{Version: 47, Name: "retire_text_completions", Up: retireTextCompletions},
-		Migration{Version: 48, Name: "native_states", Up: createNativeStates},
-		Migration{Version: 49, Name: "payment_lifecycle", Up: addPaymentLifecycle},
-		Migration{Version: 50, Name: "thinking_configuration", Up: addThinkingConfiguration},
-		Migration{Version: 51, Name: "supplier_quote_fields", Up: addSupplierQuoteFields},
-		Migration{Version: 52, Name: "separate_channel_trails", Up: separateChannelTrails},
-		Migration{Version: 53, Name: "announcements_and_notifications", Up: createNotifications},
-		Migration{Version: 54, Name: "billing_reservations", Up: createBillingReservations},
-		Migration{Version: 55, Name: "drop_float_money_mirrors", Up: dropFloatMoneyColumns},
-	)
+	migrations = append(migrations, sharedLateMigrations()...)
 	return db.runMigrations(migrations)
 }

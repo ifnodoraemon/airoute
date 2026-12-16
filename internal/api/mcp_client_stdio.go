@@ -71,12 +71,12 @@ func executeStdioMCPTool(ctx context.Context, cmdParts []string, toolName string
 	defer cancel()
 
 	cmd := exec.CommandContext(callCtx, cmdParts[0], cmdParts[1:]...)
+	cmd.Env = mcpStdioBaseEnv()
 	if len(environment) > 0 {
 		env, err := model.ParseMCPEnv(environment[0])
 		if err != nil {
 			return err.Error(), true
 		}
-		cmd.Env = os.Environ()
 		for key, value := range env {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
@@ -168,6 +168,19 @@ func executeStdioMCPTool(ctx context.Context, cmdParts []string, toolName string
 	}
 	text, isErr := mcpParseToolResult(callResp.Result)
 	return text, isErr
+}
+
+// mcpStdioBaseEnv passes only minimal runtime environment variables to child
+// stdio MCP processes so gateway credentials are never leaked.
+func mcpStdioBaseEnv() []string {
+	allow := []string{"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TZ"}
+	env := make([]string, 0, len(allow))
+	for _, key := range allow {
+		if val := os.Getenv(key); val != "" {
+			env = append(env, key+"="+val)
+		}
+	}
+	return env
 }
 
 // mcpWriteStdioLine writes one newline-delimited JSON-RPC message.

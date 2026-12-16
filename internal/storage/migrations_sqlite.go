@@ -529,23 +529,8 @@ func (db *DB) migrate() error {
 		// only appears when the opt-in ran, so "43 recorded" means "partitioning
 		// applied" there and "partitioning not applicable" here.
 		{Version: 43, Name: "usage_logs_monthly_partitions", Up: skipSQLiteTablePartitioning},
-		// 44/45 close the two control-plane defects from the 2026-10-29 hunt:
-		// account identity must be case-insensitive at the storage level too, and an
-		// administrator's revocation of a key must be preserved as its own state so a
-		// tenant cannot undo it (see docs/audit/2026-10-29-bughunt/01-controlplane.md).
-		{Version: 44, Name: "users_username_lower_unique", Up: createUsersUsernameUniqueLowerIndex},
-		{Version: 45, Name: "api_keys_admin_disabled", Up: addAPIKeyAdminDisabledColumn},
-		{Version: 46, Name: "channel_capacity", Up: addChannelCapacity},
-		{Version: 47, Name: "retire_text_completions", Up: retireTextCompletions},
-		{Version: 48, Name: "native_states", Up: createNativeStates},
-		{Version: 49, Name: "payment_lifecycle", Up: addPaymentLifecycle},
-		{Version: 50, Name: "thinking_configuration", Up: addThinkingConfiguration},
-		{Version: 51, Name: "supplier_quote_fields", Up: addSupplierQuoteFields},
-		{Version: 52, Name: "separate_channel_trails", Up: separateChannelTrails},
-		{Version: 53, Name: "announcements_and_notifications", Up: createNotifications},
-		{Version: 54, Name: "billing_reservations", Up: createBillingReservations},
-		{Version: 55, Name: "drop_float_money_mirrors", Up: dropFloatMoneyColumns},
 	}
+	migrations = append(migrations, sharedLateMigrations()...)
 	return db.runMigrations(migrations)
 }
 

@@ -206,14 +206,6 @@ func TestE2E_MCPEcosystem(t *testing.T) {
 
 	expectedMCPs := []string{
 		"airoute-gateway",
-		"modelscope-search",
-		"github-mcp",
-		"postgres-mcp",
-		"browser-fetch-mcp",
-		"filesystem-mcp",
-		"fetch-mcp",
-		"sqlite-mcp",
-		"sentry-mcp",
 	}
 
 	req, _ := http.NewRequest(http.MethodGet, baseURL+"/api/v1/admin/mcp/servers", nil)

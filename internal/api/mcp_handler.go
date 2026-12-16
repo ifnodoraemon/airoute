@@ -202,6 +202,9 @@ func (h *MCPHandler) HandleMCPMessages(c *gin.Context) {
 
 // executeTool dispatches tool execution across domain modules.
 func (h *MCPHandler) executeTool(ctx context.Context, name string, args map[string]interface{}) (string, bool) {
+	if requiresMCPAdmin(name) && !h.callerIsAdmin(ctx, args) {
+		return fmt.Sprintf("Permission denied: tool '%s' is restricted to gateway administrators", name), true
+	}
 	if !h.builtinMCPToolEnabled(name) {
 		return "Airoute native MCP server is disabled", true
 	}

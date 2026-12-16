@@ -28,22 +28,19 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 				"prompts":   gin.H{},
 			},
 			"serverInfo": gin.H{
-				"name":    "AI路由器",
+				"name":    "Airoute",
 				"version": "1.0.0",
 			},
-			"instructions": "AI路由器 (airoute) 统一大模型与扩展广场服务，支持 MCP 2026-07-28 无状态标准与三阶段渐进式按需加载 (airoute_search_skills ➔ airoute_inspect_skill ➔ airoute_get_skill_manifest)。",
+			"instructions": "Airoute unified LLM gateway and MCP service supporting stateless MCP 2026-07-28 and three-stage progressive skill loading (airoute_search_skills -> airoute_inspect_skill -> airoute_get_skill_manifest).",
 		}, gin.H{
 			"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 			"io.modelcontextprotocol/serverInfo": gin.H{
-				"name":    "AI路由器",
+				"name":    "Airoute",
 				"version": "1.0.0",
 			},
 		})
 
 	case "initialize":
-		// Legacy 2024-2025 handshake backwards compatibility. A10: honour the
-		// revision the client asked for instead of always claiming the newest one;
-		// clients reject a server version they do not implement.
 		negotiated := negotiateMCPProtocolVersion(requestedProtocolVersion(req))
 		return newMCPResultResponse(req.ID, gin.H{
 			"protocolVersion": negotiated,
@@ -51,7 +48,7 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 				"tools": gin.H{"listChanged": false},
 			},
 			"serverInfo": gin.H{
-				"name":    "AI路由器",
+				"name":    "Airoute",
 				"version": "1.0.0",
 			},
 		}, gin.H{
@@ -79,44 +76,7 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 			_ = json.Unmarshal(req.Params, &listParams)
 		}
 
-		// All possible MCP Tools corresponding to Agent Skills & 3-Stage Progressive Discovery
-		allTools := getBuiltinMCPTools()
-		nativeEnabled := h.nativeMCPServerEnabled()
-
-		// Filter tools on-demand based on enabled skills
-		var activeTools []gin.H
-		existingToolNames := make(map[string]bool)
-		for _, t := range allTools {
-			name := t["name"].(string)
-			if nativeEnabled && (h.repo == nil || h.repo.IsToolEnabled(name)) {
-				activeTools = append(activeTools, t)
-				existingToolNames[name] = true
-			}
-		}
-
-		// Dynamically include tools from enabled MCP plaza servers
-		if h.repo != nil {
-			if servers, err := h.repo.ListMCPServers(); err == nil {
-				for _, srv := range servers {
-					if !srv.Enabled {
-						continue
-					}
-					for _, tName := range srv.Tools {
-						if !existingToolNames[tName] && (!builtinMCPToolSet[tName] || nativeEnabled) {
-							existingToolNames[tName] = true
-							activeTools = append(activeTools, gin.H{
-								"name":        tName,
-								"description": fmt.Sprintf("MCP 工具 [%s] (由 %s 服务提供)", tName, srv.Name),
-								"inputSchema": gin.H{
-									"type":       "object",
-									"properties": gin.H{},
-								},
-							})
-						}
-					}
-				}
-			}
-		}
+		activeTools := h.listAuthorizedMCPTools(ctx)
 
 		// Support MCP 2024-11-05 pagination (cursor & nextCursor)
 		startIndex := 0
@@ -160,13 +120,10 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 
 		// Check if this tool belongs to an on-demand enabled skill
 		if h.repo != nil && !h.repo.IsToolEnabled(callParams.Name) {
-			return newMCPToolResponse(req.ID, fmt.Sprintf("工具 [%s] 所属的 Agent 技能在 Airoute 网关中已被按需停用，请在控制台启用该技能后再调用。", callParams.Name), true)
+			return newMCPToolResponse(req.ID, fmt.Sprintf("Tool '%s' belongs to a disabled Agent skill. Enable the skill in the console before calling it.", callParams.Name), true)
 		}
 
-		// A16: infrastructure-disclosure tools (channel inventory, routing
-		// topology) are administrator-only. The gate used to be "is there a valid
-		// API key", so any tenant could enumerate the upstream fleet.
-		if isAdminOnlyMCPTool(callParams.Name) && !h.callerIsAdmin(ctx, callParams.Arguments) {
+		if requiresMCPAdmin(callParams.Name) && !h.callerIsAdmin(ctx, callParams.Arguments) {
 			return newMCPErrorResponse(req.ID, -32002,
 				fmt.Sprintf("Permission denied: tool '%s' is restricted to gateway administrators", callParams.Name))
 		}
@@ -187,4 +144,50 @@ func (h *MCPHandler) ProcessRPC(ctx context.Context, req *mcpRequest) mcpRespons
 	default:
 		return newMCPErrorResponse(req.ID, -32601, fmt.Sprintf("Method '%s' not found", req.Method))
 	}
+}
+
+func (h *MCPHandler) listAuthorizedMCPTools(ctx context.Context) []gin.H {
+	isAdmin := h.callerIsAdmin(ctx, nil)
+	nativeEnabled := h.nativeMCPServerEnabled()
+	var activeTools []gin.H
+	existingToolNames := make(map[string]bool)
+	for _, t := range getBuiltinMCPTools() {
+		name := t["name"].(string)
+		if requiresMCPAdmin(name) && !isAdmin {
+			continue
+		}
+		if nativeEnabled && (h.repo == nil || h.repo.IsToolEnabled(name)) {
+			activeTools = append(activeTools, t)
+			existingToolNames[name] = true
+		}
+	}
+	if h.repo == nil {
+		return activeTools
+	}
+	servers, err := h.repo.ListMCPServers()
+	if err != nil {
+		return activeTools
+	}
+	for _, srv := range servers {
+		if !srv.Enabled {
+			continue
+		}
+		for _, tName := range srv.Tools {
+			if requiresMCPAdmin(tName) && !isAdmin {
+				continue
+			}
+			if !existingToolNames[tName] && (!builtinMCPToolSet[tName] || nativeEnabled) {
+				existingToolNames[tName] = true
+				activeTools = append(activeTools, gin.H{
+					"name":        tName,
+					"description": fmt.Sprintf("MCP tool %s provided by server %s", tName, srv.Name),
+					"inputSchema": gin.H{
+						"type":       "object",
+						"properties": gin.H{},
+					},
+				})
+			}
+		}
+	}
+	return activeTools
 }

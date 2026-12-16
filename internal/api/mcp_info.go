@@ -30,14 +30,12 @@ func (h *MCPHandler) HandleMCPInfo(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"server": gin.H{
-			"name":    "AI路由器",
-			"version": "1.0.0",
-			// D-10: rendered from the negotiation table so this block, /v1 and the
-			// protocol handshake can never advertise different revisions.
+			"name":               "Airoute",
+			"version":            "1.0.0",
 			"protocol":           "mcp/" + mcpDefaultProtocolVersion,
 			"supported_versions": mcpSupportedVersions,
 			"architecture":       "stateless-http",
-			"description":        "AI路由器 - Model Context Protocol (MCP " + mcpDefaultProtocolVersion + " 无状态标准) 与扩展广场",
+			"description":        "Airoute Model Context Protocol (MCP " + mcpDefaultProtocolVersion + " stateless) gateway and extension hub",
 			"mcp_enabled":        mcpEnabled,
 			"enabled_skills":     enabledSkills,
 		},

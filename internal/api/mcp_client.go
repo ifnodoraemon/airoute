@@ -100,8 +100,22 @@ func mcpCallContext(parent context.Context) (context.Context, context.CancelFunc
 }
 
 // mcpClientHTTPClient is shared between transports so connections to the same
-// server are reused. Deadlines come from the request context.
-var mcpClientHTTPClient = &http.Client{}
+// server are reused. Deadlines come from the request context. Cross-origin
+// redirects are rejected to prevent SSRF via malicious redirect targets.
+var mcpClientHTTPClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if len(via) > 0 {
+			origin := via[0].URL
+			if !strings.EqualFold(req.URL.Scheme, origin.Scheme) || !strings.EqualFold(req.URL.Host, origin.Host) {
+				return fmt.Errorf("refusing cross-origin redirect from %s://%s to %s://%s", origin.Scheme, origin.Host, req.URL.Scheme, req.URL.Host)
+			}
+		}
+		return nil
+	},
+}
 
 // mcpBuildRequest renders a JSON-RPC request. A zero id makes it a notification.
 func mcpBuildRequest(id int64, method string, params interface{}) ([]byte, error) {

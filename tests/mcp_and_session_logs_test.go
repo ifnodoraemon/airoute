@@ -57,7 +57,7 @@ func TestMCPServerAndSessionLogs(t *testing.T) {
 		err := json.Unmarshal(resp.Body.Bytes(), &body)
 		require.NoError(t, err)
 		server := body["server"].(map[string]interface{})
-		assert.Equal(t, "AI路由器", server["name"])
+		assert.Equal(t, "Airoute", server["name"])
 		assert.Equal(t, "mcp/2026-07-28", server["protocol"])
 		assert.Contains(t, body, "endpoints")
 		assert.Contains(t, body, "configs")
@@ -86,7 +86,7 @@ func TestMCPServerAndSessionLogs(t *testing.T) {
 		result := res["result"].(map[string]interface{})
 		assert.Equal(t, "2026-07-28", result["protocolVersion"])
 		serverInfo := result["serverInfo"].(map[string]interface{})
-		assert.Equal(t, "AI路由器", serverInfo["name"])
+		assert.Equal(t, "Airoute", serverInfo["name"])
 	})
 
 	t.Run("POST /mcp/messages tools/list", func(t *testing.T) {

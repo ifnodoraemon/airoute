@@ -28,7 +28,7 @@ func getBuiltinMCPTools() []gin.H {
 		tool("airoute_search_skills",
 			"Progressive Stage 1 (Search & Discovery): Search available Agent skills by keywords or category to find relevant capabilities without context bloat",
 			gin.H{
-				"query":    prop("string", "Keyword to search across skill names, descriptions, or tool names (e.g. '治理', '脱敏', 'SQL', 'search')"),
+				"query":    prop("string", "Keyword to search across skill names, descriptions, or tool names (e.g. 'governance', 'redact', 'SQL', 'search')"),
 				"category": prop("string", "Optional category filter: ops, search, security, dev, prompt, agent"),
 			},
 			nil),
@@ -54,13 +54,6 @@ func getBuiltinMCPTools() []gin.H {
 				"modality": prop("string", "Optional modality filter: chat, images, audio_speech, audio_transcription, videos, embeddings, rerank"),
 			},
 			nil),
-		tool("airoute_deep_search",
-			"Perform multi-source real-time web deep search and structured knowledge extraction with citations",
-			gin.H{
-				"query":       prop("string", "Search query or research question to search across the web"),
-				"max_results": prop("integer", "Max number of citations to retrieve (default 5)"),
-			},
-			[]string{"query"}),
 		tool("airoute_data_redact",
 			"Detect and mask sensitive data (mobile phones, national ID, bank cards, API keys, emails, secrets) for enterprise compliance",
 			gin.H{
@@ -81,13 +74,6 @@ func getBuiltinMCPTools() []gin.H {
 				"task_type": prop("string", "Optional task category: coding, analysis, creative, roleplay, extractor"),
 			},
 			[]string{"prompt"}),
-		tool("airoute_recommend_model",
-			"Intelligently recommend optimal models and routing channel based on task nature, latency, cost, and modality",
-			gin.H{
-				"task_description": prop("string", "Detailed description of the AI task to be performed"),
-				"priority":         prop("string", "Optimization priority: quality (deep reasoning), speed (low latency), cost (budget friendly)"),
-			},
-			[]string{"task_description"}),
 		tool("airoute_query_logs",
 			"Query request audit logs, token consumption, and session history from Airoute",
 			gin.H{

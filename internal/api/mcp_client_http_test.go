@@ -412,3 +412,38 @@ func TestExecuteDynamicMCPToolLegacySSE(t *testing.T) {
 		t.Fatalf("text = %q, want dynamic-sse-ok", text)
 	}
 }
+
+func TestResolveMCPEndpointURLRejectsCrossOrigin(t *testing.T) {
+	if _, err := resolveMCPEndpointURL("https://mcp.example.com/sse", "http://169.254.169.254/latest/meta-data"); err == nil {
+		t.Fatal("expected cross-origin endpoint event URL to be rejected")
+	}
+	if _, err := resolveMCPEndpointURL("https://mcp.example.com/sse", "https://evil.example.com/messages"); err == nil {
+		t.Fatal("expected different-host endpoint event URL to be rejected")
+	}
+	got, err := resolveMCPEndpointURL("https://mcp.example.com/sse", "/messages?sessionId=1")
+	if err != nil || got != "https://mcp.example.com/messages?sessionId=1" {
+		t.Fatalf("same-origin relative URL failed: got=%q err=%v", got, err)
+	}
+}
+
+func TestStreamableHTTPRejectsCrossOriginRedirect(t *testing.T) {
+	targetHits := 0
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/secret", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+
+	_, _, err := callStreamableHTTPMCPTool(context.Background(), redirector.URL, "echo", nil)
+	if err == nil {
+		t.Fatal("expected cross-origin redirect to be rejected")
+	}
+	if targetHits != 0 {
+		t.Fatalf("redirect target was hit %d time(s), want 0", targetHits)
+	}
+}

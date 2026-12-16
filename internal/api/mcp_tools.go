@@ -20,11 +20,12 @@ var mcpSafeTables = map[string]bool{
 
 var (
 	mcpSQLIdentRe         = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	mcpSQLFromJoinRe      = regexp.MustCompile(`(?i)\b(?:from|join)\s+([A-Za-z_][A-Za-z0-9_."]*)`)
+	mcpSQLFromJoinRe      = regexp.MustCompile("(?i)\\b(?:from|join)\\s+([\"`]?[A-Za-z_][A-Za-z0-9_.\"`]*)")
 	mcpSQLCTENameRe       = regexp.MustCompile(`(?i)(?:\bwith\b|,)\s+(?:recursive\s+)?([a-z_][a-z0-9_]*)\s*(?:\([^)]*\))?\s+as\s*\(`)
 	mcpSQLLineCommentRe   = regexp.MustCompile(`--[^\n]*`)
 	mcpSQLBlockCommentRe  = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	mcpSQLSensitiveTables = regexp.MustCompile(`(?i)\b(channels|api_keys|users|redemption_codes|verification_codes|recharge_orders|system_skills|system_mcp_servers|system_settings|sqlite_master|sqlite_schema|pg_tables|pg_catalog|information_schema|pg_shadow|pg_user|pg_authid)\b`)
+	mcpSQLSensitiveTables = regexp.MustCompile(`(?i)\b(channels|api_keys|users|redemption_codes|verification_codes|recharge_orders|system_skills|system_mcp_servers|system_settings|request_traces|response_contexts|native_states|stripe_events|payment_adjustments|billing_reservations|billing_settlements|billing_usage_journal|supplier_costs|model_routes|oauth_identities|video_tasks|announcements|notifications|notification_reads|gateway_instances|schema_migrations|sqlite_master|sqlite_schema|pg_tables|pg_catalog|information_schema|pg_shadow|pg_user|pg_authid)\b`)
+	mcpSQLDeniedFuncsRe   = regexp.MustCompile(`(?i)\b(database_to_xml|schema_to_xml|table_to_xml|query_to_xml|cursor_to_xml|database_to_xmlschema|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|lo_get|dblink|current_setting|set_config|load_extension|fts3_tokenizer)\b`)
 )
 
 // mcpSQLDeniedKeywords are rejected anywhere in a statement, not only at the
@@ -81,19 +82,26 @@ func (h *MCPHandler) callerIsAdmin(ctx context.Context, args map[string]interfac
 	return h.callerIsAdminForKey(key)
 }
 
-// adminOnlyMCPTools are the agent-facing tools whose payload is gateway
-// infrastructure rather than tenant data: channel inventory (names, types,
-// breaker state, priority, weights) and the model→provider topology. Exposing
-// them to every API key let any tenant enumerate the upstream fleet and probe it
-// (A16).
-var adminOnlyMCPTools = map[string]bool{
-	"airoute_cluster_status": true,
-	"airoute_model_topology": true,
+// tenantMCPTools are the tools any authenticated API key may call. Every other
+// tool - infrastructure disclosure, SQL reflection, and every tool served by an
+// external MCP server - requires a gateway administrator.
+var tenantMCPTools = map[string]bool{
+	"airoute_search_skills":      true,
+	"airoute_inspect_skill":      true,
+	"airoute_get_skill_manifest": true,
+	"airoute_data_redact":        true,
+	"airoute_sql_security_check": true,
+	"airoute_optimize_prompt":    true,
+	"airoute_query_logs":         true,
+	"airoute_chat":               true,
+	"airoute_get_current_time":   true,
+	"airoute_calc_eval":          true,
+	"sequentialthinking":         true,
 }
 
-// isAdminOnlyMCPTool reports whether a tool requires gateway-admin authority.
-func isAdminOnlyMCPTool(name string) bool {
-	return adminOnlyMCPTools[name]
+// requiresMCPAdmin reports whether a tool requires gateway-admin authority.
+func requiresMCPAdmin(name string) bool {
+	return !tenantMCPTools[name]
 }
 
 // callerIsAdminForKey resolves admin authority for a raw API key, which is how
@@ -163,30 +171,127 @@ func validateMCPReadQuery(query string) (string, error) {
 			return "", fmt.Errorf("query contains disallowed keyword")
 		}
 	}
+	if mcpSQLDeniedFuncsRe.MatchString(statement) {
+		return "", fmt.Errorf("query contains disallowed function")
+	}
 	if name := mcpSQLSensitiveTables.FindString(statement); name != "" {
 		return "", fmt.Errorf("table '%s' is not available to MCP SQL tools", strings.ToLower(name))
 	}
+	if hasFromCommaJoin(statement) {
+		return "", fmt.Errorf("comma joins are not allowed; use explicit JOIN")
+	}
+	if err := validateMCPTableRefs(statement); err != nil {
+		return "", err
+	}
+	return statement, nil
+}
 
+func validateMCPTableRefs(statement string) error {
 	refs := mcpSQLFromJoinRe.FindAllStringSubmatch(statement, -1)
 	if len(refs) == 0 {
-		return "", fmt.Errorf("query must read from an allowlisted table")
+		return fmt.Errorf("query must read from an allowlisted table")
 	}
 	// Common table expressions defined by the query itself are allowed as read
-	// sources, but every table their bodies read is still checked against the
-	// allowlist below (and sensitive names are rejected anywhere up front).
+	// sources, while every table their bodies read is checked below.
 	cteNames := map[string]bool{}
 	for _, m := range mcpSQLCTENameRe.FindAllStringSubmatch(statement, -1) {
 		cteNames[strings.ToLower(m[1])] = true
 	}
 	for _, m := range refs {
-		name := strings.ToLower(strings.Trim(m[1], `".`))
+		name := strings.ToLower(strings.Trim(m[1], "\"`."))
 		if idx := strings.LastIndex(name, "."); idx >= 0 {
-			name = name[idx+1:]
+			name = strings.Trim(name[idx+1:], "\"`")
 		}
 		if !mcpSafeTables[name] && !cteNames[name] {
-			return "", fmt.Errorf("table '%s' is not available to MCP SQL tools", name)
+			return fmt.Errorf("table '%s' is not available to MCP SQL tools", name)
 		}
 	}
+	return nil
+}
 
-	return clean, nil
+// hasFromCommaJoin rejects implicit comma joins inside any FROM clause at any
+// parenthesis depth after blanking single-quoted SQL string literals.
+func hasFromCommaJoin(statement string) bool {
+	cleaned := stripSQLSingleQuotedStrings(statement)
+	return checkFromCommaAtDepth(cleaned)
+}
+
+func stripSQLSingleQuotedStrings(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	inSingle := false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if inSingle {
+			if ch == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
+					i++
+					continue
+				}
+				inSingle = false
+			}
+			b.WriteByte(' ')
+			continue
+		}
+		if ch == '\'' {
+			inSingle = true
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
+}
+
+func checkFromCommaAtDepth(s string) bool {
+	var top strings.Builder
+	depth := 0
+	subStart := -1
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			if depth == 0 {
+				subStart = i + 1
+				top.WriteByte(' ')
+			}
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+				if depth == 0 && subStart >= 0 {
+					if checkFromCommaAtDepth(s[subStart:i]) {
+						return true
+					}
+					subStart = -1
+				}
+			}
+		default:
+			if depth == 0 {
+				top.WriteByte(s[i])
+			}
+		}
+	}
+	return hasTopLevelFromComma(top.String())
+}
+
+func hasTopLevelFromComma(s string) bool {
+	tokens := strings.FieldsFunc(strings.ToUpper(s), func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+	inFrom := false
+	for _, raw := range tokens {
+		tok := strings.TrimRight(raw, ",")
+		switch tok {
+		case "FROM":
+			inFrom = true
+			continue
+		case "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "OFFSET", "UNION", "INTERSECT", "EXCEPT", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "NATURAL", "ON", "USING", "WINDOW", "FETCH":
+			inFrom = false
+			continue
+		}
+		if inFrom && strings.Contains(raw, ",") {
+			return true
+		}
+	}
+	return false
 }

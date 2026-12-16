@@ -103,7 +103,7 @@ func (h *MCPHandler) executeOpsTools(ctx context.Context, name string, args map[
 				return string(b), false, true
 			}
 		}
-		return `[{"model":"deepseek-chat","modality":"chat","providers":2},{"model":"deepseek-reasoner","modality":"chat","providers":2},{"model":"gpt-4o","modality":"chat","providers":1}]`, false, true
+		return `[]`, false, true
 
 	case "airoute_query_logs":
 		if h.repo == nil {

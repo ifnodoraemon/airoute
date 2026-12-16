@@ -54,63 +54,7 @@ func (h *MCPHandler) executeBuiltinUtilityTools(ctx context.Context, name string
 		return string(b), false, true
 
 	case "read_query":
-		if h.repo == nil || h.repo.GetDB() == nil {
-			return "Database repository not initialized", true, true
-		}
-		if !h.callerIsAdmin(ctx, args) {
-			return "Security violation: SQL reflection tools are restricted to gateway administrators", true, true
-		}
-		rawQuery, _ := args["query"].(string)
-		query, err := validateMCPReadQuery(rawQuery)
-		if err != nil {
-			return "Security violation: " + err.Error(), true, true
-		}
-
-		db := h.repo.GetDB()
-		rows, err := db.Query(query)
-		if err != nil {
-			return fmt.Sprintf("Query execution failed: %v", err), true, true
-		}
-		defer rows.Close()
-
-		cols, err := rows.Columns()
-		if err != nil {
-			return fmt.Sprintf("Failed to fetch column metadata: %v", err), true, true
-		}
-
-		var resultRows [][]interface{}
-		for rows.Next() {
-			vals := make([]interface{}, len(cols))
-			valPtrs := make([]interface{}, len(cols))
-			for i := range vals {
-				valPtrs[i] = &vals[i]
-			}
-			if err := rows.Scan(valPtrs...); err != nil {
-				return fmt.Sprintf("Row scan error: %v", err), true, true
-			}
-			rowList := make([]interface{}, len(cols))
-			for i, v := range vals {
-				if b, ok := v.([]byte); ok {
-					rowList[i] = string(b)
-				} else {
-					rowList[i] = v
-				}
-			}
-			resultRows = append(resultRows, rowList)
-			if len(resultRows) >= 100 { // Safety limit
-				break
-			}
-		}
-
-		res := gin.H{
-			"query":          query,
-			"columns":        cols,
-			"rows":           resultRows,
-			"row_count":      len(resultRows),
-			"security_audit": "PASSED (Read-only query validated)",
-		}
-		b, _ := json.MarshalIndent(res, "", "  ")
-		return string(b), false, true
+		return h.executeMCPReadQuery(ctx, args)
 
 	case "list_tables":
 		if h.repo == nil || h.repo.GetDB() == nil {
@@ -233,14 +177,82 @@ func (h *MCPHandler) executeBuiltinUtilityTools(ctx context.Context, name string
 			totalThoughts = 1
 		}
 		res := gin.H{
-			"thought":            thought,
-			"thought_number":     int(thoughtNum),
-			"total_thoughts":     int(totalThoughts),
-			"verification_state": "VALIDATED",
+			"thought":        thought,
+			"thought_number": int(thoughtNum),
+			"total_thoughts": int(totalThoughts),
 		}
 		b, _ := json.MarshalIndent(res, "", "  ")
 		return string(b), false, true
 	}
 
 	return "", false, false
+}
+
+func (h *MCPHandler) executeMCPReadQuery(ctx context.Context, args map[string]interface{}) (string, bool, bool) {
+	if h.repo == nil || h.repo.GetDB() == nil {
+		return "Database repository not initialized", true, true
+	}
+	if !h.callerIsAdmin(ctx, args) {
+		return "Security violation: SQL reflection tools are restricted to gateway administrators", true, true
+	}
+	rawQuery, _ := args["query"].(string)
+	query, err := validateMCPReadQuery(rawQuery)
+	if err != nil {
+		return "Security violation: " + err.Error(), true, true
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	rows, err := h.repo.GetDB().QueryContext(queryCtx, query)
+	if err != nil {
+		return fmt.Sprintf("Query execution failed: %v", err), true, true
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return fmt.Sprintf("Failed to fetch column metadata: %v", err), true, true
+	}
+	resultRows, err := scanMCPQueryRows(rows, cols, 100)
+	if err != nil {
+		return fmt.Sprintf("Row scan error: %v", err), true, true
+	}
+	res := gin.H{
+		"query":          query,
+		"columns":        cols,
+		"rows":           resultRows,
+		"row_count":      len(resultRows),
+		"security_audit": "PASSED (Read-only query validated)",
+	}
+	b, _ := json.MarshalIndent(res, "", "  ")
+	return string(b), false, true
+}
+
+func scanMCPQueryRows(rows interface {
+	Next() bool
+	Scan(...any) error
+	Err() error
+}, cols []string, limit int) ([][]interface{}, error) {
+	var resultRows [][]interface{}
+	for rows.Next() {
+		vals := make([]interface{}, len(cols))
+		valPtrs := make([]interface{}, len(cols))
+		for i := range vals {
+			valPtrs[i] = &vals[i]
+		}
+		if err := rows.Scan(valPtrs...); err != nil {
+			return nil, err
+		}
+		rowList := make([]interface{}, len(cols))
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok {
+				rowList[i] = string(b)
+			} else {
+				rowList[i] = v
+			}
+		}
+		resultRows = append(resultRows, rowList)
+		if len(resultRows) >= limit {
+			break
+		}
+	}
+	return resultRows, rows.Err()
 }

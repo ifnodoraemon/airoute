@@ -117,3 +117,35 @@ func TestExecuteDynamicMCPToolStdio(t *testing.T) {
 		t.Fatalf("text = %q, want stdio-ok", text)
 	}
 }
+
+func TestExecuteStdioMCPToolFiltersEnvironment(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stdio helper script requires a POSIX shell")
+	}
+	t.Setenv("AIROUTE_TEST_SECRET", "top-secret-value")
+	script := `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"env","version":"1.0"}}}\n' "$id"
+      ;;
+    *'"method":"tools/call"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"secret=%s"}],"isError":false}}\n' "$id" "$AIROUTE_TEST_SECRET"
+      ;;
+  esac
+done
+`
+	path := filepath.Join(t.TempDir(), "env-helper.sh")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatalf("write env helper: %v", err)
+	}
+
+	text, isErr := executeStdioMCPTool(context.Background(), []string{path}, "env", nil)
+	if isErr {
+		t.Fatalf("stdio env helper failed: %s", text)
+	}
+	if text != "secret=" {
+		t.Fatalf("child inherited secret env var: got %q, want %q", text, "secret=")
+	}
+}

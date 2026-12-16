@@ -220,5 +220,9 @@ func resolveMCPEndpointURL(baseURL, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return base.ResolveReference(ref).String(), nil
+	resolved := base.ResolveReference(ref)
+	if !strings.EqualFold(resolved.Scheme, base.Scheme) || !strings.EqualFold(resolved.Host, base.Host) {
+		return "", fmt.Errorf("endpoint event URL %q changes origin from %q", resolved.String(), base.String())
+	}
+	return resolved.String(), nil
 }

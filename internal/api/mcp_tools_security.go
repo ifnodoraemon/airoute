@@ -74,34 +74,34 @@ func (h *MCPHandler) executeSecurityTools(_ context.Context, name string, args m
 		riskLevel := "SAFE"
 
 		if (strings.Contains(upper, "DELETE") || strings.Contains(upper, "UPDATE")) && !strings.Contains(upper, "WHERE") {
-			issues = append(issues, "致命风险：DELETE 或 UPDATE 操作缺少 WHERE 条件，将导致整表全量数据被擦除或篡改！")
+			issues = append(issues, "Critical: DELETE or UPDATE statement is missing a WHERE clause and may modify or erase the entire table.")
 			riskLevel = "CRITICAL"
 		}
 		if strings.Contains(upper, "DROP TABLE") || strings.Contains(upper, "DROP DATABASE") || strings.Contains(upper, "TRUNCATE") {
-			issues = append(issues, "高危拦截：检测到不可逆的 DDL 结构破坏性指令 (DROP / TRUNCATE)！")
+			issues = append(issues, "Critical: irreversible destructive DDL statement detected (DROP / TRUNCATE).")
 			riskLevel = "CRITICAL"
 		}
 		if strings.Contains(upper, "XP_CMDSHELL") || strings.Contains(upper, "EXEC(") || strings.Contains(upper, "INTO OUTFILE") {
-			issues = append(issues, "高危拦截：检测到潜在命令执行或文件外泄注入特征！")
+			issues = append(issues, "Critical: potential command execution or file exfiltration pattern detected.")
 			riskLevel = "CRITICAL"
 		}
 		if strings.Contains(upper, "' OR '1'='1") || strings.Contains(upper, "' OR 1=1") || strings.Contains(upper, "UNION SELECT") {
-			issues = append(issues, "高危拦截：检测到经典恒真条件 SQL 注入或联合查询绕过特征！")
+			issues = append(issues, "Critical: classic tautology SQL injection or UNION SELECT bypass pattern detected.")
 			riskLevel = "CRITICAL"
 		}
 
 		if strings.HasPrefix(upper, "SELECT") && strings.Contains(upper, "*") && !strings.Contains(upper, "LIMIT") && !strings.Contains(upper, "WHERE") {
-			issues = append(issues, "中度警告：SELECT * 全表查询未声明 WHERE 过滤或 LIMIT 截断，可能引发海量数据读取导致内存溢出。")
+			issues = append(issues, "Warning: SELECT * query has neither a WHERE filter nor a LIMIT clause and may trigger a full-table scan.")
 			if riskLevel == "SAFE" {
 				riskLevel = "WARNING"
 			}
 		}
 
-		rec := "该 SQL 语句未检测到高危安全隐患，可安全提交执行。"
+		rec := "No high-risk SQL patterns were detected."
 		if riskLevel == "CRITICAL" {
-			rec = "强烈建议立即拦截并驳回该 SQL 执行请求！必须增加严格的主键/索引 WHERE 条件或废弃破坏性 DDL。"
+			rec = "Reject this SQL statement. Add a strict WHERE clause or remove destructive DDL before executing."
 		} else if riskLevel == "WARNING" {
-			rec = "建议改写为指定列名（避免 SELECT *），并显式追加 LIMIT 限制以防全表扫描慢查询。"
+			rec = "Select explicit columns instead of SELECT * and add a LIMIT clause to avoid unbounded table scans."
 		}
 
 		res := gin.H{
