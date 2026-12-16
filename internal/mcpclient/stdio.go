@@ -1,4 +1,4 @@
-package api
+package mcpclient
 
 import (
 	"bufio"
@@ -66,16 +66,50 @@ func executeStdioMCPTool(ctx context.Context, cmdParts []string, toolName string
 	if len(cmdParts) == 0 || strings.TrimSpace(cmdParts[0]) == "" {
 		return "MCP stdio server command is empty", true
 	}
-
 	callCtx, cancel := mcpCallContext(ctx)
 	defer cancel()
 
-	cmd := exec.CommandContext(callCtx, cmdParts[0], cmdParts[1:]...)
+	proc, errText := startStdioProcess(callCtx, cmdParts, environment...)
+	if errText != "" {
+		return errText, true
+	}
+	waited := false
+	defer func() {
+		_ = proc.stdin.Close()
+		if !waited {
+			_ = proc.cmd.Process.Kill()
+			_ = proc.cmd.Wait()
+		}
+	}()
+
+	callResp, errText := runStdioRPC(proc.stdin, bufio.NewReaderSize(proc.stdout, 64<<10), proc.stderr, toolName, args)
+	if errText != "" {
+		return errText, true
+	}
+	waited = true
+	if reapErr := reapStdioProcess(callCtx, proc); reapErr != "" {
+		return reapErr, true
+	}
+	if callResp.Error != nil {
+		return mcpRPCErrorText(callResp.Error), true
+	}
+	return mcpParseToolResult(callResp.Result)
+}
+
+type stdioProcess struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	stdout io.ReadCloser
+	stderr *mcpStdioStderrBuffer
+}
+
+func startStdioProcess(ctx context.Context, cmdParts []string, environment ...string) (*stdioProcess, string) {
+	cmd := exec.CommandContext(ctx, cmdParts[0], cmdParts[1:]...)
 	cmd.Env = mcpStdioBaseEnv()
 	if len(environment) > 0 {
 		env, err := model.ParseMCPEnv(environment[0])
 		if err != nil {
-			return err.Error(), true
+			return nil, err.Error()
 		}
 		for key, value := range env {
 			cmd.Env = append(cmd.Env, key+"="+value)
@@ -83,91 +117,70 @@ func executeStdioMCPTool(ctx context.Context, cmdParts []string, toolName string
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Sprintf("Stdio process setup error: %v", err), true
+		return nil, fmt.Sprintf("Stdio process setup error: %v", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Sprintf("Stdio process setup error: %v", err), true
+		return nil, fmt.Sprintf("Stdio process setup error: %v", err)
 	}
 	stderr := newMCPStdioStderrBuffer(64 << 10)
 	cmd.Stderr = stderr
-
 	if err := cmd.Start(); err != nil {
-		return fmt.Sprintf("Stdio process execution error: %v", err), true
+		return nil, fmt.Sprintf("Stdio process execution error: %v", err)
 	}
+	return &stdioProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr}, ""
+}
 
-	waited := false
-	defer func() {
-		_ = stdin.Close()
-		if !waited {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	}()
-
-	reader := bufio.NewReaderSize(stdout, 64<<10)
-
-	// 1. initialize
+func runStdioRPC(stdin io.Writer, reader *bufio.Reader, stderr *mcpStdioStderrBuffer, toolName string, args map[string]interface{}) (*mcpClientResponse, string) {
 	initID := mcpNextClientID()
 	initPayload, err := mcpBuildRequest(initID, "initialize", mcpInitializePayload())
 	if err != nil {
-		return fmt.Sprintf("Failed to serialize MCP initialize request: %v", err), true
+		return nil, fmt.Sprintf("Failed to serialize MCP initialize request: %v", err)
 	}
 	if err := mcpWriteStdioLine(stdin, initPayload); err != nil {
-		return fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String()), true
+		return nil, fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String())
 	}
 	initResp, err := mcpReadStdioResponse(reader, initID)
 	if err != nil {
-		return fmt.Sprintf("Stdio MCP server did not complete initialize: %v, stderr: %s", err, stderr.String()), true
+		return nil, fmt.Sprintf("Stdio MCP server did not complete initialize: %v, stderr: %s", err, stderr.String())
 	}
 	if initResp.Error != nil {
-		return mcpRPCErrorText(initResp.Error), true
+		return nil, mcpRPCErrorText(initResp.Error)
 	}
-
-	// 2. notifications/initialized
 	notifyPayload, err := mcpBuildRequest(0, "notifications/initialized", nil)
 	if err != nil {
-		return fmt.Sprintf("Failed to serialize MCP initialized notification: %v", err), true
+		return nil, fmt.Sprintf("Failed to serialize MCP initialized notification: %v", err)
 	}
 	if err := mcpWriteStdioLine(stdin, notifyPayload); err != nil {
-		return fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String()), true
+		return nil, fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String())
 	}
-
-	// 3. tools/call
 	callID := mcpNextClientID()
 	callPayload, err := mcpBuildRequest(callID, "tools/call", mcpToolsCallPayload(toolName, args))
 	if err != nil {
-		return fmt.Sprintf("Failed to serialize MCP tools/call request: %v", err), true
+		return nil, fmt.Sprintf("Failed to serialize MCP tools/call request: %v", err)
 	}
 	if err := mcpWriteStdioLine(stdin, callPayload); err != nil {
-		return fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String()), true
+		return nil, fmt.Sprintf("Stdio process is not writable: %v, stderr: %s", err, stderr.String())
 	}
 	callResp, err := mcpReadStdioResponse(reader, callID)
 	if err != nil {
-		return fmt.Sprintf("Stdio MCP server did not answer tools/call: %v, stderr: %s", err, stderr.String()), true
+		return nil, fmt.Sprintf("Stdio MCP server did not answer tools/call: %v, stderr: %s", err, stderr.String())
 	}
+	return callResp, ""
+}
 
-	// Close stdin and reap the child so no zombie or held pipe is left behind.
-	_ = stdin.Close()
+func reapStdioProcess(ctx context.Context, proc *stdioProcess) string {
+	_ = proc.stdin.Close()
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- proc.cmd.Wait() }()
 	select {
 	case <-done:
-		// A server may exit non-zero after answering; the reply we already have
-		// is still valid, so the exit status is not itself a tool failure.
-		waited = true
-	case <-callCtx.Done():
-		_ = cmd.Process.Kill()
+		return ""
+	case <-ctx.Done():
+		_ = proc.cmd.Process.Kill()
 		<-done
-		waited = true
-		return fmt.Sprintf("Stdio MCP server timed out: %v", callCtx.Err()), true
+		return fmt.Sprintf("Stdio MCP server timed out: %v", ctx.Err())
 	}
-
-	if callResp.Error != nil {
-		return mcpRPCErrorText(callResp.Error), true
-	}
-	text, isErr := mcpParseToolResult(callResp.Result)
-	return text, isErr
 }
 
 // mcpStdioBaseEnv passes only minimal runtime environment variables to child

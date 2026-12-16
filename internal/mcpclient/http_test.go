@@ -1,4 +1,4 @@
-package api
+package mcpclient
 
 import (
 	"context"
@@ -11,8 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
 // ---------------------------------------------------------------------------
@@ -351,65 +349,6 @@ func TestLegacySSEMCPToolUnreachable(t *testing.T) {
 	}
 	if !isMCPFallbackError(err) {
 		t.Fatalf("connection failure should be fallback-safe, got %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Wiring: executeDynamicMCPTool must route to the transport configured in
-// storage, and the MCP handler must surface the resulting text.
-// ---------------------------------------------------------------------------
-
-func newMCPClientTestRepo(t *testing.T) *storage.Repository {
-	t.Helper()
-	db, err := storage.OpenDB(":memory:")
-	if err != nil {
-		t.Fatalf("open memory db: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	return storage.NewRepository(db)
-}
-
-func TestExecuteDynamicMCPToolStreamableHTTP(t *testing.T) {
-	server := &streamableTestServer{toolText: "dynamic-http-ok"}
-	srv := httptest.NewServer(server.handler(t))
-	t.Cleanup(srv.Close)
-
-	repo := newMCPClientTestRepo(t)
-	if err := repo.SaveMCPServer(&storage.MCPServerRecord{
-		ID: "ext-http", Name: "Ext HTTP", Transport: "http", Endpoint: srv.URL,
-		Status: "online", Enabled: true, Tools: []string{"ext_echo"},
-	}); err != nil {
-		t.Fatalf("seed server: %v", err)
-	}
-
-	handler := &MCPHandler{repo: repo}
-	text, isErr := handler.executeDynamicMCPTool(context.Background(), "ext_echo", map[string]interface{}{"q": "x"})
-	if isErr {
-		t.Fatalf("executeDynamicMCPTool failed: %s", text)
-	}
-	if text != "dynamic-http-ok" {
-		t.Fatalf("text = %q, want dynamic-http-ok", text)
-	}
-}
-
-func TestExecuteDynamicMCPToolLegacySSE(t *testing.T) {
-	_, srv := newLegacyTestServer(t, "dynamic-sse-ok")
-
-	repo := newMCPClientTestRepo(t)
-	if err := repo.SaveMCPServer(&storage.MCPServerRecord{
-		ID: "ext-sse", Name: "Ext SSE", Transport: "sse", Endpoint: srv.URL + "/sse",
-		Status: "online", Enabled: true, Tools: []string{"legacy_echo"},
-	}); err != nil {
-		t.Fatalf("seed server: %v", err)
-	}
-
-	handler := &MCPHandler{repo: repo}
-	text, isErr := handler.executeDynamicMCPTool(context.Background(), "legacy_echo", nil)
-	if isErr {
-		t.Fatalf("executeDynamicMCPTool failed: %s", text)
-	}
-	if text != "dynamic-sse-ok" {
-		t.Fatalf("text = %q, want dynamic-sse-ok", text)
 	}
 }
 

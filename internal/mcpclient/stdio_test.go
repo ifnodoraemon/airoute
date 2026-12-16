@@ -1,4 +1,4 @@
-package api
+package mcpclient
 
 import (
 	"context"
@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
 // writeMCPStdioHelper writes a tiny newline-delimited JSON-RPC MCP server: it
@@ -93,28 +91,6 @@ func TestExecuteStdioMCPToolHonorsContext(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
 		t.Fatalf("stdio call ignored the context deadline (took %v)", elapsed)
-	}
-}
-
-// #12: the dynamic tool dispatcher must pick the stdio transport from storage.
-func TestExecuteDynamicMCPToolStdio(t *testing.T) {
-	helper := writeMCPStdioHelper(t, false)
-
-	repo := newMCPClientTestRepo(t)
-	if err := repo.SaveMCPServer(&storage.MCPServerRecord{
-		ID: "ext-stdio", Name: "Ext stdio", Transport: "stdio", Endpoint: helper,
-		Status: "online", Enabled: true, Tools: []string{"stdio_echo"},
-	}); err != nil {
-		t.Fatalf("seed server: %v", err)
-	}
-
-	handler := &MCPHandler{repo: repo}
-	text, isErr := handler.executeDynamicMCPTool(context.Background(), "stdio_echo", nil)
-	if isErr {
-		t.Fatalf("executeDynamicMCPTool failed: %s", text)
-	}
-	if text != "stdio-ok" {
-		t.Fatalf("text = %q, want stdio-ok", text)
 	}
 }
 

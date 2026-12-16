@@ -19,8 +19,6 @@ internal/api/inbound_anthropic.go:Handler.handleAnthropicUnary 150
 internal/api/inbound_anthropic_count_tokens.go:Handler.HandleAnthropicCountTokens 148
 internal/api/inbound_anthropic_native_stream.go:Handler.handleNativeAnthropicStream 142
 internal/api/inbound_anthropic_stream.go:Handler.handleAnthropicStream 277
-internal/api/mcp_client_legacy.go:callLegacySSEMCPTool 85
-internal/api/mcp_client_stdio.go:executeStdioMCPTool 107
 internal/api/mcp_handler.go:MCPHandler.HandleMCPMessages 88
 internal/api/mcp_rpc.go:MCPHandler.ProcessRPC 134
 internal/api/mcp_schemas.go:getBuiltinMCPTools 162

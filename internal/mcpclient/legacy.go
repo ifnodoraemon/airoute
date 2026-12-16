@@ -1,4 +1,4 @@
-package api
+package mcpclient
 
 import (
 	"bytes"
@@ -15,53 +15,63 @@ import (
 func callLegacySSEMCPTool(ctx context.Context, endpoint, toolName string, args map[string]interface{}) (string, bool, error) {
 	callCtx, cancel := mcpCallContext(ctx)
 	defer cancel()
-
-	getReq, err := http.NewRequestWithContext(callCtx, http.MethodGet, endpoint, nil)
+	resp, stream, postURL, err := openLegacySSEStream(callCtx, endpoint)
 	if err != nil {
-		return "", true, fmt.Errorf("failed to initialize HTTP request to '%s': %w", endpoint, err)
+		return "", true, err
+	}
+	defer resp.Body.Close()
+	defer stream.close()
+	return runLegacySSESession(callCtx, endpoint, postURL, toolName, args, stream)
+}
+
+func openLegacySSEStream(ctx context.Context, endpoint string) (*http.Response, *mcpSSEStream, string, error) {
+	getReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("failed to initialize HTTP request to '%s': %w", endpoint, err)
 	}
 	getReq.Header.Set("Accept", "text/event-stream")
 	getReq.Header.Set("User-Agent", "Airoute-MCP-Client/"+mcpClientVersion)
 
 	resp, err := mcpClientHTTPClient.Do(getReq)
 	if err != nil {
-		return "", true, mcpFallbackError("%v", mcpTransportError(endpoint, err))
+		return nil, nil, "", mcpFallbackError("%v", mcpTransportError(endpoint, err))
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
+		resp.Body.Close()
 		if mcpFallbackStatus(resp.StatusCode) {
-			return "", true, mcpFallbackError("upstream MCP server '%s' is not an SSE endpoint (HTTP %d)", endpoint, resp.StatusCode)
+			return nil, nil, "", mcpFallbackError("upstream MCP server '%s' is not an SSE endpoint (HTTP %d)", endpoint, resp.StatusCode)
 		}
-		return "", true, fmt.Errorf("upstream MCP server '%s' returned HTTP %d", endpoint, resp.StatusCode)
+		return nil, nil, "", fmt.Errorf("upstream MCP server '%s' returned HTTP %d", endpoint, resp.StatusCode)
 	}
 
 	stream := newMCPSSEStream(resp.Body)
-	defer stream.close()
-
-	// The first event must advertise the message endpoint. Servers that answer
-	// JSON here are streamable-HTTP servers, so falling back is safe.
-	postURL := ""
-	for postURL == "" {
-		event, err := stream.next(callCtx)
+	for {
+		event, err := stream.next(ctx)
 		if err != nil {
-			return "", true, mcpFallbackError("MCP server '%s' did not advertise a legacy SSE endpoint: %v", endpoint, err)
+			stream.close()
+			resp.Body.Close()
+			return nil, nil, "", mcpFallbackError("MCP server '%s' did not advertise a legacy SSE endpoint: %v", endpoint, err)
 		}
 		if event.Event != "endpoint" {
 			continue
 		}
-		postURL, err = resolveMCPEndpointURL(endpoint, event.Data)
+		postURL, err := resolveMCPEndpointURL(endpoint, event.Data)
 		if err != nil {
-			return "", true, fmt.Errorf("MCP server '%s' sent an invalid endpoint event: %w", endpoint, err)
+			stream.close()
+			resp.Body.Close()
+			return nil, nil, "", fmt.Errorf("MCP server '%s' sent an invalid endpoint event: %w", endpoint, err)
 		}
+		return resp, stream, postURL, nil
 	}
+}
 
-	// 1. initialize
+func runLegacySSESession(ctx context.Context, endpoint, postURL, toolName string, args map[string]interface{}, stream *mcpSSEStream) (string, bool, error) {
 	initID := mcpNextClientID()
 	payload, err := mcpBuildRequest(initID, "initialize", mcpInitializePayload())
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP initialize request: %w", err)
 	}
-	initResp, err := legacyPostExchange(callCtx, postURL, payload, initID, stream)
+	initResp, err := legacyPostExchange(ctx, postURL, payload, initID, stream)
 	if err != nil {
 		return "", true, err
 	}
@@ -71,23 +81,19 @@ func callLegacySSEMCPTool(ctx context.Context, endpoint, toolName string, args m
 	if len(initResp.Result) == 0 {
 		return "", true, fmt.Errorf("MCP server '%s' returned an empty initialize result", endpoint)
 	}
-
-	// 2. notifications/initialized
 	notifyPayload, err := mcpBuildRequest(0, "notifications/initialized", nil)
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP initialized notification: %w", err)
 	}
-	if err := legacyPostNotify(callCtx, postURL, notifyPayload); err != nil {
+	if err := legacyPostNotify(ctx, postURL, notifyPayload); err != nil {
 		return "", true, err
 	}
-
-	// 3. tools/call
 	callID := mcpNextClientID()
 	payload, err = mcpBuildRequest(callID, "tools/call", mcpToolsCallPayload(toolName, args))
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP tools/call request: %w", err)
 	}
-	callResp, err := legacyPostExchange(callCtx, postURL, payload, callID, stream)
+	callResp, err := legacyPostExchange(ctx, postURL, payload, callID, stream)
 	if err != nil {
 		return "", true, err
 	}
