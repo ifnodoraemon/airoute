@@ -172,9 +172,11 @@ func (u *Usage) ReportedReasoningTokens() *int {
 
 // ChatCompletionChoice is an individual completion choice.
 type ChatCompletionChoice struct {
-	Index        int         `json:"index"`
-	Message      ChatMessage `json:"message"`
-	FinishReason *string     `json:"finish_reason"`
+	Index              int         `json:"index"`
+	Message            ChatMessage `json:"message"`
+	FinishReason       *string     `json:"finish_reason"`
+	UpstreamStopReason string      `json:"-"`
+	StopSequence       string      `json:"-"`
 	// Extra preserves unmodeled choice fields (logprobs, ...).
 	Extra ExtraFields `json:"-"`
 }
@@ -215,9 +217,11 @@ type ChunkDelta struct {
 
 // ChunkChoice is an individual choice in a streaming chunk.
 type ChunkChoice struct {
-	Index        int        `json:"index"`
-	Delta        ChunkDelta `json:"delta"`
-	FinishReason *string    `json:"finish_reason"`
+	Index              int        `json:"index"`
+	Delta              ChunkDelta `json:"delta"`
+	FinishReason       *string    `json:"finish_reason"`
+	UpstreamStopReason string     `json:"-"`
+	StopSequence       string     `json:"-"`
 	// Extra preserves unmodeled choice fields (logprobs, ...).
 	Extra ExtraFields `json:"-"`
 }

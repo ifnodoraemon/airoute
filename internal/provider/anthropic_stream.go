@@ -66,7 +66,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 		defer close(eventChan)
 
 		reader := bufio.NewReader(resp.Body)
-		messageID := fmt.Sprintf("chatcmpl-claude-%d", time.Now().Unix())
+		messageID := model.NewID("chatcmpl-claude-")
 		created := time.Now().Unix()
 
 		var history anthropicHistoryState
@@ -244,18 +244,12 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 							outputTokens = int(out)
 						}
 					}
-					stopReason := "stop"
+					rawStop, stopSeq := "", ""
 					if delta, ok := eventMap["delta"].(map[string]any); ok {
-						if r, ok := delta["stop_reason"].(string); ok {
-							if r == "max_tokens" {
-								stopReason = "length"
-							} else if r == "tool_use" {
-								stopReason = "tool_calls"
-							} else if r == "refusal" {
-								stopReason = "content_filter"
-							}
-						}
+						rawStop, _ = delta["stop_reason"].(string)
+						stopSeq, _ = delta["stop_sequence"].(string)
 					}
+					stopReason := model.OpenAIFinishReasonFromAnthropic(rawStop, false)
 
 					chunk := &model.ChatCompletionChunk{
 						ID:      messageID,
@@ -264,9 +258,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 						Model:   req.Model,
 						Choices: []model.ChunkChoice{
 							{
-								Index:        0,
-								Delta:        model.ChunkDelta{Extra: history.Extra()},
-								FinishReason: &stopReason,
+								Index:              0,
+								Delta:              model.ChunkDelta{Extra: history.Extra()},
+								FinishReason:       &stopReason,
+								UpstreamStopReason: rawStop,
+								StopSequence:       stopSeq,
 							},
 						},
 						Usage: &model.Usage{

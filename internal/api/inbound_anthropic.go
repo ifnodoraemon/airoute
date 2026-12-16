@@ -135,25 +135,26 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 			if usage, ok := native["usage"].(map[string]any); ok {
 				cacheCreationTokens = nativeCacheCreationTokens(usage)
 			}
-			// PromptTokens includes cache reads and writes; passing them separately
-			// lets the engine bill each at its own rate instead of the full prompt
-			// rate (this path used to charge ~90% too much for cached prompts).
-			RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model, PromptTokens: inputTokens + cacheCreationTokens, CompletionTokens: outputTokens, CachedTokens: cachedTokens, CacheCreationTokens: cacheCreationTokens, Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: usageSource})
+			// resolveChatUsage already yields the full prompt count (input + cache reads + cache writes).
+			RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model, PromptTokens: inputTokens, CompletionTokens: outputTokens, CachedTokens: cachedTokens, CacheCreationTokens: cacheCreationTokens, Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: usageSource})
 			c.JSON(http.StatusOK, native)
 			return
 		}
 	}
 
 	writeMessagesWarnings(c, resp.MessagesWarnings)
-	contentBlocks, stopReason := buildAnthropicUnaryContent(resp)
+	contentBlocks, stopReason, stopSequence := buildAnthropicUnaryContent(resp)
 
 	pTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-	// Anthropic's input_tokens excludes prompt-cache reads; our canonical
-	// PromptTokens includes them, so subtract before rendering the response.
-	inputTokens := pTokens - cachedTokens
-	if inputTokens < 0 {
-		inputTokens = 0
+	// C-02: when the canonical response carries the prompt-cache write count, pass it
+	// through so the cache-write premium is billed instead of the plain input rate.
+	cacheCreationTokens := 0
+	if resp.Usage != nil {
+		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
 	}
+	// Anthropic's input_tokens excludes prompt-cache reads and writes; our canonical
+	// PromptTokens includes both, so subtract before rendering the response.
+	inputTokens := max(0, pTokens-cachedTokens-cacheCreationTokens)
 
 	usagePayload := gin.H{
 		"input_tokens":  inputTokens,
@@ -162,36 +163,36 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	if cachedTokens > 0 {
 		usagePayload["cache_read_input_tokens"] = cachedTokens
 	}
+	if cacheCreationTokens > 0 {
+		usagePayload["cache_creation_input_tokens"] = cacheCreationTokens
+	}
 
 	msgID := resp.ID
 	if !strings.HasPrefix(msgID, "msg_") {
 		msgID = "msg_" + msgID
 	}
 
+	var stopSeqValue any
+	if stopSequence != "" {
+		stopSeqValue = stopSequence
+	}
 	anthropicResp := gin.H{
-		"id":          msgID,
-		"type":        "message",
-		"role":        "assistant",
-		"model":       req.Model,
-		"content":     contentBlocks,
-		"stop_reason": stopReason,
-		"usage":       usagePayload,
+		"id":            msgID,
+		"type":          "message",
+		"role":          "assistant",
+		"model":         req.Model,
+		"content":       contentBlocks,
+		"stop_reason":   stopReason,
+		"stop_sequence": stopSeqValue,
+		"usage":         usagePayload,
 	}
 
-	// C-02: when the canonical response carries the prompt-cache write count (an
-	// Anthropic-shaped upstream translated into the canonical struct), pass it
-	// through so the cache-write premium is billed instead of the plain input
-	// rate. Upstreams that do not report it contribute zero.
-	cacheCreationTokens := 0
-	if resp.Usage != nil {
-		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
-	}
 	RecordUsage(c, AuditRecordParams{
 		SessionID:           sessionID,
 		ChatID:              resp.ID,
 		Channel:             resp.Channel,
 		Model:               req.Model,
-		PromptTokens:        inputTokens + cachedTokens + cacheCreationTokens,
+		PromptTokens:        pTokens,
 		CompletionTokens:    outputTokens,
 		CachedTokens:        cachedTokens,
 		CacheCreationTokens: cacheCreationTokens,
@@ -203,9 +204,10 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	c.JSON(http.StatusOK, anthropicResp)
 }
 
-func buildAnthropicUnaryContent(resp *model.ChatCompletionResponse) ([]gin.H, string) {
+func buildAnthropicUnaryContent(resp *model.ChatCompletionResponse) ([]gin.H, string, string) {
 	contentBlocks := make([]gin.H, 0)
 	stopReason := "end_turn"
+	stopSequence := ""
 
 	if len(resp.Choices) > 0 {
 		choice := resp.Choices[0]
@@ -227,18 +229,12 @@ func buildAnthropicUnaryContent(resp *model.ChatCompletionResponse) ([]gin.H, st
 			}
 			contentBlocks = append(contentBlocks, gin.H{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": parsedArgs})
 		}
-		if len(choice.Message.ToolCalls) > 0 || (choice.FinishReason != nil && *choice.FinishReason == "tool_calls") {
-			stopReason = "tool_use"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "length" {
-			stopReason = "max_tokens"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
-			stopReason = "refusal"
-		}
+		stopReason, stopSequence = model.AnthropicStopFromChoice(choice)
 	}
 	if len(contentBlocks) == 0 {
 		contentBlocks = append(contentBlocks, gin.H{"type": "text", "text": ""})
 	}
-	return contentBlocks, stopReason
+	return contentBlocks, stopReason, stopSequence
 }
 
 func writeMessagesWarnings(c *gin.Context, warnings []string) {

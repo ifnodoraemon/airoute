@@ -73,17 +73,6 @@ func geminiCanonicalCandidate(i int, choice model.ChatCompletionChoice) provider
 	}
 	c.Content.Role = "model"
 	c.Content.Parts = parts
-	finishReason := "STOP"
-	if choice.FinishReason != nil {
-		switch *choice.FinishReason {
-		case "length":
-			finishReason = "MAX_TOKENS"
-		case "content_filter":
-			finishReason = "SAFETY"
-		default:
-			finishReason = "STOP"
-		}
-	}
-	c.FinishReason = finishReason
+	c.FinishReason = model.GeminiFinishReasonFromOpenAI(choice.FinishReason)
 	return c
 }

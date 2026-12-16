@@ -32,7 +32,7 @@ func convertOpenAIToGemini(req *model.ChatCompletionRequest) (*GeminiRequest, er
 			contents = append(contents, GeminiContent{Role: "model", Parts: parts})
 			continue
 		}
-		if strings.ToLower(msg.Role) == "system" {
+		if role := strings.ToLower(msg.Role); role == "system" || role == "developer" {
 			parts := model.ParseMessageContent(msg.Content)
 			for _, part := range parts {
 				if part.Text != "" {

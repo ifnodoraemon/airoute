@@ -66,7 +66,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 		return
 	}
 
-	msgID := fmt.Sprintf("msg_%d", time.Now().UnixMicro())
+	msgID := model.NewID("msg_")
 	firstTokenRecorded := false
 	var ttftDuration time.Duration
 	totalPromptTokens := 0
@@ -102,6 +102,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 	// onto whichever block happens to be open.
 	tools := newGeminiStreamToolCalls()
 	stopReason := "end_turn"
+	stopSequence := ""
 
 	// Audit record: persisted exactly once on every exit path — normal end,
 	// upstream mid-stream failure, or downstream client disconnect.
@@ -201,7 +202,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 				currentBlockIndex = emitAnthropicToolBlocks(w, flusher, tools, currentBlockIndex)
 
 				// Emit message_delta
-				emitAnthropicMessageDelta(w, flusher, stopReason, totalPromptTokens, totalCachedTokens, totalCompTokens)
+				emitAnthropicMessageDelta(w, flusher, stopReason, stopSequence, totalPromptTokens, totalCachedTokens, totalCacheCreationTokens, totalCompTokens)
 
 				recordOnce.Do(func() { recordStreamEnd(http.StatusOK) })
 				writeStreamUsageTrailer(w, flusher, finalCost, finalSaved, finalCached)
@@ -246,9 +247,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 					chunkChoice := event.Chunk.Choices[0]
 					chunkDelta := chunkChoice.Delta
 
-					if chunkChoice.FinishReason != nil {
-						stopReason = anthropicStopReasonFromFinish(*chunkChoice.FinishReason, stopReason)
-					}
+					stopReason, stopSequence = model.AnthropicStopFromChunkChoice(chunkChoice, stopReason, stopSequence)
 
 					if chunkDelta.Content != "" {
 						if !firstTokenRecorded {

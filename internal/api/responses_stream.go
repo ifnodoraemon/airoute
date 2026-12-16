@@ -50,8 +50,8 @@ func (h *Handler) handleResponsesStreaming(
 		return
 	}
 
-	respID := fmt.Sprintf("resp_%d", time.Now().UnixMicro())
-	msgID := fmt.Sprintf("msg_%d", time.Now().UnixMicro())
+	respID := model.NewID("resp_")
+	msgID := model.NewID("msg_")
 	w := c.Writer
 	emitter := newResponsesStreamEmitter(w, flusher, respID, msgID, req.Model)
 

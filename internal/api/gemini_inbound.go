@@ -144,7 +144,14 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 		return
 	}
 
-	geminiResp := convertCanonicalToGeminiResponse(resp)
+	if len(resp.NativeResponse) > 0 {
+		if err := h.retainGeneratedFiles(c, modelName, resp.NativeIdentity, resp.NativeResponse); err != nil {
+			recordFailedRequestWithError(c, sessionID, modelName, time.Since(start), http.StatusServiceUnavailable, err)
+			RespondGeminiError(c, http.StatusServiceUnavailable, "Cannot retain generated media ownership", "UNAVAILABLE")
+			return
+		}
+	}
+
 	dur := time.Since(start)
 	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
 	RecordUsage(c, AuditRecordParams{
@@ -161,14 +168,10 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 		UsageSource:      usageSource,
 	})
 	if len(resp.NativeResponse) > 0 {
-		if err := h.retainGeneratedFiles(c, modelName, resp.NativeIdentity, resp.NativeResponse); err != nil {
-			RespondGeminiError(c, 503, "Cannot retain generated media ownership", "UNAVAILABLE")
-			return
-		}
 		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
-	c.JSON(http.StatusOK, geminiResp)
+	c.JSON(http.StatusOK, convertCanonicalToGeminiResponse(resp))
 }
 
 func convertInboundGeminiToCanonical(modelName string, geminiReq *provider.GeminiRequest, stream bool) *model.ChatCompletionRequest {

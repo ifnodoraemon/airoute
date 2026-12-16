@@ -70,7 +70,7 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 		defer close(eventChan)
 
 		reader := newSSEDataReader(resp.Body)
-		msgID := fmt.Sprintf("chatcmpl-gemini-%d", time.Now().UnixMicro())
+		msgID := model.NewID("chatcmpl-gemini-")
 		created := time.Now().Unix()
 		choices := &geminiStreamChoices{}
 		history := make(map[int]*geminiStreamHistory)

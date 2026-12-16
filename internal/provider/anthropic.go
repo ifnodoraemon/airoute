@@ -126,14 +126,7 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 		}
 	}
 
-	finishReason := "stop"
-	if len(toolCalls) > 0 || anthropicResp.StopReason == "tool_use" {
-		finishReason = "tool_calls"
-	} else if anthropicResp.StopReason == "max_tokens" {
-		finishReason = "length"
-	} else if anthropicResp.StopReason == "refusal" {
-		finishReason = "content_filter"
-	}
+	finishReason := model.OpenAIFinishReasonFromAnthropic(anthropicResp.StopReason, len(toolCalls) > 0)
 
 	openAIResp := &model.ChatCompletionResponse{
 		ID:      anthropicResp.ID,
@@ -149,7 +142,9 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 					ReasoningContent: reasoningBuilder.String(),
 					ToolCalls:        toolCalls,
 				},
-				FinishReason: &finishReason,
+				FinishReason:       &finishReason,
+				UpstreamStopReason: anthropicResp.StopReason,
+				StopSequence:       anthropicResp.StopSequence,
 			},
 		},
 		Usage: anthropicUsageToModel(&anthropicResp.Usage),

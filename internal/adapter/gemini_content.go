@@ -3,6 +3,7 @@ package adapter
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/provider"
@@ -70,26 +71,44 @@ func (conversation *geminiConversation) appendPart(turn *geminiTurn, p provider.
 	}
 	if p.InlineData != nil && p.InlineData.Data != "" {
 		turn.multimodal = true
-		mime := p.InlineData.MimeType
-		if mime == "" {
-			mime = "image/jpeg"
+		mime := strings.ToLower(strings.TrimSpace(p.InlineData.MimeType))
+		switch {
+		case strings.HasPrefix(mime, "image/"):
+			turn.parts = append(turn.parts, model.ContentPart{
+				Type: model.ContentPartImageURL,
+				ImageURL: &model.ImageURLPart{
+					URL: fmt.Sprintf("data:%s;base64,%s", mime, p.InlineData.Data),
+				},
+			})
+		case mime == "audio/wav" || mime == "audio/wave" || mime == "audio/x-wav":
+			turn.parts = append(turn.parts, model.ContentPart{
+				Type: model.ContentPartInputAudio,
+				InputAudio: &model.InputAudioPart{
+					Data:   p.InlineData.Data,
+					Format: "wav",
+				},
+			})
+		case mime == "audio/mp3" || mime == "audio/mpeg":
+			turn.parts = append(turn.parts, model.ContentPart{
+				Type: model.ContentPartInputAudio,
+				InputAudio: &model.InputAudioPart{
+					Data:   p.InlineData.Data,
+					Format: "mp3",
+				},
+			})
 		}
-		turn.parts = append(turn.parts, model.ContentPart{
-			Type: model.ContentPartImageURL,
-			ImageURL: &model.ImageURLPart{
-				URL: fmt.Sprintf("data:%s;base64,%s", mime, p.InlineData.Data),
-			},
-		})
 	}
-	// A fileData part is Gemini's remote-resource form; keep the URI so
-	// the outbound converter can forward it as a URL instead of
-	// mislabelling it as inline base64 (F-07).
+	// A fileData part is Gemini's remote-resource form; forward only
+	// HTTP(S) image URIs as OpenAI image_url parts.
 	if p.FileData != nil && p.FileData.FileURI != "" {
 		turn.multimodal = true
-		turn.parts = append(turn.parts, model.ContentPart{
-			Type:     model.ContentPartImageURL,
-			ImageURL: &model.ImageURLPart{URL: p.FileData.FileURI},
-		})
+		mime := strings.ToLower(strings.TrimSpace(p.FileData.MimeType))
+		if strings.HasPrefix(mime, "image/") && model.IsRemoteContentURL(p.FileData.FileURI) {
+			turn.parts = append(turn.parts, model.ContentPart{
+				Type:     model.ContentPartImageURL,
+				ImageURL: &model.ImageURLPart{URL: p.FileData.FileURI},
+			})
+		}
 	}
 	if p.FunctionCall != nil {
 		conversation.appendCall(turn, p)

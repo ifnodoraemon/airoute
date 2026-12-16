@@ -143,7 +143,7 @@ func (p *GeminiProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 	}
 
 	return &model.ChatCompletionResponse{
-		ID:      fmt.Sprintf("chatcmpl-gemini-%d", time.Now().Unix()),
+		ID:      model.NewID("chatcmpl-gemini-"),
 		Object:  "chat.completion",
 		Created: time.Now().Unix(),
 		Model:   req.Model,

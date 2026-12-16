@@ -141,32 +141,27 @@ func emitAnthropicTextDelta(w http.ResponseWriter, flusher http.Flusher, text st
 
 // emitAnthropicMessageDelta emits the terminal message_delta frame carrying the
 // stop reason and usage. Extracted from handleAnthropicStream.
-func emitAnthropicMessageDelta(w http.ResponseWriter, flusher http.Flusher, stopReason string, promptTokens, cachedTokens, compTokens int) {
+func emitAnthropicMessageDelta(w http.ResponseWriter, flusher http.Flusher, stopReason, stopSequence string, promptTokens, cachedTokens, cacheCreationTokens, compTokens int) {
+	var stopSeqValue any
+	if stopSequence != "" {
+		stopSeqValue = stopSequence
+	}
+	usage := gin.H{
+		"input_tokens":            max(0, promptTokens-cachedTokens-cacheCreationTokens),
+		"cache_read_input_tokens": cachedTokens,
+		"output_tokens":           compTokens,
+	}
+	if cacheCreationTokens > 0 {
+		usage["cache_creation_input_tokens"] = cacheCreationTokens
+	}
 	deltaEvent := gin.H{
 		"type": "message_delta",
 		"delta": gin.H{
 			"stop_reason":   stopReason,
-			"stop_sequence": nil,
+			"stop_sequence": stopSeqValue,
 		},
-		"usage": gin.H{
-			"input_tokens":            max(0, promptTokens-cachedTokens),
-			"cache_read_input_tokens": cachedTokens,
-			"output_tokens":           compTokens,
-		},
+		"usage": usage,
 	}
 	deltaBytes, _ := json.Marshal(deltaEvent)
 	fmt.Fprintf(w, "event: message_delta\ndata: %s\n\n", deltaBytes)
-}
-
-func anthropicStopReasonFromFinish(finishReason, current string) string {
-	switch finishReason {
-	case "tool_calls":
-		return "tool_use"
-	case "length":
-		return "max_tokens"
-	case "content_filter":
-		return "refusal"
-	default:
-		return current
-	}
 }
