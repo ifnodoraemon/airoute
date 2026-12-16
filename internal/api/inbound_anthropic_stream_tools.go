@@ -55,7 +55,24 @@ func emitAnthropicToolBlocks(w http.ResponseWriter, flusher http.Flusher, tools 
 // emitAnthropicStreamStart writes the message_start and initial text
 // content_block_start frames that open an adapted Anthropic stream. Extracted
 // from handleAnthropicStream to keep it under the size red line.
-func emitAnthropicStreamStart(w http.ResponseWriter, flusher http.Flusher, msgID, modelName string, inputTokens int) {
+func emitAnthropicStreamStart(w http.ResponseWriter, flusher http.Flusher, msgID, modelName string, firstEvent *model.StreamEvent) {
+	usage := gin.H{
+		"input_tokens":  0,
+		"output_tokens": 0,
+	}
+	if firstEvent != nil && firstEvent.Chunk != nil && firstEvent.Chunk.Usage != nil {
+		u := firstEvent.Chunk.Usage
+		cached := u.GetCachedTokens()
+		writes := u.GetCacheCreationTokens()
+		usage["input_tokens"] = max(0, u.PromptTokens-cached-writes)
+		usage["output_tokens"] = u.CompletionTokens
+		if cached > 0 {
+			usage["cache_read_input_tokens"] = cached
+		}
+		if writes > 0 {
+			usage["cache_creation_input_tokens"] = writes
+		}
+	}
 	startEvent := gin.H{
 		"type": "message_start",
 		"message": gin.H{
@@ -66,10 +83,7 @@ func emitAnthropicStreamStart(w http.ResponseWriter, flusher http.Flusher, msgID
 			"model":         modelName,
 			"stop_reason":   nil,
 			"stop_sequence": nil,
-			"usage": gin.H{
-				"input_tokens":  inputTokens,
-				"output_tokens": 1,
-			},
+			"usage":         usage,
 		},
 	}
 	startBytes, _ := json.Marshal(startEvent)
@@ -147,9 +161,11 @@ func emitAnthropicMessageDelta(w http.ResponseWriter, flusher http.Flusher, stop
 		stopSeqValue = stopSequence
 	}
 	usage := gin.H{
-		"input_tokens":            max(0, promptTokens-cachedTokens-cacheCreationTokens),
-		"cache_read_input_tokens": cachedTokens,
-		"output_tokens":           compTokens,
+		"input_tokens":  max(0, promptTokens-cachedTokens-cacheCreationTokens),
+		"output_tokens": compTokens,
+	}
+	if cachedTokens > 0 {
+		usage["cache_read_input_tokens"] = cachedTokens
 	}
 	if cacheCreationTokens > 0 {
 		usage["cache_creation_input_tokens"] = cacheCreationTokens

@@ -150,7 +150,7 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 	}()
 
 	// 1-2. Emit message_start and the initial text content_block_start.
-	emitAnthropicStreamStart(c.Writer, flusher, msgID, req.Model, totalPromptTokens)
+	emitAnthropicStreamStart(c.Writer, flusher, msgID, req.Model, firstEvent)
 
 	w := c.Writer
 	pending := firstEvent

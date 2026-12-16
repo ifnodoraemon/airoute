@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -195,4 +197,21 @@ func geminiErrorStatus(statusCode int) string {
 	default:
 		return "UNAVAILABLE"
 	}
+}
+
+func writeGeminiStreamError(w io.Writer, flusher http.Flusher, err error) {
+	statusCode, _, _, _ := resolveUpstreamFailureStatus(err)
+	if statusCode < http.StatusBadRequest {
+		statusCode = http.StatusBadGateway
+	}
+	errChunk := gin.H{
+		"error": gin.H{
+			"code":    statusCode,
+			"message": sanitizeErrorMessage(err),
+			"status":  geminiErrorStatus(statusCode),
+		},
+	}
+	errBytes, _ := json.Marshal(errChunk)
+	fmt.Fprintf(w, "data: %s\n\n", errBytes)
+	flusher.Flush()
 }

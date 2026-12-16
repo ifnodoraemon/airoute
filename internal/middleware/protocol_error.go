@@ -14,7 +14,8 @@ func DetectProtocol(path string) string {
 	case path == "/messages" || strings.HasPrefix(path, "/messages/") ||
 		path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/"):
 		return "anthropic"
-	case strings.HasPrefix(path, "/v1beta") || strings.HasPrefix(path, "/upload/v1beta"):
+	case strings.HasPrefix(path, "/v1beta") || strings.HasPrefix(path, "/upload/v1beta") ||
+		strings.HasPrefix(path, "/v1alpha") || strings.HasPrefix(path, "/ws/google.ai.generativelanguage."):
 		return "gemini"
 	default:
 		return "openai"

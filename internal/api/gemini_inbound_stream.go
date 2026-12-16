@@ -168,15 +168,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 					return
 				}
 				streamError = event.Err
-				errChunk := gin.H{
-					"error": gin.H{
-						"code":    500,
-						"message": sanitizeErrorMessage(event.Err),
-					},
-				}
-				errBytes, _ := json.Marshal(errChunk)
-				fmt.Fprintf(w, "data: %s\n\n", errBytes)
-				flusher.Flush()
+				writeGeminiStreamError(w, flusher, event.Err)
 				return
 			}
 
