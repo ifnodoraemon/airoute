@@ -2,7 +2,6 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -31,24 +30,9 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 	}
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create anthropic http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("x-api-key", channel.APIKey)
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-	}
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	if req.AnthropicBeta != "" {
-		httpReq.Header.Set("anthropic-beta", req.AnthropicBeta)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.AnthropicBeta, true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to anthropic %s stream error: %w", channel.Name, err)
 	}

@@ -62,6 +62,7 @@ type responsesStreamEmitter struct {
 	// finishReason is the upstream chat finish_reason, used to report a truncated
 	// or filtered answer as an "incomplete" response instead of "completed".
 	finishReason string
+	clientGone   bool
 }
 
 func newResponsesStreamEmitter(w gin.ResponseWriter, flusher http.Flusher, respID, itemID, modelStr string) *responsesStreamEmitter {
@@ -89,6 +90,9 @@ func (e *responsesStreamEmitter) nextSequence() int {
 
 // emit writes one named event with the sequence number attached.
 func (e *responsesStreamEmitter) emit(event string, payload gin.H) {
+	if e.clientGone {
+		return
+	}
 	payload["type"] = event
 	payload["sequence_number"] = e.nextSequence()
 	writeSSEJSON(e.w, e.flusher, event, payload)

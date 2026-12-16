@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/billing"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
@@ -37,7 +38,7 @@ func validateModelCurrency(c *gin.Context, modelName string) bool {
 	keyGroup := getKeyGroup(c)
 	for _, candidate := range currencyModelsForBilling(modelName, keyGroup) {
 		if err := storage.ValidatePriceCurrency(billing.GlobalEngine.GetPriceWithGroup(candidate, keyGroup)); err != nil {
-			RespondOpenAIError(c, http.StatusUnprocessableEntity, err.Error(), "invalid_request_error", "unsupported_pricing_currency")
+			middleware.WriteProtocolError(c, http.StatusUnprocessableEntity, err.Error(), "invalid_request_error", "unsupported_pricing_currency")
 			return false
 		}
 	}

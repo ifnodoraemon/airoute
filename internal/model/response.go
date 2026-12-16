@@ -19,6 +19,7 @@ type ResponseRequest struct {
 	Tools              []any             `json:"tools,omitempty"`
 	ToolChoice         any               `json:"tool_choice,omitempty"`
 	ParallelToolCalls  *bool             `json:"parallel_tool_calls,omitempty"`
+	Store              *bool             `json:"store,omitempty"`
 	Metadata           map[string]string `json:"metadata,omitempty"`
 }
 

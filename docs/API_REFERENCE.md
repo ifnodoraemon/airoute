@@ -65,7 +65,8 @@ curl -X POST http://localhost:8080/v1/messages \
 ### 2.3 Anthropic Claude Token Counting
 - **Endpoint**: `POST /v1/messages/count_tokens`
 - **Supported Clients**: Anthropic SDKs (e.g. `client.messages.count_tokens(...)`), Agent token budget estimators.
-- **Accuracy**: Delegates counting to a native Anthropic upstream, including tools and image/document blocks. Returns `501` when no native Anthropic channel is configured; it does not claim a character-based estimate is an exact token count.
+- **Accuracy**: Delegates counting to a native Anthropic upstream when available (including tools and image/document blocks). When no native Anthropic channel serves the model (for example on OpenAI- or Gemini-compatible upstreams), the gateway returns a conservative character-based estimate with response header `X-Airoute-Token-Estimate: true`, and returns `404` when the model is not configured at all.
+- **Error Envelopes**: Authentication, authorization, quota, currency, and upstream errors follow the caller's ingress protocol shape: Anthropic paths (`/v1/messages`, `/messages`) return `{"type":"error","error":{"type":...,"message":...}}`, Gemini paths (`/v1beta/...`, `/upload/v1beta/...`) return `{"error":{"code":...,"message":...,"status":...}}`, and OpenAI paths return `{"error":{"message":...,"type":...,"code":...}}`.
 
 #### Request Example:
 ```bash

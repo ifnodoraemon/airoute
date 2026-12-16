@@ -220,6 +220,11 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 			}
 
 			if event.Err != nil {
+				if clientGone {
+					markAbortedDrain(totalCompTokens)
+					recordOnce.Do(func() { recordStreamEnd(statusClientClosed) })
+					return
+				}
 				streamError = event.Err
 				errBytes, _ := json.Marshal(gin.H{
 					"type": "error",
@@ -249,15 +254,15 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 
 					stopReason, stopSequence = model.AnthropicStopFromChunkChoice(chunkChoice, stopReason, stopSequence)
 
-					if chunkDelta.Content != "" {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
-						accumulatedCompChars += len(chunkDelta.Content)
-						// 实时吞吐：流式 delta 到达即计入内存 token 计数。
-						telemetry.GlobalLiveMetrics.AddChars(len(chunkDelta.Content))
+					deltaChars := chatStreamDeltaChars(chunkDelta)
+					if deltaChars > 0 || len(chunkDelta.ToolCalls) > 0 {
+						recordFirstToken(start, &firstTokenRecorded, &ttftDuration)
+					}
+					if deltaChars > 0 {
+						accumulatedCompChars += deltaChars
+						telemetry.GlobalLiveMetrics.AddChars(deltaChars)
+					}
+					if !clientGone && chunkDelta.Content != "" {
 						emitAnthropicTextDelta(w, flusher, chunkDelta.Content, &currentBlockIndex, &textBlockOpened)
 					}
 

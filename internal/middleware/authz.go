@@ -29,8 +29,8 @@ type AccessDenial struct {
 	LogMessage string
 }
 
-// AbortWithDenial writes the denial as the gateway's standard OpenAI-shaped
-// error body and aborts the request.
+// AbortWithDenial writes the denial as a protocol-matched error body and
+// aborts the request.
 func AbortWithDenial(c *gin.Context, denial *AccessDenial) {
 	if denial == nil {
 		return
@@ -38,13 +38,7 @@ func AbortWithDenial(c *gin.Context, denial *AccessDenial) {
 	for name, value := range denial.Headers {
 		c.Header(name, value)
 	}
-	c.AbortWithStatusJSON(denial.StatusCode, gin.H{
-		"error": gin.H{
-			"message": denial.Message,
-			"type":    denial.Type,
-			"code":    denial.Code,
-		},
-	})
+	AbortProtocolError(c, denial.StatusCode, denial.Message, denial.Type, denial.Code)
 }
 
 // KeyStatusDenial reports an API key that is not active. An empty status means

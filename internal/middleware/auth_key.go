@@ -62,12 +62,9 @@ func resolveAuthKey(c *gin.Context, cfg *config.Config, resolve func(*gin.Contex
 	rawKey := requestAuthKey(c)
 	if rawKey == "" {
 		auditAuthFailure(c, "", http.StatusUnauthorized, "Missing authentication key")
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-			"error": gin.H{
-				"message": "Missing authentication key. Please provide 'Authorization: Bearer <key>', 'x-api-key: <key>', 'x-goog-api-key: <key>', or query parameter '?key=<key>'",
-				"type":    "invalid_request_error", "code": "missing_api_key",
-			},
-		})
+		AbortProtocolError(c, http.StatusUnauthorized,
+			"Missing authentication key. Please provide 'Authorization: Bearer <key>', 'x-api-key: <key>', 'x-goog-api-key: <key>', or query parameter '?key=<key>'",
+			"invalid_request_error", "missing_api_key")
 		return nil, false, false
 	}
 	keyHash := storage.HashAPIKey(rawKey)
@@ -103,12 +100,9 @@ func resolveStoredAuthKey(c *gin.Context, rawKey, keyHash string) (*model.APIKey
 	keyRec := lookupStorageCredential(c, rawKey, keyHash)
 	if keyRec == nil {
 		auditAuthFailure(c, rawKey, http.StatusUnauthorized, "Incorrect or unauthorized API key provided")
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-			"error": gin.H{
-				"message": "Incorrect or unauthorized API key provided.",
-				"type":    "authentication_error", "code": "invalid_api_key",
-			},
-		})
+		AbortProtocolError(c, http.StatusUnauthorized,
+			"Incorrect or unauthorized API key provided.",
+			"authentication_error", "invalid_api_key")
 		return nil, false, false
 	}
 	if denial := KeyStatusDenial(keyRec.Status); denial != nil {

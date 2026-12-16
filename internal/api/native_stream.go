@@ -103,7 +103,7 @@ func (h *Handler) forwardNativeStream(c *gin.Context, req *model.ChatCompletionR
 	write := func(event *model.StreamEvent) bool {
 		h.prepareNativeEvent(c, req, event)
 		stats.observe(event, start)
-		if req.Native.Protocol == model.NativeResponses && event.IsDone && event.Err == nil {
+		if req.Native.Protocol == model.NativeResponses && event.IsDone && event.Err == nil && !c.GetBool(contextSkipResponseStore) {
 			persistNativeResponseContext(c, stats.id, stats.identity, stats.input+stats.output)
 		}
 		if !clientGone {

@@ -70,23 +70,9 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	}
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create anthropic http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("x-api-key", channel.APIKey)
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-	}
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	if req.AnthropicBeta != "" {
-		httpReq.Header.Set("anthropic-beta", req.AnthropicBeta)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.AnthropicBeta, false)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("do anthropic request error: %w", err)
 	}
@@ -160,4 +146,24 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	}
 
 	return openAIResp, nil
+}
+
+func buildAnthropicHTTPRequest(ctx context.Context, channel *model.ChannelConfig, targetURL string, payloadBytes []byte, beta string, stream bool) (*http.Request, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
+	if err != nil {
+		return nil, fmt.Errorf("create anthropic http request error: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+	}
+	if channel.APIKey != "" && channel.APIKey != "none" {
+		httpReq.Header.Set("x-api-key", channel.APIKey)
+		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
+	}
+	httpReq.Header.Set("anthropic-version", "2023-06-01")
+	if beta != "" {
+		httpReq.Header.Set("anthropic-beta", beta)
+	}
+	return httpReq, nil
 }

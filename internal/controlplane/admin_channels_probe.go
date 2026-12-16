@@ -115,8 +115,15 @@ func (h *AdminHandler) TestChannel(c *gin.Context) {
 		TimeoutSeconds: 15,
 	}
 
+	testReq := &model.ChatCompletionRequest{
+		Model: testModel,
+		Messages: []model.ChatMessage{
+			{Role: "user", Content: "ping"},
+		},
+	}
+
 	var prov provider.Provider
-	switch target.Type {
+	switch model.ChatProviderType(&chCfg, testReq) {
 	case model.ProviderAnthropic:
 		prov = provider.NewAnthropicProvider(nil)
 	case model.ProviderGemini, model.ProviderVertex:
@@ -152,13 +159,6 @@ func (h *AdminHandler) TestChannel(c *gin.Context) {
 			})
 			return
 		}
-	}
-
-	testReq := &model.ChatCompletionRequest{
-		Model: testModel,
-		Messages: []model.ChatMessage{
-			{Role: "user", Content: "ping"},
-		},
 	}
 
 	start := time.Now()

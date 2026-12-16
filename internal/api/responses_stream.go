@@ -140,6 +140,7 @@ func (h *Handler) handleResponsesStreaming(
 			// Customer left: keep consuming the provider stream so its usage
 			// report still arrives and the charge matches the invoice.
 			clientGone = true
+			emitter.clientGone = true
 			doneCh = nil
 			markAbortedDrain(0)
 			continue
@@ -153,6 +154,11 @@ func (h *Handler) handleResponsesStreaming(
 		}
 
 		if event.Err != nil {
+			if clientGone {
+				recordStreamEnd(statusClientClosed)
+				runFinalSettle()
+				return
+			}
 			streamError = event.Err
 			emitter.failed(event.Err)
 			// An upstream failure must NOT be followed by
@@ -173,7 +179,7 @@ func (h *Handler) handleResponsesStreaming(
 			if event.Chunk.ID != "" && respUpstreamChatID == "" {
 				respUpstreamChatID = event.Chunk.ID
 			}
-			if !firstTokenRecorded {
+			if !firstTokenRecorded && hasSubstantiveStreamDelta(event.Chunk.Choices) {
 				ttftDuration = time.Since(start)
 				telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
 				firstTokenRecorded = true
@@ -191,33 +197,7 @@ func (h *Handler) handleResponsesStreaming(
 				totalReasoningTokens = max(totalReasoningTokens, event.Chunk.Usage.GetReasoningTokens())
 			}
 
-			for _, choice := range event.Chunk.Choices {
-				if choice.FinishReason != nil {
-					emitter.noteFinishReason(*choice.FinishReason)
-				}
-				deltaText := choice.Delta.Content
-				if deltaText != "" {
-					emitter.fullText.WriteString(deltaText)
-					// 实时吞吐：流式 delta 到达即计入内存 token 计数。
-					telemetry.GlobalLiveMetrics.AddChars(len(deltaText))
-					emitter.textDelta(deltaText)
-				}
-				if reasoning := choice.Delta.ReasoningContent; reasoning != "" {
-					// 实时吞吐：reasoning 也是生成输出，计入内存 token 计数。
-					telemetry.GlobalLiveMetrics.AddChars(len(reasoning))
-					emitter.reasoningDelta(reasoning)
-				}
-				for _, toolCall := range choice.Delta.ToolCalls {
-					toolIndex := 0
-					if toolCall.Index != nil {
-						toolIndex = *toolCall.Index
-					}
-					emitter.toolCallDelta(toolIndex, toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)
-					if toolCall.Function.Arguments != "" {
-						telemetry.GlobalLiveMetrics.AddChars(len(toolCall.Function.Arguments))
-					}
-				}
-			}
+			applyResponsesStreamChoices(emitter, event.Chunk.Choices)
 		}
 	}
 
@@ -237,7 +217,9 @@ func (h *Handler) handleResponsesStreaming(
 	// Persist before the terminal event: a client that issues a follow-up with
 	// previous_response_id as soon as it sees response.completed must already
 	// find the conversation stored. A failure here is logged, not fatal.
-	persistResponseContext(c, respID, chatReq.Messages, emitter.persistedAssistantMessage())
+	if req.Store == nil || *req.Store {
+		persistResponseContext(c, respID, chatReq.Messages, emitter.persistedAssistantMessage())
+	}
 
 	// 5-9. output_text.done / content_part.done / output_item.done / response.completed
 	emitter.completed(gin.H{

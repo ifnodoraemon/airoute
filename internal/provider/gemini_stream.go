@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,19 +39,9 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 	}
 
 	targetURL := buildGeminiURL(GeminiBaseURL(channel), targetModel, true)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create gemini stream request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if err := ConfigureGoogleRequest(ctx, httpReq, channel); err != nil {
-		return nil, err
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildGeminiHTTPRequest(ctx, channel, targetURL, payloadBytes, true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to gemini stream error: %w", err)
 	}

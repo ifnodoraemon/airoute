@@ -20,16 +20,16 @@ func topUpQuotaForRequest(c *gin.Context, req *model.ChatCompletionRequest) bool
 		return true
 	}
 	if billing.GlobalEngine == nil {
-		RespondOpenAIError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
+		middleware.WriteProtocolError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
 		return false
 	}
 	if err := boundPrepaidCompletion(req); err != nil {
-		RespondOpenAIError(c, http.StatusBadRequest, "Unable to bound request output tokens", "invalid_request_error", "invalid_max_tokens")
+		middleware.WriteProtocolError(c, http.StatusBadRequest, "Unable to bound request output tokens", "invalid_request_error", "invalid_max_tokens")
 		return false
 	}
 	output, err := prepaidOutputTokens(req)
 	if err != nil {
-		RespondOpenAIError(c, http.StatusBadRequest, "Requested output token count is too large", "invalid_request_error", "invalid_max_tokens")
+		middleware.WriteProtocolError(c, http.StatusBadRequest, "Requested output token count is too large", "invalid_request_error", "invalid_max_tokens")
 		return false
 	}
 	return requireQuotaEstimate(c, req.Model, req.EstimatedPromptTokens(), output, 1)
@@ -64,7 +64,7 @@ func requireQuotaEstimate(c *gin.Context, name string, prompt, completion, units
 		return true
 	}
 	if billing.GlobalEngine == nil {
-		RespondOpenAIError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
+		middleware.WriteProtocolError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
 		return false
 	}
 	return middleware.RequireRequestQuota(c, estimateQuotaCost(name, getKeyGroup(c), prompt, completion, units))

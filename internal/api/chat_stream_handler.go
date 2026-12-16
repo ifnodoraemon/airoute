@@ -236,22 +236,14 @@ func (h *Handler) handleChatStream(c *gin.Context, reqCtx context.Context, req *
 				}
 				if !firstTokenRecorded && len(event.Chunk.Choices) > 0 {
 					delta := event.Chunk.Choices[0].Delta
-					if delta.Content != "" || delta.Role != "" || delta.ReasoningContent != "" {
+					if delta.Content != "" || delta.Role != "" || delta.ReasoningContent != "" || len(delta.ToolCalls) > 0 {
 						ttftDuration = time.Since(start)
 						telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
 						firstTokenRecorded = true
 					}
 				}
 				if len(event.Chunk.Choices) > 0 {
-					delta := event.Chunk.Choices[0].Delta
-					deltaChars := 0
-					if delta.Content != "" {
-						deltaChars += len(delta.Content)
-					}
-					if delta.ReasoningContent != "" {
-						deltaChars += len(delta.ReasoningContent)
-					}
-					if deltaChars > 0 {
+					if deltaChars := chatStreamDeltaChars(event.Chunk.Choices[0].Delta); deltaChars > 0 {
 						accumulatedCompChars += deltaChars
 						// 实时吞吐：delta 到达即计入内存 token 计数，无需等待 usage 帧。
 						telemetry.GlobalLiveMetrics.AddChars(deltaChars)
@@ -267,12 +259,13 @@ func (h *Handler) handleChatStream(c *gin.Context, reqCtx context.Context, req *
 					totalCacheCreationTokens = max(totalCacheCreationTokens, event.Chunk.Usage.GetCacheCreationTokens())
 				}
 
-				chunkBytes, err := json.Marshal(event.Chunk)
-				if err == nil {
-					fmt.Fprintf(w, "data: %s\n\n", chunkBytes)
-					flusher.Flush()
+				if !clientGone {
+					if chunkBytes, err := json.Marshal(event.Chunk); err == nil {
+						fmt.Fprintf(w, "data: %s\n\n", chunkBytes)
+						flusher.Flush()
+					}
 				}
-			} else if len(event.Raw) > 0 {
+			} else if len(event.Raw) > 0 && !clientGone {
 				w.Write(event.Raw)
 				flusher.Flush()
 			}

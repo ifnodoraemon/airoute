@@ -111,5 +111,5 @@ curl -X PUT http://127.0.0.1:8080/api/v1/admin/channels/4 \
        "priority":1,"weight":10,"timeout_seconds":300,"status":"active"}'
 ```
 
-> 控制台的协议勾选目前不展示该标记，编辑渠道时请保留 `protocols` 中的
-> `anthropic_native`（后续前端批次会补充专用开关）。
+> 控制台的「上游线协议标记（Upstream Wire Markers）」区域已独立提供 `anthropic_native`
+> 开关，与入站端点协议分离展示；编辑渠道时亦可直接勾选或通过 API 保留。

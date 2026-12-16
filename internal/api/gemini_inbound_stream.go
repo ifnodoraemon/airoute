@@ -20,9 +20,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 	defer telemetry.GlobalLiveMetrics.EndStream()
 
 	if !topUpQuotaForRequest(c, canonicalReq) {
-
 		return
-
 	}
 	streamChan, err := h.dispatcher.DispatchStream(reqCtx, canonicalReq)
 	if err != nil {
@@ -95,6 +93,8 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 			statusCode := http.StatusOK
 			if streamError != nil {
 				statusCode = http.StatusBadGateway
+			} else if c.Request.Context().Err() != nil {
+				statusCode = statusClientClosed
 			}
 			recordStreamEnd(statusCode)
 		})
@@ -113,7 +113,11 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 		return toolsByCandidate[index]
 	}
 
+	clientGone := false
 	emitCandidate := func(index int, parts []gin.H, finishReason string, withUsage bool) {
+		if clientGone || c.Request.Context().Err() != nil {
+			return
+		}
 		var usage gin.H
 		if withUsage {
 			usage = geminiStreamUsage(totalPromptTokens, totalCompTokens, totalCachedTokens, totalThoughtTokens)
@@ -121,7 +125,6 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 		writeGeminiCandidate(w, flusher, index, parts, finishReason, usage)
 	}
 
-	clientGone := false
 	drainEnabled := upstreamDrainingEnabled()
 	doneCh := c.Request.Context().Done()
 	for {
@@ -136,11 +139,11 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 			markAbortedDrain(0)
 		case event, open := <-streamChan:
 			if !open {
-				// A tool call that never got its terminal frame must still reach the
-				// client as one complete functionCall, not be silently dropped.
-				for index, calls := range toolsByCandidate {
-					if calls.pending() {
-						emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
+				if !clientGone {
+					for index, calls := range toolsByCandidate {
+						if calls.pending() {
+							emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
+						}
 					}
 				}
 				finalStatus := http.StatusOK
@@ -159,6 +162,11 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 			}
 
 			if event.Err != nil {
+				if clientGone {
+					markAbortedDrain(totalCompTokens)
+					recordOnce.Do(func() { recordStreamEnd(statusClientClosed) })
+					return
+				}
 				streamError = event.Err
 				errChunk := gin.H{
 					"error": gin.H{
@@ -173,9 +181,11 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 			}
 
 			if event.IsDone {
-				for index, calls := range toolsByCandidate {
-					if calls.pending() {
-						emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
+				if !clientGone {
+					for index, calls := range toolsByCandidate {
+						if calls.pending() {
+							emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
+						}
 					}
 				}
 				continue
@@ -203,7 +213,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 					totalThoughtTokens = max(totalThoughtTokens, event.Chunk.Usage.GetReasoningTokens())
 					totalCacheCreationTokens = max(totalCacheCreationTokens, event.Chunk.Usage.GetCacheCreationTokens())
 				}
-				if usageOnly {
+				if usageOnly && !clientGone {
 					usageChunk := gin.H{"usageMetadata": geminiStreamUsage(totalPromptTokens, totalCompTokens, totalCachedTokens, totalThoughtTokens)}
 					if b, err := json.Marshal(usageChunk); err == nil {
 						fmt.Fprintf(w, "data: %s\n\n", b)
@@ -218,18 +228,11 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 						geminiParts = append(geminiParts, gin.H{"text": thought, "thought": true})
 						accumulatedChars += len(thought)
 						telemetry.GlobalLiveMetrics.AddChars(len(thought))
-						if !firstTokenRecorded {
-							ttftDuration, firstTokenRecorded = time.Since(start), true
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-						}
+						recordFirstToken(start, &firstTokenRecorded, &ttftDuration)
 					}
 
 					if chunkChoice.Delta.Content != "" {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
+						recordFirstToken(start, &firstTokenRecorded, &ttftDuration)
 						accumulatedChars += len(chunkChoice.Delta.Content)
 						// 实时吞吐：流式 delta 到达即计入内存 token 计数。
 						telemetry.GlobalLiveMetrics.AddChars(len(chunkChoice.Delta.Content))
@@ -241,11 +244,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 					// frame (or at stream end). Argument bytes count toward the
 					// completion fallback estimate, exactly like text does.
 					if len(chunkChoice.Delta.ToolCalls) > 0 {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
+						recordFirstToken(start, &firstTokenRecorded, &ttftDuration)
 						for _, tc := range chunkChoice.Delta.ToolCalls {
 							toolCalls.add(tc)
 							if tc.Function.Arguments != "" {
@@ -257,15 +256,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 
 					finishReason := ""
 					if chunkChoice.FinishReason != nil {
-						if *chunkChoice.FinishReason == "tool_calls" {
-							finishReason = "STOP"
-						} else if *chunkChoice.FinishReason == "length" {
-							finishReason = "MAX_TOKENS"
-						} else if *chunkChoice.FinishReason == "content_filter" {
-							finishReason = "SAFETY"
-						} else {
-							finishReason = "STOP"
-						}
+						finishReason = model.GeminiFinishReasonFromOpenAI(chunkChoice.FinishReason)
 					}
 
 					// The terminal frame carries the assembled tool calls, so a client
@@ -274,7 +265,7 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 						geminiParts = append(geminiParts, geminiFunctionCallParts(toolCalls.drainFunctionCalls())...)
 					}
 
-					if len(geminiParts) > 0 || finishReason != "" {
+					if !clientGone && (len(geminiParts) > 0 || finishReason != "") {
 						emitCandidate(chunkChoice.Index, geminiParts, finishReason, event.Chunk.Usage != nil)
 					}
 				}

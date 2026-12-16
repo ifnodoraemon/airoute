@@ -88,18 +88,9 @@ func (p *GeminiProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 	}
 
 	targetURL := buildGeminiURL(GeminiBaseURL(channel), targetModel, false)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create gemini http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	if err := ConfigureGoogleRequest(ctx, httpReq, channel); err != nil {
-		return nil, err
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildGeminiHTTPRequest(ctx, channel, targetURL, payloadBytes, false)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("do gemini request error: %w", err)
 	}
@@ -150,4 +141,19 @@ func (p *GeminiProvider) ChatComplete(ctx context.Context, req *model.ChatComple
 		Choices: choices,
 		Usage:   usage,
 	}, nil
+}
+
+func buildGeminiHTTPRequest(ctx context.Context, channel *model.ChannelConfig, targetURL string, payloadBytes []byte, stream bool) (*http.Request, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
+	if err != nil {
+		return nil, fmt.Errorf("create gemini http request error: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+	}
+	if err := ConfigureGoogleRequest(ctx, httpReq, channel); err != nil {
+		return nil, err
+	}
+	return httpReq, nil
 }

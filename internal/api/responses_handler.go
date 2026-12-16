@@ -17,6 +17,8 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
+const contextSkipResponseStore = "skip_response_store"
+
 const (
 	// responseContextStoreTimeout bounds the previous-response context lookup and
 	// save on the request path. The database is local, so this only fires when
@@ -68,25 +70,8 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 			return
 		}
 	}
-	chatReq.Native = native
-	responsesTranslation(native, req, chatReq)
-
-	// A follow-up that references a previous turn must actually replay that
-	// conversation. Silently ignoring previous_response_id made every such request
-	// answer with no history at all, which looked like the model had amnesia.
-	if previousID := strings.TrimSpace(req.PreviousResponseID); previousID != "" {
-		previousMessages, ok := restoreResponseContext(c, previousID)
-		if !ok {
-			return
-		}
-		chatReq.Messages = model.MergeResponseConversation(chatReq.Messages, previousMessages)
-		if value, ok := c.Get(contextNativeResponse); ok {
-			marker := value.(nativeContinuation)
-			native.PinnedIdentity, native.PriorTokens = marker.Identity, marker.Tokens
-			native.TranslationError = fmt.Errorf("previous_response_id belongs to a native Responses upstream")
-		} else {
-			native.TranslateOnly = true
-		}
+	if !applyResponsesContextState(c, req, chatReq, native) {
+		return
 	}
 
 	telemetry.GlobalMetrics.IncActiveConns()
@@ -152,8 +137,11 @@ func (h *Handler) handleResponsesNonStreaming(
 		UsageSource:      usageSource,
 	})
 
+	shouldStore := req.Store == nil || *req.Store
 	if len(resp.NativeResponse) > 0 {
-		persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
+		if shouldStore {
+			persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
+		}
 		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
@@ -161,7 +149,9 @@ func (h *Handler) handleResponsesNonStreaming(
 	// Persist before the client sees the response id: a follow-up that uses
 	// previous_response_id can arrive immediately, and it must already resolve.
 	// A persistence failure is logged, never surfaced: the answer itself is valid.
-	persistResponseContext(c, result.ID, chatReq.Messages, model.AssistantMessageFromChatResponse(resp))
+	if shouldStore {
+		persistResponseContext(c, result.ID, chatReq.Messages, model.AssistantMessageFromChatResponse(resp))
+	}
 	c.JSON(http.StatusOK, result)
 }
 
@@ -200,6 +190,29 @@ func restoreResponseContext(c *gin.Context, previousID string) ([]model.ChatMess
 		return nil, false
 	}
 	return messages, true
+}
+
+func applyResponsesContextState(c *gin.Context, req model.ResponseRequest, chatReq *model.ChatCompletionRequest, native *model.NativeRequest) bool {
+	if req.Store != nil && !*req.Store {
+		c.Set(contextSkipResponseStore, true)
+	}
+	chatReq.Native = native
+	responsesTranslation(native, req, chatReq)
+	if previousID := strings.TrimSpace(req.PreviousResponseID); previousID != "" {
+		previousMessages, ok := restoreResponseContext(c, previousID)
+		if !ok {
+			return false
+		}
+		chatReq.Messages = model.MergeResponseConversation(chatReq.Messages, previousMessages)
+		if value, ok := c.Get(contextNativeResponse); ok {
+			marker := value.(nativeContinuation)
+			native.PinnedIdentity, native.PriorTokens = marker.Identity, marker.Tokens
+			native.TranslationError = fmt.Errorf("previous_response_id belongs to a native Responses upstream")
+		} else {
+			native.TranslateOnly = true
+		}
+	}
+	return true
 }
 
 // persistResponseContext stores the conversation of a completed response under
