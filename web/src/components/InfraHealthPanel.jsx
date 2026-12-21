@@ -8,12 +8,12 @@ import ErrorState from './ErrorState';
 const STATUS_STYLES = {
   operational: { dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },
   degraded: { dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' },
-  configured: { dot: 'bg-brand', badge: 'bg-[#EEF2FF] text-[#355CFF] dark:bg-[#242D48] dark:text-[#91A7FF]' },
-  disabled: { dot: 'bg-[#A1A7B0]', badge: 'bg-[#F0F1F2] text-[#656B75] dark:bg-[#22252B] dark:text-[#A1A7B0]' },
+  configured: { dot: 'bg-brand', badge: 'bg-brand-selected text-brand-active' },
+  disabled: { dot: 'bg-secondary/60', badge: 'bg-subtle text-secondary' },
 };
 
 function statusStyle(status) {
-  return STATUS_STYLES[status] || { dot: 'bg-[#A1A7B0]', badge: 'bg-[#F0F1F2] text-[#656B75] dark:bg-[#22252B] dark:text-[#A1A7B0]' };
+  return STATUS_STYLES[status] || { dot: 'bg-secondary/60', badge: 'bg-subtle text-secondary' };
 }
 
 // InfraHealthPanel surfaces the real-time health of the gateway's underlying
@@ -65,10 +65,10 @@ export default function InfraHealthPanel({ adminFetch, showToast, lang = 'zh' })
                 </div>
                 <span className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 ${style.badge}`}>{copy[component.status] || component.status || copy.unknown}</span>
               </div>
-              <div className="mt-1.5 text-[10px] uppercase tracking-wide text-secondary">{component.category}</div>
+              <div className={`mt-1.5 text-secondary ${isZh ? 'text-[11px] font-medium' : 'text-[10px] uppercase tracking-wide'}`}>{component.category}</div>
               <div className="mt-1 text-[11px] font-mono text-brand-active">{component.mode}</div>
               {typeof component.latency_ms === 'number' && component.latency_ms > 0 && (
-                <div className="mt-1 text-[10px] text-secondary">{copy.probeLatency} {component.latency_ms.toFixed(2)} ms</div>
+                <div className="mt-1 text-[10px] font-mono tabular-nums text-secondary">{copy.probeLatency} {component.latency_ms.toFixed(2)} ms</div>
               )}
               <p className="mt-1.5 text-[11px] text-secondary leading-relaxed">{component.description}</p>
             </div>

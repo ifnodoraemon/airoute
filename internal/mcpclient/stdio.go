@@ -12,7 +12,10 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
+
+const stdioGracefulReapTimeout = 200 * time.Millisecond
 
 // stdio transport for the outbound MCP client.
 //
@@ -74,20 +77,22 @@ func executeStdioMCPTool(ctx context.Context, cmdParts []string, toolName string
 	waited := false
 	defer func() {
 		_ = proc.stdin.Close()
+		_ = proc.stdout.Close()
 		if !waited {
-			_ = proc.cmd.Process.Kill()
+			if proc.cmd.Process != nil {
+				_ = proc.cmd.Process.Kill()
+			}
 			_ = proc.cmd.Wait()
 		}
 	}()
 
-	callResp, errText := runStdioRPC(proc.stdin, bufio.NewReaderSize(proc.stdout, 64<<10), proc.stderr, toolName, args)
+	boundedStdout := io.LimitReader(proc.stdout, mcpClientMaxResponseBytes+4096)
+	callResp, errText := runStdioRPC(proc.stdin, bufio.NewReaderSize(boundedStdout, 64<<10), proc.stderr, toolName, args)
 	if errText != "" {
 		return errText, true
 	}
 	waited = true
-	if reapErr := reapStdioProcess(callCtx, proc); reapErr != "" {
-		return reapErr, true
-	}
+	reapStdioProcess(callCtx, proc)
 	if callResp.Error != nil {
 		return mcpRPCErrorText(callResp.Error), true
 	}
@@ -103,6 +108,7 @@ type stdioProcess struct {
 
 func startStdioProcess(ctx context.Context, cmdParts []string, environment ...string) (*stdioProcess, string) {
 	cmd := exec.CommandContext(ctx, cmdParts[0], cmdParts[1:]...)
+	cmd.WaitDelay = 100 * time.Millisecond
 	cmd.Env = mcpStdioBaseEnv()
 	if len(environment) > 0 {
 		env, err := model.ParseMCPEnv(environment[0])
@@ -167,18 +173,23 @@ func runStdioRPC(stdin io.Writer, reader *bufio.Reader, stderr *mcpStdioStderrBu
 	return callResp, ""
 }
 
-func reapStdioProcess(ctx context.Context, proc *stdioProcess) string {
+func reapStdioProcess(ctx context.Context, proc *stdioProcess) {
 	_ = proc.stdin.Close()
+	_ = proc.stdout.Close()
 	done := make(chan error, 1)
 	go func() { done <- proc.cmd.Wait() }()
+	timer := time.NewTimer(stdioGracefulReapTimeout)
+	defer timer.Stop()
 	select {
 	case <-done:
-		return ""
+		return
+	case <-timer.C:
 	case <-ctx.Done():
-		_ = proc.cmd.Process.Kill()
-		<-done
-		return fmt.Sprintf("Stdio MCP server timed out: %v", ctx.Err())
 	}
+	if proc.cmd.Process != nil {
+		_ = proc.cmd.Process.Kill()
+	}
+	<-done
 }
 
 // mcpStdioBaseEnv passes only minimal runtime environment variables to child

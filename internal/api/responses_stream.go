@@ -20,15 +20,10 @@ func (h *Handler) handleResponsesStreaming(
 	sessionID string,
 	start time.Time,
 ) {
-	// Track the in-flight stream for the dashboard's live telemetry gauges.
 	telemetry.GlobalLiveMetrics.BeginStream()
 	defer telemetry.GlobalLiveMetrics.EndStream()
 
-	if chatReq.StreamOptions == nil {
-		chatReq.StreamOptions = &model.StreamOptions{IncludeUsage: true}
-	} else {
-		chatReq.StreamOptions.IncludeUsage = true
-	}
+	ensureIncludeUsage(chatReq)
 	if !topUpQuotaForRequest(c, chatReq) {
 		return
 	}
@@ -37,206 +32,105 @@ func (h *Handler) handleResponsesStreaming(
 		respondUpstreamDispatchError(c, sessionID, req.Model, time.Since(start), err)
 		return
 	}
-
 	var nativeHandled bool
 	streamChan, nativeHandled = h.useNativeStream(c, reqCtx, chatReq, streamChan, sessionID, start)
 	if nativeHandled {
 		return
 	}
-
 	flusher, ok := InitSSEStream(c)
 	if !ok {
 		RespondOpenAIError(c, http.StatusInternalServerError, "Streaming unsupported by response writer", "server_error", "streaming_unsupported")
 		return
 	}
+	h.runResponsesSSELoop(c, flusher, req, chatReq, streamChan, sessionID, start)
+}
 
-	respID := model.NewID("resp_")
-	msgID := model.NewID("msg_")
-	w := c.Writer
-	emitter := newResponsesStreamEmitter(w, flusher, respID, msgID, req.Model)
-
-	// 1-2. response.created + response.in_progress. The message output item is
-	// announced lazily (ensureMessageItem) so a reasoning item can precede it.
+func (h *Handler) runResponsesSSELoop(c *gin.Context, flusher http.Flusher, req model.ResponseRequest, chatReq *model.ChatCompletionRequest, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
+	respID, msgID := model.NewID("resp_"), model.NewID("msg_")
+	emitter := newResponsesStreamEmitter(c.Writer, flusher, respID, msgID, req.Model)
 	emitter.created()
 
-	firstTokenRecorded := false
-	var ttftDuration time.Duration
-	totalPromptTokens := 0
-	totalCompTokens := 0
-	totalCachedTokens := 0
-	totalCacheCreationTokens := 0
-	totalReasoningTokens := 0
-	respUpstreamChatID := ""
-	respUpstreamChannel := ""
-	var streamError error
+	sess := newStreamSession(c, chatReq, req.Model, sessionID, start)
+	defer func() {
+		sess.compChars = emitter.textChars + emitter.toolChars + emitter.reasoningChars
+		sess.finishDeferred()
+	}()
 
-	// Settlement is deferred until the terminal frame has been flushed, so a
-	// saturated settlement writer cannot delay [DONE]. Preparation (cost
-	// calculation, headers, audit enqueue) already happened in recordStreamEnd.
-	var finalSettle func()
-	settled := false
-	runFinalSettle := func() {
-		if settled {
-			return
-		}
-		settled = true
-		if finalSettle != nil {
-			finalSettle()
-		}
-	}
-	// Safety net: every return path settles, including one introduced later.
-	defer runFinalSettle()
-	recordStreamEnd := func(statusCode int) (float64, float64, int) {
-		// A client abort (499) still sent the prompt upstream; estimate it too.
-		if statusCode == http.StatusOK || statusCode == statusClientClosed {
-			canonicalEstimate := estimateCanonicalPromptTokens(chatReq)
-			if totalPromptTokens == 0 {
-				totalPromptTokens = streamFallbackPromptTokens(chatReq)
-			} else {
-				observePromptEstimate(chatReq.Model, canonicalEstimate, totalPromptTokens)
-			}
-			// Tool-call arguments and reasoning text are completion output too; count
-			// them in the fallback estimate so a tool-only or reasoning-heavy stream
-			// is not billed as prompt-only.
-			if totalCompTokens == 0 && emitter.fullText.Len()+emitter.toolChars+emitter.reasoningChars > 0 {
-				totalCompTokens = estimatedStreamCompletionTokens(emitter.fullText.Len() + emitter.toolChars + emitter.reasoningChars)
-			}
-		}
-		cost, saved, cached, settle := RecordUsageDeferred(c, AuditRecordParams{
-			ChatID:           respUpstreamChatID,
-			Channel:          respUpstreamChannel,
-			SessionID:        sessionID,
-			Model:            req.Model,
-			PromptTokens:     totalPromptTokens,
-			CompletionTokens: totalCompTokens,
-			// Prompt-cache reads are billed at the cache rate; without this the
-			// stream reported every prompt token at the full rate (and the
-			// response.completed usage/detail and trailer all said 0 cached).
-			CachedTokens:        totalCachedTokens,
-			CacheCreationTokens: totalCacheCreationTokens,
-			Duration:            time.Since(start),
-			TTFT:                ttftDuration,
-			StatusCode:          statusCode,
-			ErrorMessage:        sanitizeErrorMessage(streamError),
-			LiveTracked:         true, // stream deltas already fed the live token meter
-		})
-		finalSettle = settle
-		return cost, saved, cached
-	}
-
-	clientGone := false
-	drainEnabled := upstreamDrainingEnabled()
 	doneCh := c.Request.Context().Done()
 	for {
-		var event *model.StreamEvent
-		var open bool
 		select {
 		case <-doneCh:
-			if !drainEnabled {
-				recordStreamEnd(statusClientClosed)
-				runFinalSettle()
+			if !sess.handleDisconnect(&doneCh, func() { emitter.clientGone = true }) {
 				return
 			}
-			// Customer left: keep consuming the provider stream so its usage
-			// report still arrives and the charge matches the invoice.
-			clientGone = true
-			emitter.clientGone = true
-			doneCh = nil
-			markAbortedDrain(0)
-			continue
-		case event, open = <-streamChan:
-		}
-		if !open {
-			break
-		}
-		if respUpstreamChannel == "" && event.Channel != "" {
-			respUpstreamChannel = event.Channel
-		}
-
-		if event.Err != nil {
-			if clientGone {
-				recordStreamEnd(statusClientClosed)
-				runFinalSettle()
+		case event, open := <-streamChan:
+			if !open {
+				finishResponsesSSE(c, flusher, req, chatReq, emitter, sess)
 				return
 			}
-			streamError = event.Err
-			emitter.failed(event.Err)
-			// An upstream failure must NOT be followed by
-			// response.output_text.done / response.completed: clients that key
-			// off the last event would otherwise treat a failed stream as a
-			// successful completion. Record it as a failure and stop here.
-			recordStreamEnd(http.StatusBadGateway)
-			flusher.Flush()
-			runFinalSettle()
-			return
-		}
-
-		if event.IsDone {
-			break
-		}
-
-		if event.Chunk != nil {
-			if event.Chunk.ID != "" && respUpstreamChatID == "" {
-				respUpstreamChatID = event.Chunk.ID
+			stop, completed := handleResponsesStreamEvent(flusher, emitter, sess, event)
+			if stop {
+				return
 			}
-			if !firstTokenRecorded && hasSubstantiveStreamDelta(event.Chunk.Choices) {
-				ttftDuration = time.Since(start)
-				telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-				firstTokenRecorded = true
+			if completed {
+				finishResponsesSSE(c, flusher, req, chatReq, emitter, sess)
+				return
 			}
-
-			if event.Chunk.Usage != nil {
-				// Cumulative usage: an output-only trailer must not erase the input
-				// count reported by an earlier frame (same rule as chat/messages).
-				totalPromptTokens = max(totalPromptTokens, event.Chunk.Usage.PromptTokens)
-				totalCompTokens = max(totalCompTokens, event.Chunk.Usage.CompletionTokens)
-				totalCachedTokens = max(totalCachedTokens, event.Chunk.Usage.GetCachedTokens())
-				totalCacheCreationTokens = max(totalCacheCreationTokens, event.Chunk.Usage.GetCacheCreationTokens())
-				// Reasoning tokens are part of completion_tokens; expose the
-				// upstream-reported share instead of a hardcoded 0 (F-02).
-				totalReasoningTokens = max(totalReasoningTokens, event.Chunk.Usage.GetReasoningTokens())
-			}
-
-			applyResponsesStreamChoices(emitter, event.Chunk.Choices)
 		}
 	}
+}
 
-	finalStatus := http.StatusOK
-	if clientGone {
-		finalStatus = statusClientClosed
-		markAbortedDrain(totalCompTokens)
+func handleResponsesStreamEvent(flusher http.Flusher, emitter *responsesStreamEmitter, sess *streamSession, event *model.StreamEvent) (stop, completed bool) {
+	if event == nil {
+		return false, false
 	}
-	cost, savedCost, cachedTokens := recordStreamEnd(finalStatus)
-	if clientGone {
-		// The customer is gone; the drained usage is already billed. Do not emit
-		// terminal events or persist a follow-up context nobody will read.
-		runFinalSettle()
+	sess.noteChannel(event.Channel)
+	if event.Err != nil {
+		if sess.clientGone {
+			sess.compChars = emitter.textChars + emitter.toolChars + emitter.reasoningChars
+			sess.markDrainAborted()
+			return true, false
+		}
+		sess.err = event.Err
+		emitter.failed(event.Err)
+		sess.compChars = emitter.textChars + emitter.toolChars + emitter.reasoningChars
+		sess.prepareRecord(http.StatusBadGateway)
+		flusher.Flush()
+		return true, false
+	}
+	if event.IsDone {
+		return false, true
+	}
+	if event.Chunk != nil {
+		sess.observeChatIDAndUsage(event.Chunk)
+		if hasSubstantiveStreamDelta(event.Chunk.Choices) {
+			sess.recordFirstToken()
+		}
+		applyResponsesStreamChoices(emitter, event.Chunk.Choices)
+	}
+	return false, false
+}
+
+func finishResponsesSSE(c *gin.Context, flusher http.Flusher, req model.ResponseRequest, chatReq *model.ChatCompletionRequest, emitter *responsesStreamEmitter, sess *streamSession) {
+	sess.compChars = emitter.textChars + emitter.toolChars + emitter.reasoningChars
+	if sess.clientGone {
+		sess.markDrainAborted()
 		return
 	}
-
-	// Persist before the terminal event: a client that issues a follow-up with
-	// previous_response_id as soon as it sees response.completed must already
-	// find the conversation stored. A failure here is logged, not fatal.
+	sess.prepareRecord(http.StatusOK)
 	if req.Store == nil || *req.Store {
-		persistResponseContext(c, respID, chatReq.Messages, emitter.persistedAssistantMessage())
+		persistResponseContext(c, emitter.respID, chatReq.Messages, emitter.persistedAssistantMessage())
 	}
-
-	// 5-9. output_text.done / content_part.done / output_item.done / response.completed
 	emitter.completed(gin.H{
-		"input_tokens":          totalPromptTokens,
-		"input_tokens_details":  gin.H{"cached_tokens": cachedTokens},
-		"output_tokens":         totalCompTokens,
-		"output_tokens_details": gin.H{"reasoning_tokens": totalReasoningTokens},
-		"total_tokens":          totalPromptTokens + totalCompTokens,
+		"input_tokens":          sess.promptTokens,
+		"input_tokens_details":  gin.H{"cached_tokens": sess.finalCached},
+		"output_tokens":         sess.compTokens,
+		"output_tokens_details": gin.H{"reasoning_tokens": sess.reasoningTokens},
+		"total_tokens":          sess.promptTokens + sess.compTokens,
 	})
-
-	// Billing metadata as an SSE comment, after the terminal event so no client
-	// parses it as part of the response payload.
-	writeStreamUsageTrailer(w, flusher, cost, savedCost, cachedTokens)
-
-	fmt.Fprintf(w, "data: [DONE]\n\n")
+	writeStreamUsageTrailer(c.Writer, flusher, sess.finalCost, sess.finalSaved, sess.finalCached)
+	fmt.Fprintf(c.Writer, "data: [DONE]\n\n")
 	flusher.Flush()
-	runFinalSettle()
 }
 
 // persistedAssistantMessage renders the assistant turn of the completed stream

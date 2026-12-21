@@ -10,7 +10,7 @@ export default function UserTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-light text-secondary uppercase font-semibold bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
+            <tr className="border-b border-light text-secondary font-semibold bg-subtle/60">
               <th className="ui-th">{isZh ? '用户标识与邮箱' : 'User & Email'}</th>
               <th className="ui-th">{isZh ? '角色' : 'Role'}</th>
               <th className="ui-th">{isZh ? '状态' : 'Status'}</th>
@@ -68,9 +68,9 @@ export default function UserTable({
                         value={u.role || 'user'}
                         disabled={isSysAdmin || isCurrentAdmin}
                         onChange={(e) => handleUpdateRole(u, e.target.value)}
-                        className={`border rounded-lg px-2 py-1 text-xs font-semibold focus:outline-none transition cursor-pointer ${
+                        className={`border rounded-lg px-2 py-1 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 transition cursor-pointer ${
                           u.role === 'admin'
-                            ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+                            ? 'bg-brand-selected text-brand-active border-brand/25'
                             : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                         } disabled:opacity-75 disabled:cursor-not-allowed`}
                         title={isSysAdmin ? (isZh ? '系统默认管理员不可修改角色' : 'Cannot change role of system admin') : (isCurrentAdmin ? (isZh ? '当前登录账号不可降级自己' : 'Cannot demote current user') : (isZh ? '点击切换用户角色' : 'Switch role'))}
@@ -112,7 +112,7 @@ export default function UserTable({
                             setQuotaValue('50');
                             setQuotaModalError('');
                           }}
-                          className="p-1 hover:bg-subtle rounded text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition"
+                          className="p-1 hover:bg-subtle rounded text-secondary hover:text-brand-active transition"
                           title={isZh ? '调整用户额度' : 'Adjust balance'}
                         >
                           <Coins className="w-3.5 h-3.5" />
@@ -171,7 +171,7 @@ export default function UserTable({
                           setResetOldPassword('');
                           setResetModalError('');
                         }}
-                        className="p-1.5 hover:bg-subtle rounded-lg text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition cursor-pointer"
+                        className="p-1.5 hover:bg-subtle rounded-lg text-secondary hover:text-brand-active transition cursor-pointer"
                         title={isZh ? '重置登录密码' : 'Reset password'}
                       >
                         <Key className="w-3.5 h-3.5" />
@@ -181,7 +181,7 @@ export default function UserTable({
                       <button
                         onClick={() => handleDeleteUser(u.username)}
                         disabled={isSysAdmin || isCurrentAdmin}
-                        className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-[#656B75] hover:text-rose-600 dark:text-[#A1A7B0] dark:hover:text-rose-400 transition disabled:opacity-30 cursor-pointer"
+                        className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition disabled:opacity-30 cursor-pointer"
                         title={isZh ? '删除用户' : 'Delete user'}
                       >
                         <Trash2 className="w-3.5 h-3.5" />

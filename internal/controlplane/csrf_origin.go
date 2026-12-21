@@ -12,9 +12,10 @@ import (
 
 // Cross-site request defences for the unauthenticated auth endpoints.
 //
-// /api/v1/auth/login, /api/v1/auth/register and /api/v1/auth/logout are the only
-// state-changing routes served without a session, so they are the only ones the
-// session middleware's CSRF double-submit cannot protect. Cookies are
+// /api/v1/auth/login, /api/v1/auth/register, /api/v1/auth/logout and the
+// guarded simulated OAuth POST callback are the state-changing routes served
+// without a session, so they are the ones the session middleware's CSRF
+// double-submit cannot protect. Cookies are
 // SameSite=Lax, which governs whether a browser SENDS a cookie on a cross-site
 // request; it does not stop a cross-site response from SETTING or CLEARING one.
 // A cross-site top-level form POST can therefore:

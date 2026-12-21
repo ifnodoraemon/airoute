@@ -233,3 +233,64 @@ func TestSettlementBatcherTimeoutStillSettlesLater(t *testing.T) {
 		t.Fatal("charge was neither committed nor left for the pipeline after a wait timeout")
 	}
 }
+
+func TestSettlementBatcherSubNanoUnitConservation(t *testing.T) {
+	r, key, u := settlementTestRepo(t)
+	prevRepo := settlementRepo
+	settlementRepo = r
+	t.Cleanup(func() { settlementRepo = prevRepo })
+
+	batcher := InitSettlementBatcher(r)
+	swapGlobalSettlementBatcher(t, batcher)
+	t.Cleanup(batcher.Stop)
+
+	const (
+		total        = 20
+		perRecCost   = 0.0000001005 // ToUnits = 101; 20 * 101 = 2020 != ToUnits(20 * 0.0000001005) = 2010
+		wantAllUnits = int64(2020)
+	)
+	var wg sync.WaitGroup
+	errCh := make(chan error, total)
+	start := make(chan struct{})
+	for i := 0; i < total; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			rec := billingRecord(key, u.Username, "tr-subnano", NewBillingID(), perRecCost)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if err := SettleChargeBatched(ctx, rec); err != nil {
+				errCh <- err
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("settle sub-nano charge: %v", err)
+	}
+
+	var ledgerUnits int64
+	if err := r.db.QueryRow(`SELECT COALESCE(SUM(cost_units), 0) FROM billing_settlements`).Scan(&ledgerUnits); err != nil {
+		t.Fatal(err)
+	}
+	if ledgerUnits != wantAllUnits {
+		t.Fatalf("billing_settlements SUM(cost_units) = %d, want %d", ledgerUnits, wantAllUnits)
+	}
+	gotKey, err := r.GetAPIKeyByKey(key.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotKey.UsedCostUnits != wantAllUnits {
+		t.Fatalf("key used_cost_units = %d, want %d", gotKey.UsedCostUnits, wantAllUnits)
+	}
+	user, err := r.GetUserByID(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wantBal := ToUnits(10.0) - wantAllUnits; user.BalanceUnits != wantBal {
+		t.Fatalf("wallet balance_units = %d, want %d", user.BalanceUnits, wantBal)
+	}
+}

@@ -61,7 +61,9 @@ func (e *responsesStreamEmitter) toolCallDelta(toolIndex int, callID, name, argu
 	if arguments == "" {
 		return
 	}
-	state.arguments.WriteString(arguments)
+	if !e.clientGone {
+		state.arguments.WriteString(arguments)
+	}
 	e.toolChars += len(arguments)
 	e.emit("response.function_call_arguments.delta", gin.H{
 		"item_id":      state.itemID,
@@ -76,7 +78,10 @@ func applyResponsesStreamChoices(emitter *responsesStreamEmitter, choices []mode
 			emitter.noteFinishReason(*choice.FinishReason)
 		}
 		if deltaText := choice.Delta.Content; deltaText != "" {
-			emitter.fullText.WriteString(deltaText)
+			emitter.textChars += len(deltaText)
+			if !emitter.clientGone {
+				emitter.fullText.WriteString(deltaText)
+			}
 			telemetry.GlobalLiveMetrics.AddChars(len(deltaText))
 			emitter.textDelta(deltaText)
 		}

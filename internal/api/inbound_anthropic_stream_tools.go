@@ -102,36 +102,6 @@ func emitAnthropicStreamStart(w http.ResponseWriter, flusher http.Flusher, msgID
 	flusher.Flush()
 }
 
-// recordAnthropicStreamEnd estimates missing usage (mutating the caller's counters
-// so a later message_delta reflects the estimate) and enqueues the audit record.
-// Extracted from handleAnthropicStream to keep it under the size red line.
-func recordAnthropicStreamEnd(c *gin.Context, statusCode int, promptTokens, compTokens *int, usageSource *string, accumulatedChars int, canonicalReq *model.ChatCompletionRequest, params AuditRecordParams) (float64, float64, int, func()) {
-	// A client abort still consumed the prompt upstream: the request had been
-	// dispatched before the disconnect, so bill the estimated prompt instead of
-	// recording zero.
-	if statusCode == http.StatusOK || statusCode == statusClientClosed {
-		// Anthropic wire format requires input_tokens on every message. When the
-		// upstream stream omits usage, approximate the prompt from the request so
-		// the audit log does not show a misleading zero.
-		if *promptTokens == 0 {
-			if estimated := streamFallbackPromptTokens(canonicalReq); estimated > 0 {
-				*promptTokens = estimated
-				*usageSource = "estimated"
-			}
-		} else {
-			observePromptEstimate(canonicalReq.Model, estimateCanonicalPromptTokens(canonicalReq), *promptTokens)
-		}
-		if *compTokens == 0 && accumulatedChars > 0 {
-			*compTokens = estimatedStreamCompletionTokens(accumulatedChars)
-			*usageSource = "estimated"
-		}
-	}
-	params.PromptTokens = *promptTokens
-	params.CompletionTokens = *compTokens
-	params.UsageSource = *usageSource
-	return RecordUsageDeferred(c, params)
-}
-
 // emitAnthropicTextDelta opens a text content block if needed and emits a
 // text_delta frame. Extracted from handleAnthropicStream to keep it under the
 // size red line. blockIdx/blockOpened are advanced in place.

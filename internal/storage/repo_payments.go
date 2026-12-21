@@ -268,3 +268,13 @@ func (r *Repository) PendingStripeEvents(mode string, limit int) ([]StripeEventR
 	}
 	return list, rows.Err()
 }
+
+// FailExpiredUncreditedRecharge marks an uncredited expired recharge order as
+// failed only if its optimistic sync_version still matches.
+func (r *Repository) FailExpiredUncreditedRecharge(orderNo string, syncVersion int64) error {
+	_, err := r.db.Exec(
+		`UPDATE recharge_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_no=? AND sync_version=? AND credited_cents=0`,
+		orderNo, syncVersion,
+	)
+	return err
+}

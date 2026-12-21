@@ -42,8 +42,8 @@ const HEALTH_META = {
   unprobed: {
     zh: '未探测',
     en: 'Not probed',
-    dot: 'bg-slate-300 dark:bg-slate-600',
-    cls: 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400',
+    dot: 'bg-secondary/50',
+    cls: 'border-light bg-subtle text-secondary',
   },
 };
 
@@ -128,7 +128,7 @@ export default function ChannelsView({
             </button>
           )}
           <button type="button" onClick={handleBatchPing} disabled={batchTesting || channels.length === 0} className="ui-btn-secondary ui-btn-sm">
-            <Activity className={`w-3.5 h-3.5 text-secondary ${batchTesting ? 'animate-spin text-[#355CFF]' : ''}`} />
+            <Activity className={`w-3.5 h-3.5 text-secondary ${batchTesting ? 'animate-spin text-brand-active' : ''}`} />
             <span>{batchTesting ? (isZh ? '巡检中...' : 'Probing...') : (isZh ? '全量体检' : 'Probe All Health')}</span>
           </button>
           <button type="button" onClick={openCreateChannel} className="ui-btn-primary ui-btn-sm">
@@ -166,7 +166,7 @@ export default function ChannelsView({
       ) : (
         <div className="space-y-3">
           {selectedChannelIds.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-[#355CFF]/30 dark:border-[#91A7FF]/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-brand/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
               <div className="flex items-center space-x-2 text-xs font-semibold text-brand-active">
                 <span>{isZh ? `已选中 ${selectedChannelIds.length} 个服务商` : `Selected ${selectedChannelIds.length} channels`}</span>
               </div>

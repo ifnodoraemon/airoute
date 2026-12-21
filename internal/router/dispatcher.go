@@ -84,7 +84,8 @@ func (d *Dispatcher) attemptUnaryCandidate(ctx context.Context, req *model.ChatC
 	if ctx.Err() != nil {
 		return nil, stoppedDispatchError(ctx, req.Model, *attempted, *skipped, "", 0, prevErr), nil
 	}
-	if !d.circuitBreaker.CanExecute(ch.Name) {
+	admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
+	if !admitted {
 		telemetry.WarnLogger(routerLog(ctx), "breaker-open:"+ch.Name, 30*time.Second,
 			"circuit breaker is OPEN, bypassing dead upstream", "channel", ch.Name, "attempt", attempt)
 		*skipped = append(*skipped, ch.Name)
@@ -93,14 +94,14 @@ func (d *Dispatcher) attemptUnaryCandidate(ctx context.Context, req *model.ChatC
 	prov, exists := d.getProviderForRequest(ch, callReq)
 	if !exists {
 		routerLog(ctx).Warn("provider type not found", "channel", ch.Name, "type", ch.Type)
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		return nil, nil, fmt.Errorf("unsupported provider type '%s' on channel %s", ch.Type, ch.Name)
 	}
 	routerLog(ctx).Debug("attempting chat completion", "channel", ch.Name, "model", req.Model, "attempt", attempt, "total_channels", total)
 	start := time.Now()
 	callCtx, cancelCall, admissionErr := d.beginChannelCall(ctx, ch, req.Model)
 	if admissionErr != nil {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		*skipped = append(*skipped, ch.Name)
 		if ctx.Err() != nil {
 			return nil, admissionDispatchError(ctx, req.Model, *attempted, *skipped, admissionErr), nil
@@ -112,13 +113,13 @@ func (d *Dispatcher) attemptUnaryCandidate(ctx context.Context, req *model.ChatC
 	resp, err := prov.ChatComplete(callCtx, callReq, ch)
 	cancelCall()
 	if err == nil {
-		return d.finishUnarySuccess(ctx, req, callReq, ch, resp, warnings, *attempted, time.Since(start)), nil, nil
+		return d.finishUnarySuccess(ctx, req, callReq, ch, resp, warnings, *attempted, breakerGen, time.Since(start)), nil, nil
 	}
-	stopErr := d.handleUnaryError(ctx, req, ch, attempt, attempted, skipped, err)
+	stopErr := d.handleUnaryError(ctx, req, ch, attempt, breakerGen, attempted, skipped, err)
 	return nil, stopErr, err
 }
 
-func (d *Dispatcher) finishUnarySuccess(ctx context.Context, req, callReq *model.ChatCompletionRequest, ch *model.ChannelConfig, resp *model.ChatCompletionResponse, warnings []string, attempted []string, dur time.Duration) *model.ChatCompletionResponse {
+func (d *Dispatcher) finishUnarySuccess(ctx context.Context, req, callReq *model.ChatCompletionRequest, ch *model.ChannelConfig, resp *model.ChatCompletionResponse, warnings []string, attempted []string, breakerGen uint64, dur time.Duration) *model.ChatCompletionResponse {
 	trace := beginThinkingTrace(ctx, callReq, ch)
 	reasoning, finish := "", ""
 	for _, choice := range resp.Choices {
@@ -140,38 +141,38 @@ func (d *Dispatcher) finishUnarySuccess(ctx context.Context, req, callReq *model
 		promptTokens, compTokens = resp.Usage.PromptTokens, resp.Usage.CompletionTokens
 	}
 	resp.MessagesWarnings = warnings
-	resp.Channel = d.recordChannelSuccess(ctx, attempted, ch.Name, dur, promptTokens, compTokens)
+	resp.Channel = d.recordChannelSuccessGen(ctx, attempted, ch.Name, breakerGen, dur, promptTokens, compTokens)
 	return resp
 }
 
-func (d *Dispatcher) handleUnaryError(ctx context.Context, req *model.ChatCompletionRequest, ch *model.ChannelConfig, attempt int, attempted, skipped *[]string, err error) error {
+func (d *Dispatcher) handleUnaryError(ctx context.Context, req *model.ChatCompletionRequest, ch *model.ChannelConfig, attempt int, breakerGen uint64, attempted, skipped *[]string, err error) error {
 	if ctx.Err() != nil {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		return stoppedDispatchError(ctx, req.Model, *attempted, *skipped, ch.Name, req.EstimatedPromptTokens(), err)
 	}
 	if errors.Is(err, context.Canceled) {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		return newCanceledError(withChannelTrail(ctx, nil, *skipped), *attempted, ch.Name, req.EstimatedPromptTokens())
 	}
 	d.observeUpstreamError(ctx, ch, req.Model, err)
 	if provider.IsModelNotFound(err) {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		routerLog(ctx).Warn("channel does not host the requested model, trying next channel", "channel", ch.Name, "error", err.Error())
 		*attempted = append(*attempted, ch.Name)
 		return nil
 	}
 	if provider.IsFatalPayloadError(err) {
 		routerLog(ctx).Warn("upstream rejected request with a deterministic client error, aborting fallback", "channel", ch.Name, "error", err.Error())
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		return newDispatchError(ctx, req.Model, append(*attempted, ch.Name), *skipped, err)
 	}
 	if !provider.IsChannelFailure(err) {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
 		routerLog(ctx).Warn("channel returned a non-health error, trying next channel without tripping breaker", "channel", ch.Name, "error", err.Error())
 		*attempted = append(*attempted, ch.Name)
 		return nil
 	}
-	*attempted = append(*attempted, d.recordChannelFailure(ctx, ch.Name, err, attempt))
+	*attempted = append(*attempted, d.recordChannelFailureGen(ctx, ch.Name, breakerGen, err, attempt))
 	return nil
 }
 

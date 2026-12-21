@@ -44,6 +44,7 @@ type BreakerStatus struct {
 	ConsecutiveSuccesses int
 	CanaryInFlight       int
 	LastStateChange      time.Time
+	LastCanaryAt         time.Time
 	// Generation increments on every state transition so a result admitted in an
 	// earlier era can be recognised as stale and excluded from canary accounting.
 	Generation uint64
@@ -166,10 +167,14 @@ func (cb *CircuitBreaker) Healthy(name string) bool {
 	case StateOpen:
 		return time.Since(status.LastStateChange) >= cb.cooldownDuration
 	case StateHalfOpen:
-		return status.CanaryInFlight < cb.maxCanaryProbes
+		return status.CanaryInFlight < cb.maxCanaryProbes || cb.canaryTimedOutLocked(status, time.Now())
 	default:
 		return true
 	}
+}
+
+func (cb *CircuitBreaker) canaryTimedOutLocked(status *BreakerStatus, now time.Time) bool {
+	return !status.LastCanaryAt.IsZero() && now.Sub(status.LastCanaryAt) > 2*cb.cooldownDuration
 }
 
 // RecordSuccess marks a successful execution, resetting breaker to healthy Closed state.

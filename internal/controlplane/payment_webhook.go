@@ -157,7 +157,7 @@ func (h *AdminHandler) StripeWebhook(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		telemetry.ScopedLogger("payment").Warn("Stripe notification queued for recovery", "event_id", e.ID, "error", err.Error())
+		telemetry.ScopedLogger("payment").Warn("stripe notification queued for recovery", "event_id", e.ID, "error", err.Error())
 		c.JSON(503, gin.H{"error": "支付通知已保存，等待重新核验"})
 		return
 	}

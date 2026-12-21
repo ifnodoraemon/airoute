@@ -9,7 +9,7 @@ test('version changes update every consumer and drift fails without modifying fi
   const root = path.resolve(__dirname, '..');
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'airoute-version-'));
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-  const files = ['VERSION', 'scripts/version.mjs', 'internal/buildinfo/version.go', 'web/package.json', 'web/package-lock.json', 'Dockerfile', 'docker-compose.yml', 'helm/airoute/Chart.yaml'];
+  const files = ['VERSION', 'scripts/version.mjs', 'internal/buildinfo/version.go', 'web/package.json', 'web/package-lock.json', 'Dockerfile', 'docker-compose.yml', 'helm/airoute/Chart.yaml', 'deploy/kubernetes.yaml'];
   for (const name of files) {
     fs.mkdirSync(path.dirname(path.join(temporary, name)), { recursive: true });
     fs.copyFileSync(path.join(root, name), path.join(temporary, name));
@@ -24,6 +24,7 @@ test('version changes update every consumer and drift fails without modifying fi
   succeeds('--check');
   assert.equal(JSON.parse(fs.readFileSync(path.join(temporary, 'web/package-lock.json'))).packages[''].version, next);
   assert.equal(fs.readFileSync(path.join(temporary,'helm/airoute/Chart.yaml'),'utf8').match(/^appVersion: .+$/m)[0],`appVersion: "${next}"`);
+  assert.equal(fs.readFileSync(path.join(temporary,'deploy/kubernetes.yaml'),'utf8').match(/image:\s*ghcr\.io\/ifnodoraemon\/airoute:[^\s]+/)[0],`image: ghcr.io/ifnodoraemon/airoute:${next}`);
   assert.notEqual(run(current).status, 0);
   assert.notEqual(run('v3.0.0').status, 0);
   fs.writeFileSync(path.join(temporary, 'helm/airoute/Chart.yaml'), fs.readFileSync(path.join(temporary, 'helm/airoute/Chart.yaml'), 'utf8').replace(`appVersion: "${next}"`, 'appVersion: "stale"'));

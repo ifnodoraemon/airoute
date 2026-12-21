@@ -19,21 +19,21 @@ export default function McpProbeTrace({
               <button
                 type="button"
                 onClick={() => setRequestViewTab('wire')}
-                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'wire' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-[#656B75] hover:text-primary'}`}
+                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'wire' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-secondary hover:text-primary'}`}
               >
                 {isZh ? 'HTTP报文' : 'Wire'}
               </button>
               <button
                 type="button"
                 onClick={() => setRequestViewTab('json')}
-                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'json' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-[#656B75] hover:text-primary'}`}
+                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'json' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-secondary hover:text-primary'}`}
               >
                 JSON-RPC
               </button>
               <button
                 type="button"
                 onClick={() => setRequestViewTab('curl')}
-                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'curl' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-[#656B75] hover:text-primary'}`}
+                className={`px-1.5 py-0.5 rounded-sm ${requestViewTab === 'curl' ? 'bg-surface text-brand-active shadow-xs font-medium' : 'text-secondary hover:text-primary'}`}
               >
                 cURL
               </button>
@@ -47,13 +47,13 @@ export default function McpProbeTrace({
                           getCurlRequestText();
               handleCopyText(txt, 'probe-req');
             }}
-            className="inline-flex items-center gap-1 text-xs font-normal text-[#656B75] hover:text-brand-active transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-normal text-secondary hover:text-brand-active transition-colors"
           >
             {copiedKey === 'probe-req' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             {isZh ? '复制请求' : 'Copy Request'}
           </button>
         </div>
-        <div className="bg-[#111214] text-gray-100 p-3.5 rounded-xl font-mono text-xs overflow-x-auto min-h-[170px] max-h-64 border border-[#2C3038] inset-shadow-sm">
+        <div className="bg-code-bg text-code-text p-3.5 rounded-xl font-mono text-xs overflow-x-auto min-h-[170px] max-h-64 border border-light inset-shadow-sm">
           <pre className="whitespace-pre-wrap leading-relaxed">
             {requestViewTab === 'wire' && getWireRequestText()}
             {requestViewTab === 'json' && JSON.stringify(lastSentPayload || getCurrentRpcPayload(), null, 2)}
@@ -77,25 +77,25 @@ export default function McpProbeTrace({
             <button
               type="button"
               onClick={() => handleCopyText(JSON.stringify(probeResult, null, 2), 'probe-res')}
-              className="inline-flex items-center gap-1 text-xs font-normal text-[#656B75] hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              className="inline-flex items-center gap-1 text-xs font-normal text-secondary hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
             >
               {copiedKey === 'probe-res' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
               {isZh ? '复制响应' : 'Copy Response'}
             </button>
           )}
         </div>
-        <div className="bg-[#111214] text-gray-100 p-3.5 rounded-xl font-mono text-xs overflow-x-auto min-h-[170px] max-h-64 border border-[#2C3038] inset-shadow-sm flex flex-col justify-start">
+        <div className="bg-code-bg text-code-text p-3.5 rounded-xl font-mono text-xs overflow-x-auto min-h-[170px] max-h-64 border border-light inset-shadow-sm flex flex-col justify-start">
           {probeResult ? (
             <pre className="whitespace-pre-wrap leading-relaxed">{JSON.stringify(probeResult, null, 2)}</pre>
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-gray-500 text-center py-8">
-              <Terminal className="w-8 h-8 mb-2 opacity-40 text-[#355CFF]" />
-              <p className="text-xs font-medium text-gray-400">{isZh ? '等待发送探针' : 'Awaiting Probe Execution'}</p>
-              <p className="text-xs text-gray-400 mt-1">{isZh ? '点击上方“发送 JSON-RPC 2.0 报文”发起实时调用测试' : 'Click "Send JSON-RPC 2.0 Request" above to test live execution'}</p>
+            <div className="h-full flex flex-col items-center justify-center text-secondary text-center py-8">
+              <Terminal className="w-8 h-8 mb-2 opacity-50 text-brand-active" />
+              <p className="text-xs font-medium text-code-text/80">{isZh ? '等待发送探针' : 'Awaiting Probe Execution'}</p>
+              <p className="text-xs text-code-text/60 mt-1">{isZh ? '点击上方“发送 JSON-RPC 2.0 报文”发起实时调用测试' : 'Click "Send JSON-RPC 2.0 Request" above to test live execution'}</p>
             </div>
           )}
         </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
+        <div className="text-xs text-secondary flex items-center justify-between font-mono tabular-nums">
           <span>{isZh ? `网关延迟: ${probeLatency !== null ? `${probeLatency} ms` : '--'}` : `Latency: ${probeLatency !== null ? `${probeLatency} ms` : '--'}`}</span>
           <span>{isZh ? `状态: ${probeResult ? (probeFailed ? '调用失败' : '成功返回') : '待调用'}` : `Status: ${probeResult ? (probeFailed ? 'Failed' : 'Success') : 'Pending'}`}</span>
         </div>

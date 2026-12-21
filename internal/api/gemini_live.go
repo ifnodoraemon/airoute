@@ -26,6 +26,27 @@ func registerGeminiLive(r *gin.Engine, h *Handler) {
 }
 
 func (h *Handler) HandleGeminiLive(c *gin.Context) {
+	client, kind, setup, err := upgradeAndReadLiveSetup(c)
+	if err != nil {
+		return
+	}
+	defer client.Close()
+
+	name, identity, boundedSetup, meter, ok := h.validateAndMeterLiveSetup(c, client, setup)
+	if !ok {
+		return
+	}
+	start := time.Now()
+	ch, resolvedName, ctx, cancel, upstream, ok := h.openGoogleLiveUpstream(c, client, name, identity, kind, boundedSetup, start)
+	if !ok {
+		return
+	}
+	defer cancel()
+	defer upstream.Close()
+	h.bridgeGoogleLive(c, ctx, client, upstream, ch, resolvedName, meter)
+}
+
+func upgradeAndReadLiveSetup(c *gin.Context) (*websocket.Conn, int, []byte, error) {
 	upgrader := websocket.Upgrader{HandshakeTimeout: 10 * time.Second, CheckOrigin: func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		u, e := url.Parse(origin)
@@ -33,59 +54,79 @@ func (h *Handler) HandleGeminiLive(c *gin.Context) {
 	}}
 	client, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		return
+		return nil, 0, nil, err
 	}
-	defer client.Close()
 	client.SetReadLimit(16 << 20)
 	_ = client.SetReadDeadline(time.Now().Add(10 * time.Second))
 	kind, setup, err := client.ReadMessage()
 	if err != nil {
-		return
+		client.Close()
+		return nil, 0, nil, err
 	}
 	_ = client.SetReadDeadline(time.Time{})
+	return client, kind, setup, nil
+}
+
+func (h *Handler) validateAndMeterLiveSetup(c *gin.Context, client *websocket.Conn, setup []byte) (string, string, []byte, *liveQuotaMeter, bool) {
 	name, identity, err := h.validateLiveSetup(c, setup)
 	if err != nil {
 		closeGoogleLive(client, err)
-		return
+		return "", "", nil, nil, false
 	}
-	setup, meter, err := prepareLiveQuota(c, name, setup)
+	bounded, meter, err := prepareLiveQuota(c, name, setup)
 	if err != nil {
 		closeGoogleLive(client, err)
-		return
+		return "", "", nil, nil, false
 	}
-	ch, name, err := h.selectGoogleChannel(c, name, identity)
+	return name, identity, bounded, meter, true
+}
+
+func (h *Handler) openGoogleLiveUpstream(c *gin.Context, client *websocket.Conn, name, identity string, kind int, setup []byte, start time.Time) (*model.ChannelConfig, string, context.Context, context.CancelFunc, *websocket.Conn, bool) {
+	ch, resolvedName, err := h.selectGoogleChannel(c, name, identity)
 	if err != nil {
-		closeGoogleLive(client, err)
-		return
+		h.failLiveHandshake(c, client, nil, name, err, start)
+		return nil, "", nil, nil, nil, false
 	}
-	ctx, cancel, err := h.dispatcher.BeginNativeSession(c.Request.Context(), ch, name)
+	ctx, cancel, err := h.dispatcher.BeginNativeSession(c.Request.Context(), ch, resolvedName)
 	if err != nil {
-		closeGoogleLive(client, err)
-		return
-	}
-	defer cancel()
-	setup, err = rewriteLiveSetup(setup, provider.GeminiModelResource(ch, name))
-	if err != nil {
-		closeGoogleLive(client, err)
-		return
+		h.failLiveHandshake(c, client, ch, resolvedName, err, start)
+		return nil, "", nil, nil, nil, false
 	}
 	version := "v1beta"
 	if strings.Contains(c.Request.URL.Path, "v1alpha") {
 		version = "v1alpha"
 	}
-	target := provider.GeminiLiveURL(ch, version)
-	upstream, err := h.dialGoogleLive(ctx, ch, name, target)
+	upstream, err := h.dialLiveWithSetup(ctx, ch, resolvedName, version, kind, setup)
 	if err != nil {
-		closeGoogleLive(client, err)
-		return
+		cancel()
+		h.failLiveHandshake(c, client, ch, resolvedName, err, start)
+		return nil, "", nil, nil, nil, false
 	}
-	defer upstream.Close()
+	return ch, resolvedName, ctx, cancel, upstream, true
+}
+
+func (h *Handler) dialLiveWithSetup(ctx context.Context, ch *model.ChannelConfig, name, version string, kind int, setup []byte) (*websocket.Conn, error) {
+	rewritten, err := rewriteLiveSetup(setup, provider.GeminiModelResource(ch, name))
+	if err != nil {
+		return nil, err
+	}
+	upstream, err := h.dialGoogleLive(ctx, ch, name, provider.GeminiLiveURL(ch, version))
+	if err != nil {
+		return nil, err
+	}
 	upstream.SetReadLimit(16 << 20)
-	if err = upstream.WriteMessage(kind, setup); err != nil {
-		closeGoogleLive(client, err)
-		return
+	if err = upstream.WriteMessage(kind, rewritten); err != nil {
+		_ = upstream.Close()
+		h.dispatcher.ObserveNativeSession(ctx, ch, name, err)
+		return nil, err
 	}
-	h.bridgeGoogleLive(c, ctx, client, upstream, ch, name, meter)
+	return upstream, nil
+}
+
+func (h *Handler) failLiveHandshake(c *gin.Context, client *websocket.Conn, ch *model.ChannelConfig, name string, err error, start time.Time) {
+	closeGoogleLive(client, err)
+	status, _, _, _ := resolveUpstreamFailureStatus(err)
+	recordGoogleLiveUsage(c, ch, name, &googleLiveUsage{failure: err}, start, status)
 }
 
 func (h *Handler) validateLiveSetup(c *gin.Context, wire []byte) (string, string, error) {

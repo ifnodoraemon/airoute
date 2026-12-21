@@ -101,7 +101,7 @@ func dispatchUnaryModality[T any](d *Dispatcher, ctx context.Context, name strin
 			continue
 		}
 		d.rememberSessionChannel(ctx, name, ch.Name)
-		channel := d.recordChannelSuccess(ctx, state.attempted, ch.Name, time.Since(start), max(0, modality.tokens(resp)), 0)
+		channel := d.recordChannelSuccessGen(ctx, state.attempted, ch.Name, state.breakerGen, time.Since(start), max(0, modality.tokens(resp)), 0)
 		return resp, channel, nil
 	}
 	if state.lastErr == nil {

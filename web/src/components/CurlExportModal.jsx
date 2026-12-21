@@ -18,39 +18,36 @@ export default function CurlExportModal({ curlCmd, onClose, onCopy, lang = 'zh' 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="curl-export-modal-title-1" className="bg-surface border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+      <div role="dialog" aria-modal="true" aria-labelledby="curl-export-modal-title-1" className="bg-surface border border-light rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
+        <div className="p-6 border-b border-light flex items-center justify-between bg-subtle/60">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-brand-selected border border-[#355CFF]/20 dark:border-[#91A7FF]/30 flex items-center justify-center text-brand-active">
+            <div className="w-10 h-10 rounded-xl bg-brand-selected border border-brand/25 flex items-center justify-center text-brand-active">
               <Terminal className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="curl-export-modal-title-1" className="font-bold text-base text-slate-900 dark:text-slate-100 tracking-tight">
+              <h3 id="curl-export-modal-title-1" className="font-bold text-base text-primary tracking-tight">
                 {isZh ? '导出 cURL 命令' : 'Export cURL Command'}
               </h3>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
-          >
+          <button type="button" aria-label={isZh ? '关闭' : 'Close'} onClick={onClose} className="ui-icon-btn">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto flex-1 bg-slate-950 font-mono text-xs text-slate-200 leading-relaxed">
+        <div className="p-6 overflow-y-auto flex-1 bg-code-bg font-mono text-xs text-code-text leading-relaxed">
           <pre className="whitespace-pre overflow-x-auto">{curlCmd}</pre>
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-end">
+        <div className="p-4 bg-subtle/60 border-t border-light flex items-center justify-end">
           <div className="flex items-center space-x-2">
             <button
               onClick={handleCopy}
@@ -61,7 +58,7 @@ export default function CurlExportModal({ curlCmd, onClose, onCopy, lang = 'zh' 
             </button>
             <button
               onClick={onClose}
-              className="ui-btn bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+              className="ui-btn-secondary"
             >
               {isZh ? '关闭' : 'Close'}
             </button>

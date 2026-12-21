@@ -29,7 +29,9 @@ func (e *responsesStreamEmitter) reasoningDelta(delta string) {
 			"part":          gin.H{"type": "summary_text", "text": ""},
 		})
 	}
-	e.reasoningText.WriteString(delta)
+	if !e.clientGone {
+		e.reasoningText.WriteString(delta)
+	}
 	e.reasoningChars += len(delta)
 	e.emit("response.reasoning_summary_text.delta", gin.H{
 		"item_id":       e.reasoningItemID,

@@ -29,27 +29,19 @@
 
 ## ADR-3：`internal/api` 按子域进一步子包化
 
-- **状态**：部分落地（出站客户端已迁至 `internal/mcpclient`）
-- **本轮已完成**：
-  - 将无反向依赖的出站 MCP 客户端（streamable HTTP、legacy HTTP/SSE、stdio、同源重定向校验与环境变量白名单）抽离至 `internal/mcpclient`，并将 `callLegacySSEMCPTool` 与 `executeStdioMCPTool` 拆分至 60 行以内；
+- **状态**：MCP 服务端与出站客户端已完整抽离（`internal/mcp`、`internal/mcpclient`）
+- **已完成**：
+  - 将无反向依赖的出站 MCP 客户端（streamable HTTP、legacy HTTP/SSE、stdio、同源重定向校验与环境变量白名单）抽离至 `internal/mcpclient`；
+  - 将 MCP 服务端（`mcp_*.go` 与 `math_eval.go`）抽离至 `internal/mcp`，通过 `internal/api/mcp_wiring.go` 注入窄回调接口 `mcp.ChatDeps`（彻底解除对 `internal/api` 内部计费与会话函数的直接耦合），并保留 `MCPHandler = mcp.Handler` 与 `NewMCPHandler` 桥接；
+  - 将 8 个超长 MCP 函数全部拆分至 ≤60 行并从基线债务中移除，服务端与客户端握手版本统一源自 `internal/buildinfo.Version`；
   - 将 `SetupRouter` 拆分为 `router_control_plane_routes.go` 中多个 ≤60 行的注册函数，并固化 `TestSetupRouterRouteTable`（245 条路由）。
-- **本轮暂未执行**：
-  - 将 MCP 服务端迁至 `internal/mcp`：目前 `mcp_chat.go` 直接依赖 `internal/api` 的 `RecordUsage`、`boundPrepaidCompletion`、`resolveChatUsage`、`estimateQuotaCost` 等内部计费/用量辅助函数，需要先抽出稳定的用量记录与对话调用接口后再迁移；
-  - 将 Gemini 原生接口迁至 `internal/api/gemini`：需要同步解耦共享流式结算与协议错误映射。
-- **分阶段计划**：先提炼 `UsageRecorder` / `ChatInvoker` 接口到中间层包，再迁移 MCP 服务端与 Gemini 子包，并保持 `TestSetupRouterRouteTable` 持续守护路由契约。
+- **后续演进**：将 Gemini 原生接口迁至 `internal/api/gemini`，并持续由 `TestSetupRouterRouteTable` 守护路由契约。
 
 ---
 
-## ADR-4：四个流式处理器用量结算统一抽象
+## ADR-4：流式处理器生命周期与用量结算统一抽象
 
-- **状态**：已核实语义分叉，**本轮跳过代码合并**
-- **核实到的 3 处实质语义差异**：
-  1. **`499`（客户端断连）时的估算行为不一致**：
-     - `internal/api/chat_stream_handler.go:93-100`：仅在 `totalPromptTokens == 0` 时估算 prompt tokens 并标记 `usageSource = "estimated"`，**不估算**已累计输出的 completion tokens，也**不调用** `observePromptEstimate`；
-     - `internal/api/inbound_anthropic_stream_tools.go:112-128`、`internal/api/gemini_inbound_stream_tools.go:15-27`、`internal/api/responses_stream.go:91-104`：在 `200` 与 `499` 两种状态下均同时估算 prompt 与 completion tokens，并在已有上游 prompt tokens 时调用 `observePromptEstimate`。
-  2. **`UsageSource` 标记不一致**：
-     - `internal/api/responses_stream.go:91-122`：发生回退估算后未设置 `AuditRecordParams.UsageSource`（留空），其余三处均标记为 `"estimated"`。
-  3. **空估算守卫不一致**：
-     - Anthropic（`inbound_anthropic_stream_tools.go:116-120`）：仅在 `streamFallbackPromptTokens(canonicalReq) > 0` 时将 `usageSource` 标为 `"estimated"`；
-     - Gemini（`gemini_inbound_stream_tools.go:17-19`）：只要 `*promptTokens == 0` 即无条件标记 `usageSource = "estimated"`。
-- **后续统一契约方案**：先由业务方确认 `499` 断连场景下是否统一计入已生成 completion tokens（建议统一计入，并统一在 `estimated > 0` 时标记 `UsageSource = "estimated"`），同步补充四协议契约回归测试后，再抽离 `internal/api/stream_usage_resolution.go` 与共享流会话状态机。
+- **状态**：已采纳并落地（`internal/api/stream_lifecycle.go`）
+- **核心统一契约**：
+  1. `internal/api/stream_lifecycle.go`（`streamSession`）统一承载 5 条流式路径（OpenAI Chat、Responses、Anthropic Messages、Gemini、原生流透传 `native_stream.go`）的 TTFT 记录、多 choice 字符累计、`499` 客户端断连排空、输入输出缺失回退估算、`UsageSource = "estimated"` 标记、Tokenizer 校准（`observePromptEstimate`）、延迟结算（`RecordUsageDeferred`）与成功链路追踪采样（`RecordSuccessTrace`）。
+  2. `200` 与 `499` 断连均统一按实收或累计生成字符估算 prompt/completion tokens，不再遗漏多 choice 输出、`observePromptEstimate` 或 `UsageSource` 标记；各协议文件仅保留各自的 SSE 帧格式适配，并将 4 个大型流式入口函数均拆分至 ≤60 行（从基线债务中移除）。

@@ -19,7 +19,8 @@ import (
 // breaker and the fallback counter, and returns a non-nil error when the dispatch
 // must stop instead of fanning out to the next channel: a client cancellation, or
 // a client payload error that would fail identically everywhere. A node-specific
-// 404 falls through to the next candidate channel, like any other channel failure.
+// 404 releases any half-open canary slot without charging the breaker and falls
+// through to the next candidate channel.
 func (d *Dispatcher) failStreamAttempt(ctx context.Context, req *model.ChatCompletionRequest, ch *model.ChannelConfig, attempted, skipped []string, err error, logMsg string, breakerGen uint64) error {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)

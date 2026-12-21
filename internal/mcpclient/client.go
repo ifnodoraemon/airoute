@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/ifnodoraemon/airoute/internal/buildinfo"
 )
 
 // This file implements the client half of MCP: the gateway acting as an MCP
@@ -25,9 +27,8 @@ const (
 	// task's contract is explicit about 2024-11-05; servers negotiate down in
 	// their initialize reply.
 	mcpClientProtocolVersion = "2024-11-05"
-	// mcpClientName / mcpClientVersion identify the gateway in initialize.
-	mcpClientName    = "airoute-gateway"
-	mcpClientVersion = "1.0.0"
+	// mcpClientName identifies the gateway in initialize.
+	mcpClientName = "airoute-gateway"
 	// mcpClientMaxResponseBytes caps everything read back from an untrusted MCP
 	// server (HTTP body, SSE stream or stdio line stream).
 	mcpClientMaxResponseBytes int64 = 8 << 20
@@ -128,6 +129,14 @@ func mcpBuildRequest(id int64, method string, params interface{}) ([]byte, error
 	return json.Marshal(payload)
 }
 
+// mcpClientVersion returns the runtime gateway version for MCP client handshakes.
+func mcpClientVersion() string {
+	if buildinfo.Version != "" {
+		return buildinfo.Version
+	}
+	return "dev"
+}
+
 // mcpInitializePayload builds the initialize params the MCP lifecycle requires.
 func mcpInitializePayload() map[string]interface{} {
 	return map[string]interface{}{
@@ -135,7 +144,7 @@ func mcpInitializePayload() map[string]interface{} {
 		"capabilities":    map[string]interface{}{},
 		"clientInfo": map[string]interface{}{
 			"name":    mcpClientName,
-			"version": mcpClientVersion,
+			"version": mcpClientVersion(),
 		},
 	}
 }

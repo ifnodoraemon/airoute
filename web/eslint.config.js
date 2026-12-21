@@ -51,12 +51,14 @@ export default [
       'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'none' }],
       // Keep the signal clean: these are stylistic and noisy in a large JSX file.
       'no-empty': ['error', { allowEmptyCatch: true }],
+      'max-lines': ['error', { max: 300, skipBlankLines: false, skipComments: false }],
       'max-lines-per-function': ['error', { max: 60, skipBlankLines: true, skipComments: true }],
     },
   },
   {
     files: ['src/**/*.test.{js,jsx}', 'src/test/**/*.{js,jsx}'],
     rules: {
+      'max-lines': 'off',
       'max-lines-per-function': 'off',
     },
   },

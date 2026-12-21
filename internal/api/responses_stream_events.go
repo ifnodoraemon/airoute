@@ -45,6 +45,7 @@ type responsesStreamEmitter struct {
 	toolStates      map[int]*responsesToolCallState
 	toolOrder       []int
 	nextOutputIndex int
+	textChars       int
 	toolChars       int
 	reasoningChars  int
 

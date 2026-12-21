@@ -124,7 +124,7 @@ func configureServerProxies(engine *gin.Engine) {
 		os.Exit(1)
 	}
 	if !middleware.TrustedProxyConfigured() {
-		telemetry.ScopedLogger("system").Warn("GATEWAY_TRUSTED_PROXIES is unset: X-Forwarded-For/X-Real-IP are ignored and every request is attributed to its TCP peer. Behind a reverse proxy set GATEWAY_TRUSTED_PROXIES to the proxy CIDRs, otherwise client IPs, per-IP rate limits and access logs show the proxy address.")
+		telemetry.ScopedLogger("system").Warn("trusted proxy allowlist is unset (GATEWAY_TRUSTED_PROXIES): X-Forwarded-For/X-Real-IP are ignored and every request is attributed to its TCP peer; set GATEWAY_TRUSTED_PROXIES behind a reverse proxy")
 	}
 
 }

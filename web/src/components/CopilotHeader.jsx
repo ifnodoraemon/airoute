@@ -33,7 +33,7 @@ export default function CopilotHeader({
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
                   aria-label={isZh ? '副驾驶驱动模型' : 'Copilot model'}
-                  className="bg-transparent text-primary font-mono text-xs border-none focus:outline-none cursor-pointer truncate max-w-[130px]"
+                  className="bg-transparent text-primary font-mono text-xs border-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 cursor-pointer truncate max-w-[130px]"
                   title={isZh ? '切换副驾驶驱动模型' : 'Switch Copilot Model'}
                 >
                   {candidateModels.map(m => (
@@ -47,7 +47,7 @@ export default function CopilotHeader({
               )}
             </div>
 
-            <span className="text-[#E4E6E9] dark:text-[#2C3038]">•</span>
+            <span className="text-border-light">•</span>
 
             <button
               type="button"
@@ -65,21 +65,21 @@ export default function CopilotHeader({
       <div className="flex items-center space-x-1 shrink-0">
         <button
           onClick={handleClearHistory}
-          className="p-1.5 text-[#656B75] hover:text-rose-500 dark:hover:text-rose-400 rounded-lg hover:bg-subtle transition"
+          className="p-1.5 text-secondary hover:text-rose-500 dark:hover:text-rose-400 rounded-lg hover:bg-subtle transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
           title={isZh ? '清空会话' : 'Clear Chat'}
         >
           <Trash2 className="w-4 h-4" />
         </button>
         <button
           onClick={() => setIsExpanded(!isExpanded)}
-          className="p-1.5 text-[#656B75] hover:text-primary rounded-lg hover:bg-subtle transition"
+          className="p-1.5 text-secondary hover:text-primary rounded-lg hover:bg-subtle transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
           title={isExpanded ? 'Restore' : 'Expand'}
         >
           {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
         <button
           onClick={onClose}
-          className="p-1.5 text-[#656B75] hover:text-primary rounded-lg hover:bg-subtle transition cursor-pointer"
+          className="p-1.5 text-secondary hover:text-primary rounded-lg hover:bg-subtle transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
           title="Close (ESC)"
         >
           <X className="w-4 h-4" />

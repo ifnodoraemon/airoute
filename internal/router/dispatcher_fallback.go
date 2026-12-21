@@ -133,6 +133,15 @@ func joinChannelTrail(all []string) string {
 // recordChannelFailure records circuit breaker status, telemetry fallback counter, and structured logs.
 func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, err error, attempt int) string {
 	d.circuitBreaker.RecordFailure(chName)
+	return d.finishChannelFailure(ctx, chName, err, attempt)
+}
+
+func (d *Dispatcher) recordChannelFailureGen(ctx context.Context, chName string, gen uint64, err error, attempt int) string {
+	d.circuitBreaker.RecordFailureGen(chName, gen)
+	return d.finishChannelFailure(ctx, chName, err, attempt)
+}
+
+func (d *Dispatcher) finishChannelFailure(ctx context.Context, chName string, err error, attempt int) string {
 	telemetry.GlobalMetrics.RecordFallback()
 	routerLog(ctx).Warn("channel execution failed, triggering fallback",
 		"channel", chName,
@@ -142,7 +151,13 @@ func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, er
 	return chName
 }
 
-// recordChannelSuccess records circuit breaker status, returns the full audit trail.
+// recordChannelSuccess records circuit breaker status and returns the full audit trail.
+func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
+	d.circuitBreaker.RecordSuccess(chName)
+	return finishChannelSuccess(ctx, attempted, chName, dur, promptTokens, compTokens)
+}
+
+// recordChannelSuccessGen records generational circuit breaker success and returns the full audit trail.
 //
 // It deliberately does NOT record request metrics: the API layer's RecordUsage is
 // the single writer for TotalRequests/SuccessfulRequests/FailedRequests and the
@@ -150,8 +165,12 @@ func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, er
 // (with the router sample measuring only upstream time), while the streaming path
 // counted once — so QPS, error rate and P99 disagreed with the per-model counters
 // derived from the API layer.
-func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
-	d.circuitBreaker.RecordSuccess(chName)
+func (d *Dispatcher) recordChannelSuccessGen(ctx context.Context, attempted []string, chName string, gen uint64, dur time.Duration, promptTokens, compTokens int) string {
+	d.circuitBreaker.RecordSuccessGen(chName, gen)
+	return finishChannelSuccess(ctx, attempted, chName, dur, promptTokens, compTokens)
+}
+
+func finishChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
 	trail := formatChannelTrail(ctx, attempted, chName)
 	routerLog(ctx).Debug("channel execution succeeded",
 		"channel", chName,

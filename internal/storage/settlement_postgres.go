@@ -47,7 +47,7 @@ SELECT (SELECT COUNT(*) FROM key_update) AS key_rows,
 
 // applyPostgresChargeMerges runs the merged statement once per key, in the sorted
 // order the caller provides.
-func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyCost map[string]float64, keyTokens map[string]int64, keyTenant map[string]string, orphanTenantCost map[string]float64, effects *settlementEffects) error {
+func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyUnits map[string]int64, keyTokens map[string]int64, keyTenant map[string]string, orphanTenantUnits map[string]int64, effects *settlementEffects) error {
 	stmt, err := tx.Prepare(r.db.Rebind(postgresChargeMergeSQL))
 	if err != nil {
 		return err
@@ -55,11 +55,10 @@ func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyCost ma
 	defer stmt.Close()
 
 	for _, key := range keys {
-		cost, tokens := keyCost[key], keyTokens[key]
-		if cost <= 0 && tokens <= 0 {
+		units, tokens := keyUnits[key], keyTokens[key]
+		if units <= 0 && tokens <= 0 {
 			continue
 		}
-		units := ToUnits(cost)
 		args := []any{units, tokens, key, units, units}
 		var keyRows, walletRows, balanceUnits, ownerIsAdmin int64
 		if err := stmt.QueryRow(args...).Scan(&keyRows, &walletRows, &balanceUnits, &ownerIsAdmin); err != nil {
@@ -69,11 +68,11 @@ func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyCost ma
 			recordWalletDeductionEffect(balanceUnits, effects)
 			continue
 		}
-		if cost <= 0 {
+		if units <= 0 {
 			// Counter-only key: the wallet was never asked to move.
 			continue
 		}
-		fallbackChargeToTenant(key, keyTenant[key], cost, ownerIsAdmin == 1, orphanTenantCost)
+		fallbackChargeToTenant(key, keyTenant[key], units, ownerIsAdmin == 1, orphanTenantUnits)
 	}
 	return nil
 }

@@ -85,21 +85,22 @@ func prepareSettlementLogs(logs []*UsageLogRecord) (pending, duplicates []*Usage
 }
 
 func (r *Repository) applyNewSettlementCharges(tx *Tx, pending []*UsageLogRecord, fresh map[string]struct{}, effects *settlementEffects) error {
-	keyCost, orphanCost := map[string]float64{}, map[string]float64{}
+	keyUnits, orphanUnits := map[string]int64{}, map[string]int64{}
 	keyTokens, keyTenant := map[string]int64{}, map[string]string{}
 	for _, rec := range pending {
 		if _, exists := fresh[rec.BillingID]; !exists {
 			continue
 		}
+		units := ToUnits(rec.Cost)
 		if rec.APIKey != "" {
-			keyCost[rec.APIKey] += rec.Cost
+			keyUnits[rec.APIKey] += units
 			keyTokens[rec.APIKey] += int64(rec.TotalTokens)
 			if rec.TenantID != "" {
 				keyTenant[rec.APIKey] = rec.TenantID
 			}
-		} else if rec.TenantID != "" && rec.Cost > 0 {
-			orphanCost[rec.TenantID] += rec.Cost
+		} else if rec.TenantID != "" && units > 0 {
+			orphanUnits[rec.TenantID] += units
 		}
 	}
-	return r.applyChargeAggregates(tx, keyCost, keyTokens, keyTenant, orphanCost, effects)
+	return r.applyChargeAggregates(tx, keyUnits, keyTokens, keyTenant, orphanUnits, effects)
 }

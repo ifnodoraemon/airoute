@@ -74,11 +74,11 @@ export default function TraceSnapshotModal({ isOpen, traceId, initialQueryField 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={isZh ? '链路快照' : 'Trace Snapshot'} className="w-full max-w-3xl max-h-[85vh] overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 dark:border-slate-800">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div role="dialog" aria-modal="true" aria-label={isZh ? '链路快照' : 'Trace Snapshot'} className="w-full max-w-3xl max-h-[85vh] overflow-hidden rounded-2xl bg-surface shadow-2xl border border-light flex flex-col">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-light">
           <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="text-sm font-bold text-primary">
               {isZh ? '链路快照' : 'Trace Snapshot'}
             </div>
             <div className="ui-meta font-mono">{traceId}</div>
@@ -93,7 +93,7 @@ export default function TraceSnapshotModal({ isOpen, traceId, initialQueryField 
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-light">
           <select
             value={queryField}
             onChange={(e) => setQueryField(e.target.value)}
@@ -110,10 +110,7 @@ export default function TraceSnapshotModal({ isOpen, traceId, initialQueryField 
             placeholder={isZh ? '输入关联 ID 后回车查询' : 'Enter a correlation id and press Enter'}
             className="ui-field ui-field-sm flex-1 min-w-[180px] font-mono"
           />
-          <button
-            onClick={() => load()}
-            className="ui-btn ui-btn-sm bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
-          >
+          <button type="button" onClick={() => load()} className="ui-btn ui-btn-sm ui-btn-primary font-semibold">
             {isZh ? '查询' : 'Search'}
           </button>
         </div>
@@ -125,44 +122,44 @@ export default function TraceSnapshotModal({ isOpen, traceId, initialQueryField 
             </div>
           )}
           {!error && !loading && rows.length === 0 && (
-            <div className="text-slate-500 dark:text-slate-400">
+            <div className="text-secondary">
               {isZh
                 ? '该链路没有归档快照（仅失败请求默认归档，或已超过保留期）。'
                 : 'No archived snapshot for this trace (only failures are archived by default, or it expired).'}
             </div>
           )}
           {rows.map((row) => (
-            <div key={row.id} className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-              <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-800/60 text-xs">
+            <div key={row.id} className="rounded-xl border border-light overflow-hidden">
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-subtle/60 text-xs">
                 <span className={`px-1.5 py-0.5 rounded font-semibold ${row.status_code >= 400 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
                   HTTP {row.status_code}
                 </span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">{row.model}</span>
-                {row.channel_trail && <span className="text-slate-500 dark:text-slate-400 break-all">{isZh ? '路由轨迹：' : 'Route path: '}{row.channel_trail}</span>}
-                {row.channel && <span className="text-slate-500 dark:text-slate-400">@ {row.channel}</span>}
-                <span className="text-slate-500 dark:text-slate-400">{row.duration_ms}ms</span>
-                <span className="ml-auto text-slate-500 dark:text-slate-400">{row.created_at}</span>
+                <span className="font-mono text-primary">{row.model}</span>
+                {row.channel_trail && <span className="text-secondary break-all">{isZh ? '路由轨迹：' : 'Route path: '}{row.channel_trail}</span>}
+                {row.channel && <span className="text-secondary">@ {row.channel}</span>}
+                <span className="text-secondary font-mono tabular-nums">{row.duration_ms}ms</span>
+                <span className="ml-auto text-secondary font-mono tabular-nums">{row.created_at}</span>
               </div>
               {row.error_message && (
-                <div className="flex items-start gap-2 px-3 py-2 border-t border-slate-100 dark:border-slate-800 text-rose-700 dark:text-rose-300">
+                <div className="flex items-start gap-2 px-3 py-2 border-t border-light text-rose-700 dark:text-rose-300">
                   <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                   <span className="break-all">{row.error_message}</span>
                 </div>
               )}
               {row.request_snippet && (
-                <div className="border-t border-slate-100 dark:border-slate-800">
+                <div className="border-t border-light">
                   <div className="px-3 pt-2 ui-section-title">
                     {isZh ? '请求（已脱敏）' : 'Request (redacted)'}
                   </div>
-                  <pre className="px-3 py-2 overflow-x-auto font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all">{row.request_snippet}</pre>
+                  <pre className="px-3 py-2 overflow-x-auto font-mono text-xs text-primary whitespace-pre-wrap break-all">{row.request_snippet}</pre>
                 </div>
               )}
               {row.response_snippet && (
-                <div className="border-t border-slate-100 dark:border-slate-800">
+                <div className="border-t border-light">
                   <div className="px-3 pt-2 ui-section-title">
                     {isZh ? '响应（已脱敏）' : 'Response (redacted)'}
                   </div>
-                  <pre className="px-3 py-2 overflow-x-auto font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all">{row.response_snippet}</pre>
+                  <pre className="px-3 py-2 overflow-x-auto font-mono text-xs text-primary whitespace-pre-wrap break-all">{row.response_snippet}</pre>
                 </div>
               )}
             </div>

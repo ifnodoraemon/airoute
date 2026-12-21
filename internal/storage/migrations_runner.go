@@ -35,69 +35,65 @@ func (db *DB) runMigrations(migrations []Migration) error {
 		}
 		defer releasePostgresMigrationLock(conn)
 	}
-
-	var createMigrationsTableSQL string
-	if db.Dialect() == "postgres" {
-		createMigrationsTableSQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INT PRIMARY KEY,
-			name VARCHAR(128) NOT NULL,
-			applied_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-		);`
-	} else {
-		createMigrationsTableSQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INTEGER PRIMARY KEY,
-			name TEXT NOT NULL,
-			applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);`
+	if err := ensureMigrationsTable(db); err != nil {
+		return err
 	}
-
-	if _, err := db.DB.Exec(createMigrationsTableSQL); err != nil {
-		return fmt.Errorf("create schema_migrations table error: %w", err)
+	applied, err := loadAppliedMigrations(db)
+	if err != nil {
+		return err
 	}
-
 	for _, m := range migrations {
-		var count int
-		var checkSQL string
-		if db.Dialect() == "postgres" {
-			checkSQL = "SELECT COUNT(*) FROM schema_migrations WHERE version = $1"
-		} else {
-			checkSQL = "SELECT COUNT(*) FROM schema_migrations WHERE version = ?"
-		}
-		if err := db.DB.QueryRow(checkSQL, m.Version).Scan(&count); err != nil {
-			return fmt.Errorf("check migration version %d error: %w", m.Version, err)
-		}
-		if count > 0 {
+		if applied[m.Version] {
 			continue
 		}
-
 		telemetry.ScopedLogger("system").Info("applying database migration", "version", m.Version, "name", m.Name, "dialect", db.Dialect())
-		// Up and the version record are two separate statements rather than one
-		// transaction; see applyMigration below. A crash between them replays the
-		// migration on the next start, which is safe because every migration is
-		// written to be idempotent.
 		if err := db.applyMigration(m); err != nil {
 			if errors.Is(err, errMigrationDeferred) {
 				telemetry.ScopedLogger("system").Warn(
 					"migration deferred; it will be retried on the next start",
 					"version", m.Version, "name", m.Name, "error", err.Error())
-				// Deliberately continue: an upgrade must not leave the gateway down,
-				// and later migrations carry their own fixes (for example the
-				// case-insensitive username index and the admin-revoked key state,
-				// which must not wait behind an opt-in DDL migration that could not
-				// take its lock).
-				//
-				// The invariant this relies on is therefore: a migration must never
-				// assume an earlier version was applied. The migrations that can
-				// defer are v27 (email unique), v34 (drop nano mirrors), v41 (billing
-				// scale), v43 (opt-in table partitioning) and v44 (SQLite); later
-				// migrations must not depend on them - keep it that way, or make the
-				// dependency explicit by deferring the dependent migration as well.
 				continue
 			}
 			return fmt.Errorf("migration %d (%s) failed: %w", m.Version, m.Name, err)
 		}
 	}
 	return nil
+}
+
+func ensureMigrationsTable(db *DB) error {
+	createSQL := `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);`
+	if db.Dialect() == "postgres" {
+		createSQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
+			version INT PRIMARY KEY,
+			name VARCHAR(128) NOT NULL,
+			applied_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+		);`
+	}
+	if _, err := db.DB.Exec(createSQL); err != nil {
+		return fmt.Errorf("create schema_migrations table error: %w", err)
+	}
+	return nil
+}
+
+func loadAppliedMigrations(db *DB) (map[int]bool, error) {
+	rows, err := db.DB.Query(`SELECT version FROM schema_migrations`)
+	if err != nil {
+		return nil, fmt.Errorf("load applied migrations error: %w", err)
+	}
+	defer rows.Close()
+	applied := make(map[int]bool)
+	for rows.Next() {
+		var version int
+		if err := rows.Scan(&version); err != nil {
+			return nil, fmt.Errorf("scan migration version error: %w", err)
+		}
+		applied[version] = true
+	}
+	return applied, rows.Err()
 }
 
 // applyMigration runs one migration and records its version. Migrations are

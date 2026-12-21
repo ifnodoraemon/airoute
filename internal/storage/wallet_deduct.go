@@ -7,12 +7,8 @@ import (
 
 // Admission prevents spending unreserved funds. Settlement always records the
 // provider's actual cost; truncating debt would silently forgive delivered work.
-func (r *Repository) deductWallet(tx *Tx, where string, whereArgs []any, cost float64, effects *settlementEffects) (bool, int64, error) {
-	if tx == nil || cost <= 0 {
-		return false, 0, nil
-	}
-	units := ToUnits(cost)
-	if units <= 0 {
+func (r *Repository) deductWallet(tx *Tx, where string, whereArgs []any, units int64, effects *settlementEffects) (bool, int64, error) {
+	if tx == nil || units <= 0 {
 		return false, 0, nil
 	}
 	query := `UPDATE users SET balance_units = COALESCE(balance_units, 0) - ?, updated_at = CURRENT_TIMESTAMP WHERE ` + where + ` RETURNING balance_units`

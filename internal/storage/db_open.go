@@ -51,7 +51,7 @@ func openPostgresDB(dataSourceName string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate postgres db schema error: %w", err)
 	}
-	telemetry.ScopedLogger("system").Info("PostgreSQL distributed storage initialized successfully")
+	telemetry.ScopedLogger("system").Info("postgresql distributed storage initialized successfully")
 	return wrapper, nil
 }
 
@@ -62,6 +62,7 @@ func openSQLiteDB(dataSourceName string) (*DB, error) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return nil, fmt.Errorf("create db directory error: %w", err)
 		}
+		seedSQLiteTemplateIfFresh(dataSourceName)
 	}
 
 	dsn := sqliteConnectionDSN(dataSourceName)

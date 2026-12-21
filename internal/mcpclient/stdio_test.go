@@ -125,3 +125,76 @@ done
 		t.Fatalf("child inherited secret env var: got %q, want %q", text, "secret=")
 	}
 }
+
+func TestExecuteStdioMCPToolPersistentServerReturnsResultPromptly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stdio helper script requires a POSIX shell")
+	}
+	script := `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"persist","version":"1.0"}}}\n' "$id"
+      ;;
+    *'"method":"tools/call"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"persistent-ok"}],"isError":false}}\n' "$id"
+      sleep 5
+      exit 0
+      ;;
+  esac
+done
+`
+	path := filepath.Join(t.TempDir(), "persistent-helper.sh")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatalf("write persistent helper: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+	text, isErr := executeStdioMCPTool(ctx, []string{path}, "echo", nil)
+	if isErr {
+		t.Fatalf("persistent stdio server returned error: %s", text)
+	}
+	if text != "persistent-ok" {
+		t.Fatalf("text = %q, want persistent-ok", text)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("persistent stdio server took %v, expected prompt graceful reap", elapsed)
+	}
+}
+
+func TestExecuteStdioMCPToolRejectsOversizedLineWithoutNewline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("stdio helper script requires a POSIX shell")
+	}
+	script := `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"flood","version":"1.0"}}}\n' "$id"
+      ;;
+    *'"method":"tools/call"'*)
+      head -c 9000000 /dev/zero | tr '\0' 'a'
+      exit 0
+      ;;
+  esac
+done
+`
+	path := filepath.Join(t.TempDir(), "flood-helper.sh")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatalf("write flood helper: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	text, isErr := executeStdioMCPTool(ctx, []string{path}, "flood", nil)
+	if !isErr {
+		t.Fatalf("expected oversized stdout response without newline to fail, got %q", text)
+	}
+	if !strings.Contains(text, "response limit") {
+		t.Fatalf("unexpected error for oversized line: %q", text)
+	}
+}

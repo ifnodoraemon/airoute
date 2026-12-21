@@ -30,7 +30,7 @@ func openLegacySSEStream(ctx context.Context, endpoint string) (*http.Response, 
 		return nil, nil, "", fmt.Errorf("failed to initialize HTTP request to '%s': %w", endpoint, err)
 	}
 	getReq.Header.Set("Accept", "text/event-stream")
-	getReq.Header.Set("User-Agent", "Airoute-MCP-Client/"+mcpClientVersion)
+	getReq.Header.Set("User-Agent", "Airoute-MCP-Client/"+mcpClientVersion())
 
 	resp, err := mcpClientHTTPClient.Do(getReq)
 	if err != nil {

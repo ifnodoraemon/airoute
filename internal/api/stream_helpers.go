@@ -24,9 +24,26 @@ func chatStreamDeltaChars(delta model.ChunkDelta) int {
 	return n
 }
 
+func sumChatStreamDeltaChars(choices []model.ChunkChoice) int {
+	total := 0
+	for _, choice := range choices {
+		total += chatStreamDeltaChars(choice.Delta)
+	}
+	return total
+}
+
 func hasSubstantiveStreamDelta(choices []model.ChunkChoice) bool {
 	for _, c := range choices {
 		if c.Delta.Content != "" || c.Delta.ReasoningContent != "" || len(c.Delta.ToolCalls) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyChatStreamDelta(choices []model.ChunkChoice) bool {
+	for _, c := range choices {
+		if c.Delta.Role != "" || c.Delta.Content != "" || c.Delta.ReasoningContent != "" || len(c.Delta.ToolCalls) > 0 {
 			return true
 		}
 	}

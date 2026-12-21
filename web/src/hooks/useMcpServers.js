@@ -1,33 +1,122 @@
 import { useEffect, useCallback } from 'react';
+import { requestJSONWith } from '../api/client';
 import { requestConfirm } from '../lib/confirmBus';
 
-export default function useMcpServers({
-  adminFetch, isZh, mcpSettings, newServer, savingServer, setAddServerModalOpen, setLoading, setMcpSettings,
-  setNewServer, setSavingServer, setServers, setTogglingGlobal, setTogglingServer, showToast, togglingGlobal
-}) {
+const DEFAULT_NEW_SERVER = {
+  id: '', name: '', description: '', category: 'dev', transport: 'stdio',
+  endpoint: '', author: 'Community', version: '1.0.0', tools: '',
+  prompts: '', resources: '', env_vars: '', enabled: true,
+};
+
+function splitList(raw) {
+  return raw ? raw.split(/[,，\n]/).map((item) => item.trim()).filter(Boolean) : [];
+}
+
+function jsonPostOptions(body) {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
+function useToggleGlobalMcp({ adminFetch, isZh, mcpSettings, setMcpSettings, setTogglingGlobal, showToast, togglingGlobal }) {
+  return async () => {
+    if (!adminFetch || togglingGlobal) return;
+    setTogglingGlobal(true);
+    const nextState = !mcpSettings.mcp_enabled;
+    try {
+      await requestJSONWith(adminFetch, '/api/v1/admin/mcp/toggle', jsonPostOptions({ mcp_enabled: nextState }));
+      setMcpSettings((prev) => ({ ...prev, mcp_enabled: nextState }));
+      showToast?.(isZh ? `MCP 协议网关服务已${nextState ? '启用' : '关闭'}` : `MCP gateway service ${nextState ? 'enabled' : 'disabled'}`, 'success');
+    } catch (err) {
+      showToast?.(err.message || (isZh ? '切换失败' : 'Failed to toggle service'), 'error');
+    } finally {
+      setTogglingGlobal(false);
+    }
+  };
+}
+
+function useToggleServer({ adminFetch, fetchServersAndSettings, isZh, setServers, setTogglingServer, showToast }) {
+  return async (serverId, currentEnabled) => {
+    if (!adminFetch) return;
+    setTogglingServer((prev) => ({ ...prev, [serverId]: true }));
+    try {
+      await requestJSONWith(adminFetch, `/api/v1/admin/mcp/servers/${serverId}/toggle`, jsonPostOptions({ enabled: !currentEnabled }));
+      setServers((prev) => prev.map((s) => (s.id === serverId ? { ...s, enabled: !currentEnabled } : s)));
+      showToast?.(isZh ? `MCP 服务 [${serverId}] 已${!currentEnabled ? '开启' : '关闭'}` : `MCP service [${serverId}] ${!currentEnabled ? 'enabled' : 'disabled'}`, 'success');
+      fetchServersAndSettings();
+    } catch (err) {
+      showToast?.(err.message || (isZh ? '切换服务状态失败' : 'Failed to toggle server state'), 'error');
+    } finally {
+      setTogglingServer((prev) => ({ ...prev, [serverId]: false }));
+    }
+  };
+}
+
+function useDeleteServer({ adminFetch, fetchServersAndSettings, isZh, setServers, showToast }) {
+  return async (serverId) => {
+    if (!adminFetch) return;
+    const confirmed = await requestConfirm({
+      title: isZh ? '移除 MCP 服务' : 'Remove MCP service',
+      description: isZh ? `确定要移除自定义 MCP 服务 [${serverId}] 吗？` : `Are you sure you want to remove MCP service [${serverId}]?`,
+    });
+    if (!confirmed) return;
+    try {
+      await requestJSONWith(adminFetch, `/api/v1/admin/mcp/servers/${serverId}`, { method: 'DELETE' });
+      setServers((prev) => prev.filter((s) => s.id !== serverId));
+      showToast?.(isZh ? `MCP 服务 [${serverId}] 已成功移除` : `MCP service [${serverId}] removed successfully`, 'success');
+      fetchServersAndSettings();
+    } catch (err) {
+      showToast?.(err.message || (isZh ? '删除失败' : 'Failed to delete service'), 'error');
+    }
+  };
+}
+
+function useCreateServer({ adminFetch, fetchServersAndSettings, isZh, newServer, savingServer, setAddServerModalOpen, setNewServer, setSavingServer, showToast }) {
+  return async (e) => {
+    e.preventDefault();
+    if (!adminFetch || savingServer) return;
+    if (!newServer.name || !newServer.endpoint) {
+      showToast?.(isZh ? '请填写服务名称与 Endpoint' : 'Please fill in service name and Endpoint', 'error');
+      return;
+    }
+    const payload = {
+      ...newServer,
+      tools: splitList(newServer.tools),
+      prompts: splitList(newServer.prompts),
+      resources: splitList(newServer.resources),
+    };
+    setSavingServer(true);
+    try {
+      await requestJSONWith(adminFetch, '/api/v1/admin/mcp/servers', jsonPostOptions(payload));
+      showToast?.(isZh ? 'MCP 服务配置已保存' : 'MCP server configuration saved', 'success');
+      setAddServerModalOpen(false);
+      setNewServer({ ...DEFAULT_NEW_SERVER });
+      fetchServersAndSettings();
+    } catch (err) {
+      showToast?.(err.message || (isZh ? '创建 MCP 服务失败' : 'Failed to create MCP service'), 'error');
+    } finally {
+      setSavingServer(false);
+    }
+  };
+}
+
+export default function useMcpServers(props) {
+  const { adminFetch, setLoading, setMcpSettings, setServers } = props;
+
   const fetchServersAndSettings = useCallback(async () => {
     if (!adminFetch) return;
     setLoading(true);
     try {
-      // 1. MCP Settings
-      const setRes = await adminFetch('/api/v1/admin/mcp/settings');
-      if (setRes.ok) {
-        const setData = await setRes.json();
-        if (setData.code === 0 && setData.data) {
-          setMcpSettings(setData.data);
-        }
-      }
-
-      // 2. MCP Servers list
-      const srvRes = await adminFetch('/api/v1/admin/mcp/servers');
-      if (srvRes.ok) {
-        const srvData = await srvRes.json();
-        if (srvData.code === 0 && srvData.data) {
-          setServers(srvData.data);
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to load MCP servers:', e);
+      const [setResult, srvResult] = await Promise.allSettled([
+        requestJSONWith(adminFetch, '/api/v1/admin/mcp/settings'),
+        requestJSONWith(adminFetch, '/api/v1/admin/mcp/servers'),
+      ]);
+      if (setResult.status === 'fulfilled' && setResult.value?.data) setMcpSettings(setResult.value.data);
+      if (srvResult.status === 'fulfilled' && srvResult.value?.data) setServers(srvResult.value.data);
+      if (setResult.status === 'rejected') console.warn('Failed to load MCP settings:', setResult.reason);
+      if (srvResult.status === 'rejected') console.warn('Failed to load MCP servers:', srvResult.reason);
     } finally {
       setLoading(false);
     }
@@ -37,126 +126,12 @@ export default function useMcpServers({
     fetchServersAndSettings();
   }, [fetchServersAndSettings]);
 
-  const handleToggleGlobalMcp = async () => {
-    if (!adminFetch || togglingGlobal) return;
-    setTogglingGlobal(true);
-    const nextState = !mcpSettings.mcp_enabled;
-    try {
-      const res = await adminFetch('/api/v1/admin/mcp/toggle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mcp_enabled: nextState })
-      });
-      const data = await res.json();
-      if (res.ok && data.code === 0) {
-        setMcpSettings(prev => ({ ...prev, mcp_enabled: nextState }));
-        if (showToast) showToast(isZh ? `MCP 协议网关服务已${nextState ? '启用' : '关闭'}` : `MCP gateway service ${nextState ? 'enabled' : 'disabled'}`, 'success');
-      } else {
-        if (showToast) showToast(data.error || (isZh ? '切换失败' : 'Failed to toggle service'), 'error');
-      }
-    } catch (err) {
-      if (showToast) showToast((isZh ? '请求异常: ' : 'Request error: ') + err.message, 'error');
-    } finally {
-      setTogglingGlobal(false);
-    }
-  };
+  const handleToggleGlobalMcp = useToggleGlobalMcp(props);
+  const handleToggleServer = useToggleServer({ ...props, fetchServersAndSettings });
+  const handleDeleteServer = useDeleteServer({ ...props, fetchServersAndSettings });
+  const handleCreateServer = useCreateServer({ ...props, fetchServersAndSettings });
 
-  const handleToggleServer = async (serverId, currentEnabled) => {
-    if (!adminFetch) return;
-    setTogglingServer(prev => ({ ...prev, [serverId]: true }));
-    try {
-      const res = await adminFetch(`/api/v1/admin/mcp/servers/${serverId}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !currentEnabled })
-      });
-      const data = await res.json();
-      if (res.ok && data.code === 0) {
-        setServers(prev => prev.map(s => s.id === serverId ? { ...s, enabled: !currentEnabled } : s));
-        if (showToast) showToast(isZh ? `MCP 服务 [${serverId}] 已${!currentEnabled ? '开启' : '关闭'}` : `MCP service [${serverId}] ${!currentEnabled ? 'enabled' : 'disabled'}`, 'success');
-        fetchServersAndSettings();
-      } else {
-        if (showToast) showToast(data.error || (isZh ? '切换服务状态失败' : 'Failed to toggle server state'), 'error');
-      }
-    } catch (err) {
-      if (showToast) showToast((isZh ? '请求异常: ' : 'Request error: ') + err.message, 'error');
-    } finally {
-      setTogglingServer(prev => ({ ...prev, [serverId]: false }));
-    }
-  };
-
-  const handleDeleteServer = async (serverId) => {
-    if (!adminFetch) return;
-    if (!(await requestConfirm({ title: isZh ? '移除 MCP 服务' : 'Remove MCP service', description: isZh ? `确定要移除自定义 MCP 服务 [${serverId}] 吗？` : `Are you sure you want to remove MCP service [${serverId}]?` }))) return;
-    try {
-      const res = await adminFetch(`/api/v1/admin/mcp/servers/${serverId}`, {
-        method: 'DELETE'
-      });
-      const data = await res.json();
-      if (res.ok && data.code === 0) {
-        setServers(prev => prev.filter(s => s.id !== serverId));
-        if (showToast) showToast(isZh ? `MCP 服务 [${serverId}] 已成功移除` : `MCP service [${serverId}] removed successfully`, 'success');
-        fetchServersAndSettings();
-      } else {
-        if (showToast) showToast(data.error || (isZh ? '删除失败' : 'Failed to delete service'), 'error');
-      }
-    } catch (err) {
-      if (showToast) showToast((isZh ? '请求异常: ' : 'Request error: ') + err.message, 'error');
-    }
-  };
-
-  const handleCreateServer = async (e) => {
-    e.preventDefault();
-    if (!adminFetch || savingServer) return;
-    if (!newServer.name || !newServer.endpoint) {
-      if (showToast) showToast(isZh ? '请填写服务名称与 Endpoint' : 'Please fill in service name and Endpoint', 'error');
-      return;
-    }
-
-    const payload = {
-      ...newServer,
-      tools: newServer.tools ? newServer.tools.split(/[,，\n]/).map(t => t.trim()).filter(Boolean) : [],
-      prompts: newServer.prompts ? newServer.prompts.split(/[,，\n]/).map(p => p.trim()).filter(Boolean) : [],
-      resources: newServer.resources ? newServer.resources.split(/[,，\n]/).map(r => r.trim()).filter(Boolean) : []
-    };
-
-    setSavingServer(true);
-    try {
-      const res = await adminFetch('/api/v1/admin/mcp/servers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (res.ok && data.code === 0) {
-        if (showToast) showToast(isZh ? 'MCP 服务配置已保存' : 'MCP server configuration saved', 'success');
-        setAddServerModalOpen(false);
-        setNewServer({
-          id: '',
-          name: '',
-          description: '',
-          category: 'dev',
-          transport: 'stdio',
-          endpoint: '',
-          author: 'Community',
-          version: '1.0.0',
-          tools: '',
-          prompts: '',
-          resources: '',
-          env_vars: '',
-          enabled: true
-        });
-        fetchServersAndSettings();
-      } else {
-        if (showToast) showToast(data.error || (isZh ? '创建 MCP 服务失败' : 'Failed to create MCP service'), 'error');
-      }
-    } catch (err) {
-      if (showToast) showToast((isZh ? '请求异常: ' : 'Request error: ') + err.message, 'error');
-    } finally {
-      setSavingServer(false);
-    }
-  };
   return {
-    fetchServersAndSettings, handleCreateServer, handleDeleteServer, handleToggleGlobalMcp, handleToggleServer
+    fetchServersAndSettings, handleCreateServer, handleDeleteServer, handleToggleGlobalMcp, handleToggleServer,
   };
 }

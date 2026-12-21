@@ -6,7 +6,7 @@ export default function PricingOffPeakFields({
   setFormData, toggleSlotDay
 }) {
   return (
-    <div className="p-4 rounded-xl bg-[#EEF2FF]/40 dark:bg-[#242D48]/30 border border-[#355CFF]/20 space-y-4">
+    <div className="p-4 rounded-xl bg-brand-selected/40 border border-brand/20 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
           <Moon className="w-4 h-4 text-brand-active" />
@@ -21,7 +21,7 @@ export default function PricingOffPeakFields({
             onChange={(e) => setFormData({ ...formData, off_peak_enabled: e.target.checked })}
             className="sr-only peer"
           />
-          <div className="w-9 h-5 bg-[#E4E6E9] dark:bg-[#2C3038] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-[#F1F2F4] after:border-[#E4E6E9] dark:after:border-[#2C3038] after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></div>
+          <div className="w-9 h-5 bg-subtle border border-light peer-focus-visible:ring-2 peer-focus-visible:ring-brand/35 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-light after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></div>
         </label>
       </div>
 
@@ -103,7 +103,7 @@ export default function PricingOffPeakFields({
                       <button
                         type="button"
                         onClick={() => handleRemoveSlot(slot.id)}
-                        className="p-1.5 text-[#656B75] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+                        className="p-1.5 text-secondary hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
                         title={isZh ? '删除该时段' : 'Delete slot'}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -139,7 +139,7 @@ export default function PricingOffPeakFields({
                           className={`w-6 h-6 rounded-md text-[11px] font-medium transition cursor-pointer flex items-center justify-center ${
                             isActive
                               ? 'bg-brand text-white font-semibold shadow-xs'
-                              : 'bg-subtle text-secondary hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038]'
+                              : 'bg-subtle text-secondary hover:opacity-80'
                           }`}
                           title={isZh ? `周${label}` : `Day ${val}`}
                         >
@@ -162,7 +162,7 @@ export default function PricingOffPeakFields({
                 type="checkbox"
                 checked={formData.weekend_all_day}
                 onChange={(e) => setFormData({ ...formData, weekend_all_day: e.target.checked })}
-                className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30"
+                className="rounded border-light text-brand-active focus:ring-brand/30"
               />
               <span className="font-medium">{isZh ? '周六与周日全天享受优惠折扣' : 'All-day discount on Saturdays and Sundays'}</span>
             </label>

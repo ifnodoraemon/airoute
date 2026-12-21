@@ -46,8 +46,7 @@ func (h *AdminHandler) syncStripeOrder(ctx context.Context, number string, cfg s
 		// Never recreate an ambiguous attempt after Stripe's idempotency retention
 		// or with an expires_at that is no longer valid for session creation.
 		if !found && o.ExpiresAt < time.Now().Add(31*time.Minute).Unix() {
-			_, err := h.repo.GetDB().Exec(`UPDATE recharge_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_no=? AND sync_version=? AND credited_cents=0`, number, o.SyncVersion)
-			if err != nil {
+			if err := h.repo.FailExpiredUncreditedRecharge(number, o.SyncVersion); err != nil {
 				return nil, err
 			}
 			next = time.Now().Add(24 * time.Hour).Unix()
@@ -244,7 +243,7 @@ func (h *AdminHandler) reconcileStripePayments(ctx context.Context) {
 			telemetry.ScopedLogger("payment").Error("cannot record Stripe notification result", "event_id", e.ID, "error", finishErr.Error())
 		}
 		if err != nil {
-			telemetry.ScopedLogger("payment").Warn("Stripe notification awaits recovery", "event_id", e.ID, "error", err.Error())
+			telemetry.ScopedLogger("payment").Warn("stripe notification awaits recovery", "event_id", e.ID, "error", err.Error())
 		}
 	}
 	numbers, err := h.repo.DueRechargeOrders(cfg.Mode, 20)

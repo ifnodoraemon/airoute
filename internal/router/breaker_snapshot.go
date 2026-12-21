@@ -31,7 +31,7 @@ func (cb *CircuitBreaker) Snapshot(name string) BreakerSnapshot {
 		snapshot.RecoveryProbe = snapshot.CanExecute
 	case StateHalfOpen:
 		snapshot.RecoveryProbe = true
-		snapshot.CanExecute = status.CanaryInFlight < cb.maxCanaryProbes || time.Since(status.LastStateChange) > 2*cb.cooldownDuration
+		snapshot.CanExecute = status.CanaryInFlight < cb.maxCanaryProbes || cb.canaryTimedOutLocked(status, time.Now())
 	}
 	if cb.disabled {
 		// Advisory mode: the recorded state is informational only. Nothing is ever

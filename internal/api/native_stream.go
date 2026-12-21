@@ -11,7 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
 // useNativeStream inspects the first committed event before emitting any
@@ -21,19 +20,32 @@ func (h *Handler) useNativeStream(c *gin.Context, ctx context.Context, req *mode
 		return in, false
 	}
 	var first *model.StreamEvent
+	var open bool
 	select {
-	case first = <-in:
+	case first, open = <-in:
 	case <-ctx.Done():
-		return in, false
+		h.abortEmptyNativeStream(c, req, session, start, context.Cause(ctx))
+		return nil, true
 	}
-	if first == nil {
-		return in, false
+	if !open || first == nil {
+		h.abortEmptyNativeStream(c, req, session, start, io.ErrUnexpectedEOF)
+		return nil, true
 	}
 	if first.NativeProtocol != "" {
 		h.forwardNativeStream(c, req, in, first, session, start)
 		return nil, true
 	}
 	return prependStream(ctx, first, in), false
+}
+
+func (h *Handler) abortEmptyNativeStream(c *gin.Context, req *model.ChatCompletionRequest, session string, start time.Time, streamErr error) {
+	sess := newStreamSession(c, req, req.Model, session, start)
+	sess.err = streamErr
+	status := sess.resolveEndStatus()
+	sess.finishDeferred()
+	if !c.Writer.Written() {
+		respondProtocolStreamError(c, req.Native.Protocol, status, "", streamErr)
+	}
 }
 
 func prependStream(ctx context.Context, first *model.StreamEvent, in <-chan *model.StreamEvent) <-chan *model.StreamEvent {
@@ -52,144 +64,109 @@ func prependStream(ctx context.Context, first *model.StreamEvent, in <-chan *mod
 	return out
 }
 
-type nativeStreamStats struct {
-	id, identity, channel                string
-	input, output, cached, writes, chars int
-	ttft                                 time.Duration
-	done                                 bool
-	err                                  error
-	recorded                             bool
-	settle                               func()
+type nativeStreamTracker struct {
+	sess     *streamSession
+	identity string
+	sawChunk bool
+	done     bool
 }
 
-func (s *nativeStreamStats) observe(event *model.StreamEvent, start time.Time) {
-	if event.Channel != "" {
-		s.channel = event.Channel
-	}
+func (t *nativeStreamTracker) observe(event *model.StreamEvent) {
+	t.sess.noteChannel(event.Channel)
 	if event.NativeIdentity != "" {
-		s.identity = event.NativeIdentity
+		t.identity = event.NativeIdentity
 	}
-	s.done = s.done || event.IsDone
+	if event.IsDone {
+		t.done = true
+	} else if len(bytes.TrimSpace(event.NativeEvent)) > 0 {
+		t.sawChunk = true
+	}
+	if event.NativeContent || event.Chunk != nil {
+		t.sawChunk = true
+	}
 	if event.Err != nil {
-		s.err = event.Err
+		t.sess.err = event.Err
 	}
-	if s.ttft == 0 && event.NativeContent {
-		s.ttft = time.Since(start)
-		telemetry.GlobalMetrics.RecordTTFT(s.ttft)
+	if event.NativeContent {
+		t.sess.recordFirstToken()
 	}
-	s.chars += event.NativeOutputChars
-	telemetry.GlobalLiveMetrics.AddChars(event.NativeOutputChars)
-	if chunk := event.Chunk; chunk != nil {
-		if chunk.ID != "" {
-			s.id = chunk.ID
-		}
-		if usage := chunk.Usage; usage != nil {
-			s.input, s.output = max(s.input, usage.PromptTokens), max(s.output, usage.CompletionTokens)
-			s.cached, s.writes = max(s.cached, usage.GetCachedTokens()), max(s.writes, usage.GetCacheCreationTokens())
-		}
+	t.sess.addCompChars(event.NativeOutputChars)
+	if event.Chunk != nil {
+		t.sess.observeChatIDAndUsage(event.Chunk)
 	}
+}
+
+func (s *streamSession) observeChatIDAndUsage(chunk *model.ChatCompletionChunk) {
+	s.noteChatID(chunk.ID)
+	s.observeUsage(chunk.Usage)
 }
 
 func (h *Handler) forwardNativeStream(c *gin.Context, req *model.ChatCompletionRequest, in <-chan *model.StreamEvent, first *model.StreamEvent, session string, start time.Time) {
 	flusher, ok := InitSSEStream(c)
 	if !ok {
-		RespondOpenAIError(c, http.StatusInternalServerError, "Streaming unsupported", "server_error", "streaming_unsupported")
+		respondProtocolStreamError(c, req.Native.Protocol, http.StatusInternalServerError, "Streaming unsupported", nil)
+		if req.Native.AfterRecord != nil {
+			req.Native.AfterRecord()
+		}
 		return
 	}
-	stats := &nativeStreamStats{}
-	defer stats.finish(c, req, session, start)
-	clientGone := false
+	sess := newStreamSession(c, req, req.Model, session, start)
+	tracker := &nativeStreamTracker{sess: sess}
+	defer func() {
+		if !sess.clientGone && sess.err == nil && (!tracker.done || !tracker.sawChunk) {
+			sess.err = io.ErrUnexpectedEOF
+		}
+		sess.markDrainAborted()
+		sess.finishDeferred()
+	}()
+	h.runNativeSSELoop(c, flusher, req, in, first, tracker)
+}
+
+func (h *Handler) runNativeSSELoop(c *gin.Context, flusher http.Flusher, req *model.ChatCompletionRequest, in <-chan *model.StreamEvent, first *model.StreamEvent, tracker *nativeStreamTracker) {
+	sess := tracker.sess
+	if !h.forwardNativeEvent(c, flusher, req, tracker, first) {
+		return
+	}
 	doneCh := c.Request.Context().Done()
-	write := func(event *model.StreamEvent) bool {
-		h.prepareNativeEvent(c, req, event)
-		stats.observe(event, start)
-		if req.Native.Protocol == model.NativeResponses && event.IsDone && event.Err == nil && !c.GetBool(contextSkipResponseStore) {
-			persistNativeResponseContext(c, stats.id, stats.identity, stats.input+stats.output)
-		}
-		if !clientGone {
-			if len(event.NativeEvent) > 0 {
-				if !stats.recorded && req.Native.Protocol == model.NativeChat && bytes.Equal(bytes.TrimSpace(event.NativeEvent), []byte("data: [DONE]")) {
-					cost, saved, cached := stats.prepare(c, req, session, start)
-					writeStreamUsageTrailer(c.Writer, flusher, cost, saved, cached)
-				}
-				_, _ = c.Writer.Write(event.NativeEvent)
-			} else if event.Err != nil {
-				writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err)
-			}
-			flusher.Flush()
-		}
-		return event.Err == nil
-	}
-	if !write(first) {
-		return
-	}
 	for {
 		select {
 		case <-doneCh:
-			if !upstreamDrainingEnabled() {
+			if !sess.handleDisconnect(&doneCh, nil) {
 				return
 			}
-			clientGone, doneCh = true, nil
-			markAbortedDrain(0)
 		case event, open := <-in:
 			if !open {
 				return
 			}
-			if event != nil && !write(event) {
+			if event != nil && !h.forwardNativeEvent(c, flusher, req, tracker, event) {
 				return
 			}
 		}
 	}
 }
 
-func (s *nativeStreamStats) finish(c *gin.Context, req *model.ChatCompletionRequest, session string, start time.Time) {
-	if !s.recorded {
-		s.prepare(c, req, session, start)
+func (h *Handler) forwardNativeEvent(c *gin.Context, flusher http.Flusher, req *model.ChatCompletionRequest, tracker *nativeStreamTracker, event *model.StreamEvent) bool {
+	h.prepareNativeEvent(c, req, event)
+	tracker.observe(event)
+	sess := tracker.sess
+	if req.Native.Protocol == model.NativeResponses && event.IsDone && event.Err == nil && !c.GetBool(contextSkipResponseStore) {
+		persistNativeResponseContext(c, sess.chatID, tracker.identity, sess.promptTokens+sess.compTokens)
 	}
-	if s.settle != nil {
-		s.settle()
-	}
-	if req.Native.AfterRecord != nil {
-		req.Native.AfterRecord()
-	}
-}
-
-func (s *nativeStreamStats) prepare(c *gin.Context, req *model.ChatCompletionRequest, session string, start time.Time) (float64, float64, int) {
-	s.recorded = true
-	if req.Native.ShouldRecord != nil && !req.Native.ShouldRecord() {
-		return 0, 0, 0
-	}
-	status := http.StatusOK
-	if c.Request.Context().Err() != nil {
-		status = statusClientClosed
-		markAbortedDrain(s.output)
-	} else if s.err != nil || !s.done {
-		status = http.StatusBadGateway
-		if s.err == nil {
-			s.err = io.ErrUnexpectedEOF
+	if !sess.clientGone {
+		if len(event.NativeEvent) > 0 {
+			if !sess.recorded && req.Native.Protocol == model.NativeChat && bytes.Equal(bytes.TrimSpace(event.NativeEvent), []byte("data: [DONE]")) {
+				if tracker.sawChunk && sess.err == nil {
+					sess.prepareRecord(http.StatusOK)
+					writeStreamUsageTrailer(c.Writer, flusher, sess.finalCost, sess.finalSaved, sess.finalCached)
+				}
+			}
+			_, _ = c.Writer.Write(event.NativeEvent)
+		} else if event.Err != nil {
+			writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err)
 		}
+		flusher.Flush()
 	}
-	source := "upstream"
-	if status == http.StatusOK || status == statusClientClosed {
-		if s.input == 0 && estimateCanonicalPromptTokens(req) > 0 {
-			s.input, source = streamFallbackPromptTokens(req), usageSourceEstimated
-		}
-		if s.output == 0 && s.chars > 0 {
-			s.output, source = estimatedStreamCompletionTokens(s.chars), usageSourceEstimated
-		}
-	}
-	cost, saved, cached, settle := RecordUsageDeferred(c, AuditRecordParams{
-		BillingID: req.Native.BillingID,
-		ChatID:    s.id, Channel: s.channel, SessionID: session, Model: req.Model,
-		PromptTokens: s.input, CompletionTokens: s.output, CachedTokens: s.cached, CacheCreationTokens: s.writes,
-		Duration: time.Since(start), TTFT: s.ttft, StatusCode: status, UsageSource: source, LiveTracked: true,
-		ErrorMessage: sanitizeErrorMessage(s.err),
-	})
-	s.settle = settle
-	if status == http.StatusOK {
-		RecordSuccessTrace(c, req.Model, s.channel, time.Since(start), nil)
-	}
-	return cost, saved, cached
+	return event.Err == nil
 }
 
 func writeNativeStreamError(w io.Writer, protocol string, err error) {

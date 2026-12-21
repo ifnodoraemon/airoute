@@ -40,7 +40,7 @@ export default function CopilotMessages({
               {!isUser && (
                 <button
                   onClick={() => handleCopy(m.content, m.id)}
-                  className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-subtle text-[#656B75] hover:text-primary shadow-2xs transition border border-light cursor-pointer"
+                  className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg bg-subtle text-secondary hover:text-primary shadow-2xs transition border border-light cursor-pointer"
                   title={isZh ? '复制内容' : 'Copy'}
                 >
                   {copiedId === m.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
@@ -94,11 +94,11 @@ export default function CopilotMessages({
 
               {/* 标准 Agent Harness 执行轨迹 (Tool Execution Steps) */}
               {!isUser && traceSteps.length > 0 && (
-                <div className="mb-3 rounded-xl border border-light bg-[#F7F7F5] dark:bg-[#22252B] overflow-hidden">
+                <div className="mb-3 rounded-xl border border-light bg-subtle overflow-hidden">
                   <button
                     type="button"
                     onClick={() => toggleTrace(m.id)}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-primary hover:bg-[#F0F1F2] dark:hover:bg-[#2c3038] transition cursor-pointer"
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface/60 transition cursor-pointer"
                   >
                     <div className="flex items-center space-x-1.5">
                       <Terminal className="w-3 h-3 text-brand-active" />
@@ -156,7 +156,7 @@ export default function CopilotMessages({
                             </div>
 
                             {isObsOpen && (
-                              <pre className="mt-1 p-2 rounded bg-[#111214] text-[#F1F2F4] border border-[#2C3038] font-mono text-xs overflow-x-auto max-h-36">
+                              <pre className="mt-1 p-2 rounded bg-code-bg text-code-text border border-light font-mono text-xs overflow-x-auto max-h-36">
                                 {JSON.stringify(step.result || step.error, null, 2)}
                               </pre>
                             )}
@@ -189,7 +189,7 @@ export default function CopilotMessages({
                           if (!isExpanded) onClose();
                         }
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] dark:bg-[#242D48] dark:hover:bg-[#2e3a5e] text-brand-active font-semibold text-xs flex items-center space-x-1.5 transition border border-[#355CFF]/20 dark:border-[#91A7FF]/30 cursor-pointer shadow-2xs"
+                      className="px-3 py-1.5 rounded-xl bg-brand-selected hover:opacity-90 text-brand-active font-semibold text-xs flex items-center space-x-1.5 transition border border-brand/25 cursor-pointer shadow-2xs"
                     >
                       <span>{act.label}</span>
                       <ArrowRight className="w-3 h-3" />

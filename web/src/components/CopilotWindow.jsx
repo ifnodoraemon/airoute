@@ -32,16 +32,13 @@ export default function CopilotWindow({
 
       {/* 标准工具契约抽屉 (Tools Schema Modal) */}
       {showToolsModal && (
-        <div className="px-4 py-2.5 bg-[#F7F7F5] dark:bg-[#22252B] border-b border-light text-xs text-primary animate-in slide-in-from-top-2">
+        <div className="px-4 py-2.5 bg-subtle border-b border-light text-xs text-primary animate-in slide-in-from-top-2">
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-primary text-xs">
               <Layers className="w-3.5 h-3.5 text-brand-active" />
               <span>{isZh ? '可用工具' : 'Available tools'}</span>
             </div>
-            <button
-              onClick={() => setShowToolsModal(false)}
-              className="text-[#656B75] hover:text-primary"
-            >
+            <button type="button" onClick={() => setShowToolsModal(false)} aria-label={isZh ? '关闭工具列表' : 'Close tools list'} className="text-secondary hover:text-primary rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -68,7 +65,7 @@ export default function CopilotWindow({
       }} />
 
       {/* 标准 Harness Benchmark 基准任务快捷栏 */}
-      <div className="px-3 py-2 bg-[#F7F7F5] dark:bg-[#191B1F] border-t border-light flex items-center gap-2 overflow-x-auto text-xs no-scrollbar">
+      <div className="px-3 py-2 bg-page border-t border-light flex items-center gap-2 overflow-x-auto text-xs no-scrollbar">
         {HARNESS_BENCHMARKS.map((bm) => (
           <button
             key={bm.id}
@@ -80,12 +77,12 @@ export default function CopilotWindow({
             aria-pressed={activeBenchmark === bm.id}
             className={`px-2.5 py-1.5 rounded-xl border whitespace-nowrap transition cursor-pointer font-medium shadow-2xs disabled:opacity-50 flex items-center gap-1.5 ${
               activeBenchmark === bm.id
-                ? 'bg-brand-selected text-brand-active border-[#355CFF] dark:border-[#91A7FF]'
-                : 'bg-white dark:bg-[#22252B] hover:bg-[#F0F1F2] dark:hover:bg-[#2c3038] text-secondary hover:text-primary border-light'
+                ? 'bg-brand-selected text-brand-active border-brand'
+                : 'bg-surface hover:bg-subtle text-secondary hover:text-primary border-light'
             }`}
             title={bm.description}
           >
-            <span className="px-1 py-0.2 rounded text-xs font-mono bg-brand-selected text-brand-active border border-[#355CFF]/20 dark:border-[#91A7FF]/30 font-semibold">
+            <span className="px-1 py-0.2 rounded text-xs font-mono bg-brand-selected text-brand-active border border-brand/25 font-semibold">
               {bm.code}
             </span>
             <span>{isZh ? bm.label : bm.enLabel}</span>
@@ -95,11 +92,11 @@ export default function CopilotWindow({
 
       <div className="px-3 py-1.5 border-t border-light bg-surface space-y-1.5">
         <div className="flex items-center gap-2">
-          <Key className={`w-3 h-3 shrink-0 ${selectedKeyId ? 'text-emerald-500' : 'text-[#9AA0A6]'}`} />
+          <Key className={`w-3 h-3 shrink-0 ${selectedKeyId ? 'text-emerald-500' : 'text-secondary'}`} />
           <select value={selectedKeyId} onChange={e => setSelectedKeyId(e.target.value)}
             disabled={!contextKeys.length || isLoading}
             aria-label={isZh ? '选择 API 访问密钥' : 'Select API key'}
-            className="min-w-0 max-w-[240px] bg-[#F7F7F5] dark:bg-[#22252B] border border-light rounded-lg px-2 py-1 text-xs font-mono text-primary focus:outline-none focus:ring-1 focus:ring-[#355CFF] cursor-pointer truncate">
+            className="min-w-0 max-w-[240px] bg-subtle border border-light rounded-lg px-2 py-1 text-xs font-mono text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 focus:border-brand cursor-pointer truncate">
             {!contextKeys.length && <option value="">{isZh ? '暂无可用密钥' : 'No active keys'}</option>}
             {contextKeys.map(k => <option key={k.id} value={String(k.id)}>{k.tenant_id ? `${k.tenant_id} - ` : ''}{keyDisplayRef(k)}</option>)}
           </select>
@@ -107,13 +104,13 @@ export default function CopilotWindow({
         </div>
         {!selectedKeyId && <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
           <span>{isZh ? '创建访问密钥后即可使用副驾驶。' : 'Create an API key to use Copilot.'}</span>
-          <button type="button" className="text-indigo-600 hover:underline" onClick={() => {
+          <button type="button" className="text-brand-active hover:underline" onClick={() => {
             setViewMode?.('console'); setCurrentTab?.('keys'); onCreateKey?.();
           }}>{isZh ? '创建访问密钥' : 'Create API key'}</button>
         </div>}
       </div>
 
-      <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-700"><ThinkingControls capability={thinkingCapabilities[selectedModel]} value={thinkingByModel[selectedModel]} onChange={value => setThinkingByModel(prev => ({...prev,[selectedModel]:value}))} tools disabled={isLoading} lang={lang} /></div>
+      <div className="px-3 py-2 border-t border-light"><ThinkingControls capability={thinkingCapabilities[selectedModel]} value={thinkingByModel[selectedModel]} onChange={value => setThinkingByModel(prev => ({...prev,[selectedModel]:value}))} tools disabled={isLoading} lang={lang} /></div>
       {/* 底部输入栏 */}
       <form
         onSubmit={(e) => {
@@ -128,7 +125,7 @@ export default function CopilotWindow({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={isZh ? '输入问题或操作指令' : 'Ask a question or describe a task'}
-          className="flex-1 bg-[#F7F7F5] dark:bg-[#22252B] border border-light rounded-xl px-3.5 py-2 text-xs text-primary placeholder-secondary focus:outline-none focus:ring-1 focus:ring-[#355CFF] shadow-2xs"
+          className="flex-1 bg-subtle border border-light rounded-xl px-3.5 py-2 text-xs text-primary placeholder-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 focus:border-brand shadow-2xs"
         />
 
         {isLoading ? (
@@ -144,7 +141,7 @@ export default function CopilotWindow({
           <button
             type="submit"
             disabled={!input.trim()}
-            className="p-2 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-40 text-white transition cursor-pointer shadow-md shadow-[#355CFF]/20"
+            className="p-2 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-40 text-white transition cursor-pointer shadow-sm"
             title={isZh ? '发送' : 'Send'}
           >
             <Send className="w-4 h-4" />

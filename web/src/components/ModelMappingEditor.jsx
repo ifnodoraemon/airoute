@@ -14,15 +14,15 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
   const configuredCount = rows.filter(r => r.from.trim() && r.to.trim()).length;
 
   return (
-    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-900/40">
+    <div className="border border-light rounded-2xl overflow-hidden bg-surface">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full p-3 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition cursor-pointer"
+        className="w-full p-3 bg-subtle/60 flex items-center justify-between text-left hover:bg-subtle transition cursor-pointer"
       >
         <div className="flex items-center space-x-2">
           <GitMerge className="w-4 h-4 text-emerald-500" />
-          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <span className="text-xs font-semibold text-primary">
             {isZh ? '模型别名映射' : 'Model Alias Mapping'}
           </span>
           {configuredCount > 0 && (
@@ -36,13 +36,13 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
             </span>
           )}
         </div>
-        <div className="text-slate-400">
+        <div className="text-secondary">
           {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </div>
       </button>
 
       {isOpen && (
-        <div className="p-3.5 space-y-3 border-t border-slate-200/80 dark:border-slate-800 bg-surface">
+        <div className="p-3.5 space-y-3 border-t border-light bg-surface">
           {rows.length === 0 ? (
             <p className="ui-meta text-center py-2">
               {isZh ? '暂无映射规则。可将客户端请求模型名（如 gpt-4o）重定向到服务商实际模型名（如 deepseek-chat）' : 'No alias rules configured. Map incoming model names to upstream provider models.'}
@@ -58,7 +58,7 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
                     onChange={(e) => handleChangeRow(index, 'from', e.target.value)}
                     className="ui-field ui-field-sm font-mono flex-1"
                   />
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-secondary shrink-0" />
                   <input
                     type="text"
                     placeholder={isZh ? "映射模型 (如 deepseek-chat)" : "Target Model (e.g. deepseek-chat)"}
@@ -69,7 +69,7 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
                   <button
                     type="button"
                     onClick={() => handleRemoveRow(index)}
-                    className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+                    className="p-1.5 text-secondary hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
                     title={isZh ? "删除该映射" : "Remove mapping"}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -83,7 +83,7 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
             <button
               type="button"
               onClick={handleAddRow}
-              className="text-xs px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200 dark:border-slate-700 transition flex items-center space-x-1 cursor-pointer"
+              className="text-xs px-3 py-1.5 rounded-xl bg-subtle hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-primary hover:text-emerald-600 dark:hover:text-emerald-400 border border-light transition flex items-center space-x-1 cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               <span>{isZh ? '添加映射规则' : 'Add Mapping Rule'}</span>

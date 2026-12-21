@@ -215,7 +215,7 @@ export default function SystemLogToolbar({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={isZh ? '搜索日志内容、Trace ID、渠道...' : 'Search logs, trace_id, channel...'}
-            className="w-full bg-slate-900/90 text-code-text placeholder-slate-500 text-xs pl-8 pr-7 py-1 rounded-lg border border-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+            className="w-full bg-code-bg text-code-text placeholder-slate-500 text-xs pl-8 pr-7 py-1 rounded-lg border border-slate-800 focus:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
           />
           {searchQuery && (
             <button
