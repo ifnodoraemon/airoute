@@ -22,7 +22,7 @@ func TestThinkingProbeUsesChannelParameterDialect(t *testing.T) {
 		{"gemini", "gemini-levels", "/v1beta/models/actual:generateContent", model.ProviderGemini, nil, "on", "high", "generationConfig", `{"maxOutputTokens":128,"thinkingConfig":{"thinkingLevel":"HIGH"}}`},
 		{"gemini off", "gemini-levels", "/v1beta/models/actual:generateContent", model.ProviderGemini, nil, "off", "", "generationConfig", `{"maxOutputTokens":128,"thinkingConfig":{"thinkingBudget":0}}`},
 		{"gemini rolling alias", "gemini-summary", "/v1beta/models/actual:generateContent", model.ProviderGemini, nil, "on", "high", "generationConfig", `{"maxOutputTokens":128,"thinkingConfig":{"thinkingLevel":"HIGH"}}`},
-		{"template", "vllm-deepseek41", "/v1/chat/completions", model.ProviderGPUStack, nil, "on", "xhigh", "chat_template_kwargs", `{"thinking":true,"reasoning_effort":75}`},
+		{"chat effort", "vllm-deepseek41", "/v1/chat/completions", model.ProviderGPUStack, nil, "on", "xhigh", "reasoning_effort", `"xhigh"`},
 		{"responses", "openai-max", "/v1/responses", model.ProviderOpenAI, []string{"openai_response"}, "on", "ultra", "reasoning", `{"effort":"ultra"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -38,7 +38,7 @@ func TestThinkingProbeUsesChannelParameterDialect(t *testing.T) {
 			require.JSONEq(t, test.want, string(fields[test.field]))
 			require.NotContains(t, fields, "thinking_control")
 			if profile.Wire == "openai" {
-				invalid, parameter := invalidThinkingProbe(body, profile, test.kind)
+				invalid, parameter := thinkingProbeWithEffort(body, profile, test.kind, invalidProbeEffort)
 				require.Equal(t, "effort", parameter)
 				require.Contains(t, string(invalid), invalidProbeEffort)
 				require.NotContains(t, string(invalid), "reasoning_effort")
@@ -57,4 +57,53 @@ func TestThinkingProbeReadsResponsesUsageAndRejectsErrorEnvelopes(t *testing.T) 
 	response.body = []byte(`{"error":{"message":"failed"},"choices":[{}]}`)
 	valid, _, _ = response.observation()
 	require.False(t, valid)
+}
+
+func TestEveryThinkingProfileEncodesDeclaredControls(t *testing.T) {
+	for _, profile := range model.ThinkingProfiles() {
+		t.Run(profile.ID, func(t *testing.T) {
+			ch := &model.ChannelConfig{Type: model.ProviderCustom, BaseURL: "https://upstream.example"}
+			switch profile.Wire {
+			case "claude-budget", "claude-adaptive":
+				ch.Type = model.ProviderAnthropic
+			case "gemini-level", "gemini-budget", "gemma", "gemini-summary":
+				ch.Type = model.ProviderGemini
+			}
+			controls := []model.ThinkingControl{{Mode: "auto"}}
+			if profile.On {
+				controls = append(controls, model.ThinkingControl{Mode: "on"})
+			}
+			if profile.Off {
+				controls = append(controls, model.ThinkingControl{Mode: "off"})
+			}
+			for _, effort := range profile.Efforts {
+				controls = append(controls, model.ThinkingControl{Mode: "on", Effort: effort})
+			}
+			for _, control := range controls {
+				_, body, err := buildThinkingProbeRequest(ch, "unlisted", profile, control)
+				require.NoError(t, err, control)
+				require.NotContains(t, string(body), "thinking_control")
+				if control.Mode == "auto" || profile.Wire == "none" {
+					continue
+				}
+				var fields map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal(body, &fields))
+				require.True(t, hasThinkingParameter(fields), "%s %v: %s", profile.ID, control, body)
+				if control.Effort != "" && len(profile.Budgets) == 0 {
+					invalid, _ := thinkingProbeWithEffort(body, profile, ch.Type, invalidProbeEffort)
+					require.Contains(t, string(invalid), invalidProbeEffort)
+				}
+			}
+		})
+	}
+}
+
+func hasThinkingParameter(fields map[string]json.RawMessage) bool {
+	for _, name := range []string{"thinking", "reasoning_effort", "chat_template_kwargs", "enable_thinking"} {
+		if _, ok := fields[name]; ok {
+			return true
+		}
+	}
+	var config map[string]json.RawMessage
+	return json.Unmarshal(fields["generationConfig"], &config) == nil && config["thinkingConfig"] != nil
 }

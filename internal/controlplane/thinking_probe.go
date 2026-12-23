@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,7 @@ func (p *DownstreamProber) ProbeThinking(ctx context.Context, ch *model.ChannelC
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	automatic := *ch
-	if configured := ch.ModelCapabilities[name].Thinking; configured != nil && configured.Profile != "" {
+	if configured := model.UpstreamThinkingConfig(ch, name); configured != nil && configured.Profile != "" {
 		automatic.ModelCapabilities = map[string]model.ModelCapabilityConfig{name: {Thinking: &model.ThinkingConfig{Profile: configured.Profile}}}
 	} else {
 		automatic.ModelCapabilities = nil
@@ -42,8 +43,8 @@ func (p *DownstreamProber) ProbeThinking(ctx context.Context, ch *model.ChannelC
 	}
 	transport := model.ThinkingTransportProfile(profile)
 	controls := thinkingProbeControls(ch, name, &transport)
-	parameter, validated := p.thinkingNegativeControl(ctx, ch, name, transport)
 	baseline := p.thinkingBaseline(ctx, ch, name, transport)
+	parameter, validated := p.thinkingNegativeControl(ctx, ch, name, transport, baseline)
 	evidence := thinkingProbeEvidence{parameter: parameter, validated: validated, baseline: baseline}
 	result.Checks = p.probeThinkingControls(ctx, ch, name, transport, controls, evidence)
 	result.collectConfirmed(transport)
@@ -51,7 +52,7 @@ func (p *DownstreamProber) ProbeThinking(ctx context.Context, ch *model.ChannelC
 	return result
 }
 
-func (p *DownstreamProber) thinkingNegativeControl(ctx context.Context, ch *model.ChannelConfig, name string, profile model.ThinkingProfile) (string, bool) {
+func (p *DownstreamProber) thinkingNegativeControl(ctx context.Context, ch *model.ChannelConfig, name string, profile model.ThinkingProfile, baseline bool) (string, bool) {
 	if len(profile.Budgets) > 0 || len(profile.Efforts) == 0 {
 		return "", false
 	}
@@ -59,13 +60,26 @@ func (p *DownstreamProber) thinkingNegativeControl(ctx context.Context, ch *mode
 	if err != nil {
 		return "", false
 	}
-	body, parameter := invalidThinkingProbe(body, profile, ch.Type)
-	response, err := p.sendThinkingProbe(ctx, ch, target, body)
-	return parameter, err == nil && response.rejects(parameter) && slices.ContainsFunc([]string{invalidProbeEffort, "supported values", "permitted", "should be", "must be one of"}, func(marker string) bool { return strings.Contains(strings.ToLower(string(response.body)), marker) })
+	invalid, parameter := thinkingProbeWithEffort(body, profile, ch.Type, invalidProbeEffort)
+	response, err := p.sendThinkingProbe(ctx, ch, target, invalid)
+	if err != nil {
+		return parameter, false
+	}
+	if response.rejects(parameter) && slices.ContainsFunc([]string{invalidProbeEffort, "supported values", "permitted", "should be", "must be one of"}, func(marker string) bool { return strings.Contains(strings.ToLower(string(response.body)), marker) }) {
+		return parameter, true
+	}
+	// Some relays remove the parameter name from validation errors. Require
+	// observable thinking on a valid request and two rejected negative controls.
+	if !baseline || (response.status != http.StatusBadRequest && response.status != http.StatusUnprocessableEntity) {
+		return parameter, false
+	}
+	alternate, _ := thinkingProbeWithEffort(body, profile, ch.Type, "airouteinvalidlevel")
+	second, err := p.sendThinkingProbe(ctx, ch, target, alternate)
+	return parameter, err == nil && second.status == response.status
 }
 
 func configuredProbeEfforts(ch *model.ChannelConfig, name string) []string {
-	if config := ch.ModelCapabilities[name].Thinking; config != nil {
+	if config := model.UpstreamThinkingConfig(ch, name); config != nil {
 		return config.Efforts
 	}
 	return nil

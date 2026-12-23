@@ -57,18 +57,16 @@ func runClaudeCodeClient(t *testing.T, mock func(*testing.T, *atomic.Int32) http
 func claudeCodeMockGPU(t *testing.T, calls *atomic.Int32) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			MaxTokens int          `json:"max_tokens"`
-			Tools     []model.Tool `json:"tools"`
-			Template  struct {
-				Thinking bool `json:"thinking"`
-				Effort   int  `json:"reasoning_effort"`
-			} `json:"chat_template_kwargs"`
+			MaxTokens int             `json:"max_tokens"`
+			Tools     []model.Tool    `json:"tools"`
+			Effort    string          `json:"reasoning_effort"`
+			Template  json.RawMessage `json:"chat_template_kwargs"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 			return
 		}
-		if len(body.Tools) == 0 || !body.Template.Thinking || body.Template.Effort != 50 {
+		if len(body.Tools) == 0 || body.Effort != "high" || body.Template != nil {
 			t.Error("missing tools or wrong thinking settings")
 		}
 		if calls.Add(1) == 1 {

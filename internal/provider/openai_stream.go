@@ -176,5 +176,5 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 }
 
 func keepThinkingHistory(req *model.ChatCompletionRequest) bool {
-	return len(req.Tools) > 0 && req.PreparedThinking != nil && (req.PreparedThinking.Profile.Wire == "deepseek" || req.PreparedThinking.Profile.Wire == "deepseek-template")
+	return len(req.Tools) > 0 && req.PreparedThinking != nil && req.PreparedThinking.Profile.KeepToolReasoning
 }

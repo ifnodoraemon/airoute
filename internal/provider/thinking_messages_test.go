@@ -34,7 +34,7 @@ func TestMessagesThinkingIsCandidateLocal(t *testing.T) {
 	channel := &model.ChannelConfig{Type: model.ProviderGPUStack, ModelMapping: map[string]string{"alias": "deepseek-v4.1-flash-1214"}}
 	adapted, err := PrepareThinkingRequest(req, channel)
 	require.NoError(t, err)
-	require.JSONEq(t, `{"thinking":true,"reasoning_effort":75}`, string(adapted.Extra["chat_template_kwargs"]))
+	require.JSONEq(t, `"xhigh"`, string(adapted.Extra["reasoning_effort"]))
 	native, err := PrepareThinkingRequest(req, &model.ChannelConfig{Type: model.ProviderAnthropic})
 	require.NoError(t, err)
 	require.Nil(t, native.ThinkingIntent)
@@ -48,13 +48,13 @@ func TestMessagesThinkingIsCandidateLocal(t *testing.T) {
 func TestClaudeCodeMessagesThinking(t *testing.T) {
 	channel := &model.ChannelConfig{Type: model.ProviderGPUStack}
 	for _, tc := range []struct{ fields, wire, problem string }{
-		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}`, `{"thinking":true,"reasoning_effort":50}`, ""},
-		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"max"}`, `{"thinking":true,"reasoning_effort":100}`, ""},
-		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"medium"}`, `{"thinking":true,"reasoning_effort":25}`, ""},
-		{`"output_config":{"effort":"xhigh"}`, `{"thinking":true,"reasoning_effort":75}`, ""},
-		{`"thinking":{"type":"enabled","display":"omitted","budget_tokens":1024}`, `{"thinking":true,"reasoning_effort":25}`, ""},
-		{`"thinking":{"type":"adaptive","display":"summarized"}`, `{"thinking":true,"reasoning_effort":50}`, ""},
-		{`"thinking":{"type":"adaptive","display":null}`, `{"thinking":true,"reasoning_effort":50}`, ""},
+		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}`, `"high"`, ""},
+		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"max"}`, `"max"`, ""},
+		{`"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"medium"}`, `"low"`, ""},
+		{`"output_config":{"effort":"xhigh"}`, `"xhigh"`, ""},
+		{`"thinking":{"type":"enabled","display":"omitted","budget_tokens":1024}`, `"low"`, ""},
+		{`"thinking":{"type":"adaptive","display":"summarized"}`, `"high"`, ""},
+		{`"thinking":{"type":"adaptive","display":null}`, `"high"`, ""},
 		{`"thinking":{"type":"adaptive","display":"invalid"}`, "", "thinking.display"},
 		{`"thinking":{"type":"adaptive","display":[]}`, "", "thinking.display"},
 		{`"thinking":{"type":"adaptive","unknown":true}`, "", "thinking field"},
@@ -76,7 +76,7 @@ func TestClaudeCodeMessagesThinking(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.JSONEq(t, tc.wire, string(prepared.Extra["chat_template_kwargs"]))
+			require.JSONEq(t, tc.wire, string(prepared.Extra["reasoning_effort"]))
 			require.Nil(t, req.ThinkingIntent)
 			require.Equal(t, body, string(req.Native.Body))
 		})

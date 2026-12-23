@@ -22,6 +22,7 @@ type ThinkingProfile struct {
 	Budgets               map[string]int `json:"budgets,omitempty"`
 	Output                string         `json:"output"`
 	SourceURL             string         `json:"source_url,omitempty"`
+	KeepToolReasoning     bool           `json:"keep_tool_reasoning,omitempty"`
 	ToolsRequireResponses bool           `json:"tools_require_responses,omitempty"`
 }
 
@@ -138,13 +139,14 @@ func ResolveUpstreamThinkingProfile(channel *ChannelConfig, name string) (Thinki
 	if source == "invalid_configuration" {
 		return profile, source
 	}
-	if config := upstreamThinkingConfig(channel, name); config != nil {
+	if config := UpstreamThinkingConfig(channel, name); config != nil {
 		return applyThinkingFacts(profile, config, source)
 	}
 	return profile, source
 }
 
-func upstreamThinkingConfig(channel *ChannelConfig, name string) *ThinkingConfig {
+// UpstreamThinkingConfig looks up physical-model facts before channel defaults.
+func UpstreamThinkingConfig(channel *ChannelConfig, name string) *ThinkingConfig {
 	if channel == nil {
 		return nil
 	}
@@ -161,7 +163,7 @@ func ResolveUpstreamThinkingContract(channel *ChannelConfig, name string) (Think
 	if channel == nil {
 		return ThinkingProfile{}, "unknown"
 	}
-	config := upstreamThinkingConfig(channel, name)
+	config := UpstreamThinkingConfig(channel, name)
 	profile, source := catalogThinkingProfile(channel.Type, name)
 	if config != nil && config.Profile != "" {
 		var ok bool

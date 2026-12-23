@@ -24,22 +24,22 @@ func messagesGPUStackUpstream(t *testing.T) http.HandlerFunc {
 		if !strings.HasSuffix(r.URL.Path, "/chat/completions") || body["model"] != "deepseek-v4.1-flash-1214" {
 			t.Errorf("wrong destination %s %v", r.URL.Path, body["model"])
 		}
-		for _, key := range []string{"metadata", "thinking", "output_config", "cache_control"} {
+		for _, key := range []string{"metadata", "thinking", "output_config", "cache_control", "chat_template_kwargs"} {
 			if _, exists := body[key]; exists {
 				t.Errorf("unexpected Messages field %s", key)
 			}
 		}
-		template, _ := body["chat_template_kwargs"].(map[string]any)
+		effort, present := body["reasoning_effort"]
 		if body["stream"] == true {
-			if template["thinking"] != true || template["reasoning_effort"] != float64(25) {
-				t.Errorf("template = %v", template)
+			if effort != "low" {
+				t.Errorf("reasoning_effort = %v", effort)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n")
 			return
 		}
-		if len(template) > 0 && template["thinking"] != false {
-			t.Errorf("template = %v", template)
+		if present && effort != "none" {
+			t.Errorf("reasoning_effort = %v", effort)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"id":"chatcmpl-1","choices":[{"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}`)
@@ -89,19 +89,17 @@ func TestMessagesGPUStack(t *testing.T) {
 func TestClaudeCodeGPUStackToolFollowup(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Model    string `json:"model"`
-			Template struct {
-				Thinking bool `json:"thinking"`
-				Effort   int  `json:"reasoning_effort"`
-			} `json:"chat_template_kwargs"`
+			Model    string              `json:"model"`
+			Effort   string              `json:"reasoning_effort"`
+			Template json.RawMessage     `json:"chat_template_kwargs"`
 			Messages []model.ChatMessage `json:"messages"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 			return
 		}
-		if body.Model != "deepseek-v4.1-flash-1214" || !body.Template.Thinking || body.Template.Effort != 50 {
-			t.Errorf("unexpected model or thinking: %s %+v", body.Model, body.Template)
+		if body.Model != "deepseek-v4.1-flash-1214" || body.Effort != "high" || body.Template != nil {
+			t.Errorf("unexpected model or thinking: %s %q %s", body.Model, body.Effort, body.Template)
 		}
 		if len(body.Messages) != 4 || len(body.Messages[2].ToolCalls) != 1 || body.Messages[2].ToolCalls[0].ID != "toolu_1" || body.Messages[3].ToolCallID != "toolu_1" || body.Messages[3].Content != "OK" {
 			t.Errorf("tool history lost: %+v", body.Messages)

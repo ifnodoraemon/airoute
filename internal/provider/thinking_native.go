@@ -23,7 +23,7 @@ func prepareNativeThinking(req *model.ChatCompletionRequest, original *model.Nat
 	case model.NativeMessages:
 		err = prepareNativeMessagesThinking(body, req.PreparedThinking)
 	case model.NativeResponses:
-		err = prepareNativeResponsesThinking(body, req.PreparedThinking)
+		err = prepareNativeResponsesThinking(body, req)
 	default:
 		return &UnsupportedTranslationError{Reason: "thinking_control is not supported for this native protocol"}
 	}
@@ -81,30 +81,19 @@ func prepareNativeMessagesThinking(body map[string]json.RawMessage, prepared *mo
 	return nil
 }
 
-func prepareNativeResponsesThinking(body map[string]json.RawMessage, prepared *model.PreparedThinking) error {
-	if prepared.Profile.Wire != "openai" {
+func prepareNativeResponsesThinking(body map[string]json.RawMessage, req *model.ChatCompletionRequest) error {
+	prepared := req.PreparedThinking
+	if prepared.Profile.Wire != "openai" && prepared.Profile.Wire != "reasoning-effort" {
 		if prepared.Control.Mode != "auto" && prepared.Profile.Wire != "none" {
 			return &UnsupportedTranslationError{Reason: "configured thinking profile does not support native Responses controls"}
 		}
 		return nil
 	}
-	reasoning := map[string]string{}
-	if prepared.Control.Mode == "off" {
-		reasoning["effort"] = "none"
-	} else if prepared.Control.Mode == "on" {
-		effort := prepared.Control.Effort
-		if effort == "" {
-			effort = prepared.Profile.DefaultEffort
-		}
-		reasoning["effort"] = effort
-	}
-	if prepared.Control.IncludeSummary != nil && *prepared.Control.IncludeSummary {
-		reasoning["summary"] = "auto"
-	}
+	reasoning := buildResponsesReasoning(req)
 	if len(reasoning) > 0 {
 		body["reasoning"], _ = json.Marshal(reasoning)
 	}
-	if prepared.Control.Mode == "on" {
+	if prepared.Control.Mode == "on" && prepared.Profile.Wire == "openai" {
 		delete(body, "temperature")
 		delete(body, "top_p")
 	}
@@ -122,8 +111,10 @@ func prepareNativeChatThinking(body map[string]json.RawMessage, req *model.ChatC
 			body[key] = v
 		}
 	}
-	if v, ok := req.Extra["chat_template_kwargs"]; ok {
-		body["chat_template_kwargs"] = mergeNativeJSONObject(body["chat_template_kwargs"], v)
+	for _, key := range []string{"chat_template_kwargs", "extra_body"} {
+		if v, ok := req.Extra[key]; ok {
+			body[key] = mergeNativeJSONObject(body[key], v)
+		}
 	}
 	// max_tokens and max_completion_tokens are mutually exclusive upstream; the
 	// openai wire moves the limit into max_completion_tokens for reasoning models.
