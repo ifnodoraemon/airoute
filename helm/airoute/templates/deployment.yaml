@@ -49,6 +49,27 @@ spec:
               containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
+            {{- with .Values.alerts.existingSecret }}
+            - name: AIROUTE_OPS_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: webhook
+            - name: AIROUTE_OPS_ESCALATION_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: escalation-webhook
+                  optional: true
+            - name: AIROUTE_OPS_WEBHOOK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: token
+                  optional: true
+            {{- end }}
+            - name: AIROUTE_ALERT_LOW_BALANCE
+              value: {{ .Values.alerts.lowBalance | quote }}
             {{- if .Values.payments.enabled }}
             - name: STRIPE_MODE
               value: {{ .Values.payments.mode | quote }}

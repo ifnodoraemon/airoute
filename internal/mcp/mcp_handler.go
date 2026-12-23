@@ -136,7 +136,7 @@ func (h *Handler) authenticateCallerDigest(keyDigest string) (*storage.APIKeyRec
 	if keyDigest == "" {
 		return nil, fmt.Errorf("API key required for MCP access")
 	}
-	rec, err := h.repo.GetAPIKeyByKey(keyDigest)
+	rec, err := h.repo.GetPresentedKeyContext(context.Background(), keyDigest)
 	if err != nil || rec == nil || rec.Status != "active" {
 		return nil, fmt.Errorf("invalid or inactive API key")
 	}

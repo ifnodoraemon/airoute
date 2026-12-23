@@ -16,10 +16,11 @@ var (
 // BillingReservation identifies one request's durable pre-authorisation. Amounts
 // are integer currency units; cancellation and settlement always use its ID.
 type BillingReservation struct {
-	ID          string
-	APIKey      string
-	UserID      int64
-	AmountUnits int64
+	ID                             string
+	APIKey                         string
+	UserID                         int64
+	AmountUnits                    int64
+	enterprise, department, period string
 }
 
 func (r *Repository) ReserveBilling(ctx context.Context, key string, units int64, maxInflight int) (*BillingReservation, error) {
@@ -33,7 +34,11 @@ func (r *Repository) ReserveBilling(ctx context.Context, key string, units int64
 		if !account.active {
 			return ErrReservationAccount
 		}
-		if account.exempt && account.budget <= 0 {
+		reservation.period = enterprisePeriod()
+		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(m.organization,''),COALESCE(m.department,'') FROM (SELECT CAST(? AS BIGINT) AS id) u LEFT JOIN enterprise_members m ON m.user_id=u.id", account.userID).Scan(&reservation.enterprise, &reservation.department); err != nil {
+			return err
+		}
+		if account.exempt && account.budget <= 0 && reservation.enterprise == "" {
 			exempt = true
 			return nil
 		}
@@ -41,8 +46,11 @@ func (r *Repository) ReserveBilling(ctx context.Context, key string, units int64
 		if err := checkReservationHeadroom(ctx, tx, account, reservation, maxInflight); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO billing_reservations (id, api_key, user_id, amount_units, owner) VALUES (?, ?, ?, ?, ?)`,
-			reservation.ID, reservation.APIKey, reservation.UserID, units, InstanceID())
+		if err := r.enterpriseHeadroom(ctx, tx, reservation, true); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO billing_reservations (id, api_key, user_id, amount_units, owner, enterprise_name,enterprise_department,enterprise_period) VALUES (?, ?, ?, ?, ?, ?,?,?)`,
+			reservation.ID, reservation.APIKey, reservation.UserID, units, InstanceID(), reservation.enterprise, reservation.department, reservation.period)
 		return err
 	})
 	if exempt {
@@ -62,6 +70,9 @@ func (r *Repository) ResizeBilling(ctx context.Context, id string, units int64) 
 		if err := checkReservationHeadroom(ctx, tx, account, rec, 0); err != nil {
 			return err
 		}
+		if err := r.enterpriseHeadroom(ctx, tx, rec, true); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `UPDATE billing_reservations SET amount_units = ? WHERE id = ?`, units, id)
 		return err
 	})
@@ -71,6 +82,9 @@ func (r *Repository) ResizeBilling(ctx context.Context, id string, units int64) 
 // the original durable hold remains, and the audit pipeline carries its ID.
 func (r *Repository) PendBilling(ctx context.Context, id, billingID string, units int64) error {
 	return r.mutateBillingReservation(ctx, id, func(tx *Tx, _ billingAccount, rec *BillingReservation) error {
+		if err := r.enterpriseHeadroom(ctx, tx, rec, false); err != nil {
+			return err
+		}
 		if units < rec.AmountUnits {
 			units = rec.AmountUnits
 		}
@@ -97,7 +111,7 @@ func (r *Repository) mutateBillingReservation(ctx context.Context, id string, ch
 			return err
 		}
 		rec.UserID = account.userID
-		if err := tx.QueryRowContext(ctx, `SELECT amount_units FROM billing_reservations WHERE id = ?`, id).Scan(&rec.AmountUnits); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT amount_units, enterprise_name,enterprise_department,enterprise_period FROM billing_reservations WHERE id = ?`, id).Scan(&rec.AmountUnits, &rec.enterprise, &rec.department, &rec.period); err != nil {
 			return ErrReservationMissing
 		}
 		return change(tx, account, rec)

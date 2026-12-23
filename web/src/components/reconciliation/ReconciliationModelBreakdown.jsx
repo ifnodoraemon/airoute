@@ -1,3 +1,4 @@
+import { PurchaseCell } from './PurchaseMetrics';
 import { Layers } from 'lucide-react';
 import { getUncachedPromptTokens } from '../../hooks/useSupplierReconciliation';
 
@@ -42,7 +43,7 @@ export default function ReconciliationModelBreakdown({ supplier, isZh }) {
                 const cached = m.cached_tokens || 0;
                 const avgTps = m.avg_tps || 0;
                 return (
-                  <tr key={m.model} className="ui-tr-hover">
+                  <tr key={JSON.stringify([m.model, m.upstream_model, m.quote])} className="ui-tr-hover">
                     <td className="ui-td font-sans font-medium text-primary">{m.model}</td>
                     <td className="ui-td text-right tabular-nums whitespace-nowrap">
                       <span className="font-semibold text-primary">{m.total_requests ?? 0}</span>
@@ -75,7 +76,7 @@ export default function ReconciliationModelBreakdown({ supplier, isZh }) {
                       )}
                     </td>
                     <td className="ui-td text-right font-bold text-primary tabular-nums whitespace-nowrap">
-                      ¥{(m.total_cost || 0).toFixed(4)}
+                      <PurchaseCell data={m} isZh={isZh} />
                     </td>
                     <td className="ui-td text-right text-secondary text-xs tabular-nums whitespace-nowrap">
                       {m.avg_duration_ms || 0}ms / TTFT {m.avg_ttft_ms || 0}ms

@@ -96,7 +96,7 @@ export default function WalletManagementView({ adminUser, adminFetch, showToast,
       {/* TAB 1: User Wallet & Recharge */}
       {activeTab === 'wallet' && (
         <WalletOverview {...{
-          customAmount, fetchWallet, handleRecharge, handleRedeem, isAdmin, isZh, loading, rechargeAmount, recharging,
+          adminFetch, adminUser, customAmount, fetchWallet, handleRecharge, handleRedeem, isAdmin, isZh, loading, rechargeAmount, recharging,
           redeemCode, redeeming, renderOrderStatus, setCustomAmount, setRechargeAmount, setRedeemCode, walletData,
           walletError
         }} />

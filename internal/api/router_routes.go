@@ -28,6 +28,7 @@ func registerDataPlaneRoutes(g *gin.RouterGroup, handler *Handler, mmHandler *Mu
 	g.POST("/audio/transcriptions", mmHandler.HandleAudioTranscriptions)
 	g.POST("/audio/translations", mmHandler.HandleAudioTranslations)
 	g.POST("/videos/generations", mmHandler.HandleVideoGenerations)
+	g.GET("/videos/tasks", mmHandler.HandleVideoTasks)
 	g.GET("/videos/tasks/:id", mmHandler.HandleVideoTask)
 }
 

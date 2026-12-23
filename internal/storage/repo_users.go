@@ -10,17 +10,18 @@ import (
 
 // UserRecord represents an administrator, operator, or standard user account.
 type UserRecord struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	Role         string    `json:"role"`          // "admin" or "user"
-	Status       string    `json:"status"`        // "active" or "locked"
-	Balance      float64   `json:"balance"`       // Wallet balance in CNY (derived for API display)
-	BalanceUnits int64     `json:"balance_units"` // Wallet balance in 1e-9 CNY (authoritative integer ledger)
-	GroupName    string    `json:"group_name"`    // "default", "vip", "enterprise"
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	EmailVerifiedOnSignup bool      `json:"-"`
+	ID                    int64     `json:"id"`
+	Username              string    `json:"username"`
+	Email                 string    `json:"email"`
+	PasswordHash          string    `json:"-"`
+	Role                  string    `json:"role"`          // "admin" or "user"
+	Status                string    `json:"status"`        // "active" or "locked"
+	Balance               float64   `json:"balance"`       // Wallet balance in CNY (derived for API display)
+	BalanceUnits          int64     `json:"balance_units"` // Wallet balance in 1e-9 CNY (authoritative integer ledger)
+	GroupName             string    `json:"group_name"`    // "default", "vip", "enterprise"
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // resolveBalanceUnits derives the public balance from the integer ledger.

@@ -1,3 +1,4 @@
+import DashboardAlerts from './DashboardAlerts';
 import buildDashboardAttention from '../lib/dashboardAttention';
 import useDashboardActions from '../hooks/useDashboardActions';
 import useDashboardSummary from '../hooks/useDashboardSummary';
@@ -27,8 +28,7 @@ export default function DashboardView({
   keys = [],
   models = [],
   channelLatencies = {},
-  testingId,
-  batchTesting,
+  testingId, batchTesting,
   handleBatchTest,
   handleTestChannel,
   fetchData,
@@ -101,6 +101,7 @@ export default function DashboardView({
         channels, keys, models, stats: overviewStats, attention, isZh, setCurrentTab,
         setShowChannelModal, onOpenOnboarding, onNavigateToErrors,
       }} />}
+      {adminUser?.role === 'admin' && <DashboardAlerts isZh={isZh} />}
       <DashboardAttention {...{
         attention, attentionItems, attentionTones, channels, dismissedAttentions, handleDismissAttention, isZh
       }} />

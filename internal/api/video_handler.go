@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,13 @@ func (h *MultimodalHandler) requireVideoOwner(c *gin.Context) (string, bool) {
 	if h.repo == nil {
 		RespondOpenAIError(c, http.StatusServiceUnavailable, "Video task storage is unavailable", "server_error", "task_storage_unavailable")
 		return "", false
+	}
+	// Account ownership alone would expose task history to sibling keys.
+	if key := getAPIKeyConfig(c); key != nil && key.UserID > 0 {
+		if key.ID > 0 {
+			return fmt.Sprintf("%s:key:%d", owner, key.ID), true
+		}
+		return fmt.Sprintf("%s:hash:%x", owner, sha256.Sum256([]byte(key.Key))), true
 	}
 	return owner, true
 }
@@ -69,6 +77,7 @@ func (h *MultimodalHandler) HandleVideoGenerations(c *gin.Context) {
 			if err := h.repo.SaveVideoTask(c.Request.Context(), task); err != nil {
 				return err
 			}
+			_ = h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload))
 			replaceVideoResponseID(payload, task.ID)
 		}
 		return writeVideoResponse(resp, payload, req.Model)
@@ -82,6 +91,10 @@ func (h *MultimodalHandler) HandleVideoTask(c *gin.Context) {
 		return
 	}
 	task, err := h.repo.GetVideoTask(c.Request.Context(), c.Param("id"), owner)
+	// Legacy account-only pins remain queryable by their original gateway ID.
+	if legacy := callerOwner(c); errors.Is(err, sql.ErrNoRows) && legacy != owner {
+		task, err = h.repo.GetVideoTask(c.Request.Context(), c.Param("id"), legacy)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		RespondOpenAIError(c, 404, "Video task not found", "invalid_request_error", "task_not_found")
 		return
@@ -106,6 +119,7 @@ func (h *MultimodalHandler) HandleVideoTask(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		_ = h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload))
 		replaceVideoResponseID(payload, task.ID)
 		return writeVideoResponse(resp, payload, task.Model)
 	})
@@ -172,4 +186,25 @@ func writeVideoResponse(resp *router.UpstreamResponse, payload map[string]any, r
 	resp.Headers.Set("Content-Type", "application/json")
 	resp.Headers.Set("Content-Length", strconv.Itoa(len(body)))
 	return nil
+}
+
+// HandleVideoTasks lists recent tasks without dispatching or charging a generation.
+func (h *MultimodalHandler) HandleVideoTasks(c *gin.Context) {
+	owner, ok := h.requireVideoOwner(c)
+	if !ok {
+		return
+	}
+	tasks, err := h.repo.ListVideoTasks(c.Request.Context(), owner)
+	if err != nil {
+		RespondOpenAIError(c, 503, "Video task storage unavailable", "server_error", "task_storage_unavailable")
+		return
+	}
+	visible := tasks[:0]
+	for _, task := range tasks {
+		if middleware.ValidateModelAllowed(c, task.Model) {
+			visible = append(visible, task)
+		}
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.JSON(http.StatusOK, gin.H{"object": "list", "data": visible})
 }

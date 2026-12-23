@@ -1,6 +1,7 @@
+import VideoTasks from './VideoTasks';
 import PlaygroundResultHeader from './PlaygroundResultHeader';
 import PlaygroundChatBody from './PlaygroundChatBody';
-import { Image as ImageIcon, Volume2, Mic, Video, Cpu, Sliders, Download, FileAudio } from 'lucide-react';
+import { Image as ImageIcon, Volume2, Mic, Cpu, Sliders, Download, FileAudio } from 'lucide-react';
 
 export default function PlaygroundResults({
   activeChatModel, arenaDurationB, arenaModelB, arenaOutputB, arenaReasoningB, arenaTTFTB, arenaThinkingB,
@@ -9,7 +10,7 @@ export default function PlaygroundResults({
   playLoading, playModality, playMode, playModel, playOutput, playReasoningOutput, playStopped, playTTFTMs,
   playThinking, playTokensPerSec, rerankDocs, rerankResult, setArenaOutputB, setChatInput, setImgResult,
   setMessages, setPlayOutput, setPlayReasoningOutput, setPlayStopped, setTtsAudioUrl, showSystemPrompt,
-  sttResult, systemPrompt, ttsAudioUrl, videoResult
+  sttResult, systemPrompt, ttsAudioUrl, videoResult, selectedKeyId
 }) {
   return (
     <div className="lg:col-span-2 bg-surface border border-light rounded-2xl p-6 flex flex-col h-[min(700px,calc(100vh-16rem))] min-h-[360px] shadow-sm">
@@ -101,28 +102,9 @@ export default function PlaygroundResults({
         </div>
       )}
 
-      {/* Video Result */}
       {playModality === 'videos' && (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 space-y-3 overflow-y-auto">
-          {videoResult ? (
-            <div className="w-full max-w-2xl space-y-2">
-              {(() => {
-                const v = videoResult.video || videoResult.data?.[0] || videoResult;
-                const url = v?.url || v?.video_url || (v?.b64_json ? `data:video/mp4;base64,${v.b64_json}` : '');
-                return url ? (
-                  <video controls src={url} className="w-full rounded-2xl border border-light shadow-md" />
-                ) : (
-                  <pre className="p-4 rounded-2xl bg-subtle border border-light text-[11px] overflow-x-auto font-mono">{JSON.stringify(videoResult, null, 2)}</pre>
-                );
-              })()}
-            </div>
-          ) : (
-            <div className="text-center ui-meta space-y-2">
-              <Video className="w-12 h-12 stroke-1 text-secondary/60" />
-              <p>{isZh ? '视频为异步任务：提交后会自动轮询任务状态' : 'Video is asynchronous: the task is polled automatically after submit'}</p>
-            </div>
-          )}
-        </div>
+        <VideoTasks key={`${selectedKeyId}-${videoResult?.submitting || videoResult?.start}`} keyId={selectedKeyId}
+          submission={videoResult?.keyId === selectedKeyId ? videoResult : null} isZh={isZh} />
       )}
 
       {/* Embeddings Result */}

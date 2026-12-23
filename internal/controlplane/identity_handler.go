@@ -161,13 +161,14 @@ func (h *AdminHandler) Register(c *gin.Context) {
 
 	trialBalance := config.GetGlobalConfig().GetInitialUserBalance()
 	user := &storage.UserRecord{
-		Username:     username,
-		Email:        email,
-		PasswordHash: string(hash),
-		Role:         "user",
-		Status:       "active",
-		Balance:      trialBalance,
-		GroupName:    "default",
+		EmailVerifiedOnSignup: verified && !devCodeExposed(),
+		Username:              username,
+		Email:                 email,
+		PasswordHash:          string(hash),
+		Role:                  "user",
+		Status:                "active",
+		Balance:               trialBalance,
+		GroupName:             "default",
 	}
 
 	// Automatically generate an initial API key for the new user

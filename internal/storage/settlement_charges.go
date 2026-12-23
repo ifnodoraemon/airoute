@@ -48,7 +48,11 @@ func (r *Repository) applyChargeAggregates(tx *Tx, keyUnits map[string]int64, ke
 		if err != nil {
 			return err
 		}
-		if !applied {
+		if applied {
+			if err := effects.linkTenant(tx, tenant); err != nil {
+				return err
+			}
+		} else {
 			// The tenant named on the record no longer matches any billable user.
 			reportUnattributedCharge("", tenant, FromUnits(units))
 		}
@@ -90,6 +94,9 @@ func (r *Repository) applyPortableChargeUpdates(tx *Tx, keys []string, keyUnits 
 			return err
 		}
 		if applied {
+			if err := effects.linkKey(tx, key); err != nil {
+				return err
+			}
 			continue
 		}
 		var ownerIsAdmin bool
@@ -98,6 +105,7 @@ func (r *Repository) applyPortableChargeUpdates(tx *Tx, keys []string, keyUnits 
 			// Admin keys are exempt; do not fallback to tenant.
 			continue
 		}
+		effects.fallback(key, keyTenant[key])
 		fallbackChargeToTenant(key, keyTenant[key], units, false, orphanTenantUnits)
 	}
 	return nil

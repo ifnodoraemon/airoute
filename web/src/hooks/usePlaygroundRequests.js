@@ -1,38 +1,19 @@
 import { thinkingRequest, assistantHistory } from '../lib/thinking';
-import { getGatewayOrigin } from '../config';
-import { API_KEY_PLACEHOLDER } from '../lib/apiKey';
+import { audioRequest, formatCurl } from '../lib/playgroundProtocol';
 
 const CURL_SUPPORTED_MODALITIES = new Set([
-  'chat', 'images', 'audio_speech', 'embeddings', 'rerank', 'videos',
+  'audio_transcription', 'chat', 'images', 'audio_speech', 'embeddings', 'rerank', 'videos',
 ]);
-
-const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-
-function formatCurl(request, extraFlags) {
-  const lines = [
-    `curl -X ${request.method} "${getGatewayOrigin()}${request.path}"`,
-    '  -H "Content-Type: application/json"',
-    `  -H "Authorization: Bearer ${API_KEY_PLACEHOLDER}"`,
-  ];
-  if (extraFlags) lines.push(`  ${extraFlags}`);
-  lines.push(`  -d ${shellQuote(JSON.stringify(request.body))}`);
-  return lines.join(' \\\n');
-}
 
 function getUnsupportedReasonFor(playModality, isZh) {
   if (CURL_SUPPORTED_MODALITIES.has(playModality)) return '';
-  if (playModality === 'audio_transcription') {
-    return isZh
-      ? '语音转写需要上传音频文件 (multipart/form-data)，无法用一条 cURL 表达'
-      : 'Speech-to-text uploads an audio file (multipart/form-data) and cannot be expressed as a single cURL';
-  }
   return isZh
     ? '该模态在本面板尚未提供请求参数，无法生成可复现的 cURL'
     : 'This modality exposes no request parameters here, so a reproducible cURL cannot be generated';
 }
 
 export default function usePlaygroundRequests({
-  abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
+  sttModel, sttLanguage, abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
   imgSize, isZh, maxTokens, messages, playModality, playMode, playModel, playStream, rerankDocs, rerankModel,
   rerankQuery, selectedKeyObj, setPlayStopped, systemPrompt, temperature, thinkingByModel,
   thinkingCapabilities, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt
@@ -132,6 +113,7 @@ export default function usePlaygroundRequests({
   const handleCopyCurl = () => {
     if (getCurlUnsupportedReason()) return;
     const single = {
+      audio_transcription: () => audioRequest('/v1/audio/transcriptions', sttModel, null, sttLanguage),
       images: buildImageRequest,
       embeddings: buildEmbeddingRequest,
       rerank: buildRerankRequest,

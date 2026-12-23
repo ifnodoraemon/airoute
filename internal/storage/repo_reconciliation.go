@@ -16,12 +16,18 @@ func (r *Repository) GetSupplierReconciliation(f ChannelReconciliationFilter) (*
 	if err != nil {
 		return nil, err
 	}
-	mRows, err := r.db.Query(supplierModelQuery(whereClause), args...)
-	if err == nil {
-		defer mRows.Close()
-		readSupplierModels(mRows, supplierMap)
+	mRows, err := r.db.Query(supplierModelQuery(whereClause, r.db.Dialect()), args...)
+	if err != nil {
+		return nil, err
 	}
-	allChannels, _ := r.ListChannels()
+	defer mRows.Close()
+	if err = readSupplierModels(mRows, supplierMap); err != nil {
+		return nil, err
+	}
+	allChannels, err := r.ListChannels()
+	if err != nil {
+		return nil, err
+	}
 	orderedSuppliers = correlateSupplierChannels(orderedSuppliers, supplierMap, allChannels, f.Channel)
 	totalCount := len(allChannels)
 	if len(orderedSuppliers) > totalCount {
@@ -33,5 +39,6 @@ func (r *Repository) GetSupplierReconciliation(f ChannelReconciliationFilter) (*
 	}
 	report.TimeRange.StartTime = f.StartTime
 	report.TimeRange.EndTime = f.EndTime
+	attachPurchases(report)
 	return report, nil
 }

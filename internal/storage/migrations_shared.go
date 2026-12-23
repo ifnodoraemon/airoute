@@ -48,5 +48,18 @@ func sharedLateMigrations() []Migration {
 		{Version: 55, Name: "drop_float_money_mirrors", Up: dropFloatMoneyColumns},
 		{Version: 56, Name: "retire_unsafe_mcp_seeds", Up: retireUnsafeMCPSeeds},
 		{Version: 57, Name: "billing_reservation_owners", Up: addReservationOwners},
+		{Version: 58, Name: "wallet_movements", Up: migrateWalletMovements},
+		{Version: 59, Name: "admin_operations", Up: migrateChanges},
+		{Version: 60, Name: "ops_alerts", Up: migrateAlerts},
+		{Version: 61, Name: "enterprise_budgets", Up: migrateEnterprise},
+		{Version: 62, Name: "support_video", Up: migrateFlow62},
+		{Version: 63, Name: "account_lifecycle", Up: migrateFlow63},
+		{Version: 64, Name: "operations_delivery", Up: migrateFlow64},
+		{Version: 65, Name: "configuration_rollout", Up: migrateFlow65},
+		{Version: 66, Name: "enterprise_period", Up: migrateFlow66},
+		{Version: 67, Name: "supplier_closing", Up: migrateFlow67},
+		{Version: 68, Name: "key_rotation", Up: migrateRotation},
+		{Version: 69, Name: "wallet_sources_and_invoices", Up: migrateDocuments},
+		{Version: 70, Name: "closed_account_invoice_guard", Up: installClosedAccountGuards},
 	}
 }

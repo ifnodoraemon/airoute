@@ -62,7 +62,7 @@ func lookupStorageCredential(c *gin.Context, rawKey, presentedHash string) *stor
 
 	lookupCtx, cancel := context.WithTimeout(c.Request.Context(), authStorageTimeout)
 	defer cancel()
-	rec, err := repo.GetAPIKeyByKeyContext(lookupCtx, presentedHash)
+	rec, err := repo.GetPresentedKeyContext(lookupCtx, presentedHash)
 	if err == nil && rec != nil {
 		return rec
 	}

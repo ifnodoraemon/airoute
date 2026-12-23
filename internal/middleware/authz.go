@@ -133,7 +133,7 @@ func BalanceUnknownDenial() *AccessDenial {
 }
 
 // IsFreeReadVideoTaskQuery reports whether the request is exactly a GET for a
-// video task status (/v1/videos/tasks/:id, and the root-mounted
+// video task history or status (/v1/videos/tasks[/:id], and the root-mounted
 // /videos/tasks/:id). Those reads are never billed — the task was already
 // charged when it was created — so an exhausted wallet, per-key budget or
 // in-flight reservation must not block a customer from polling a job the
@@ -145,6 +145,9 @@ func IsFreeReadVideoTaskQuery(c *gin.Context) bool {
 	}
 	var rest string
 	for _, prefix := range []string{"/v1/videos/tasks/", "/videos/tasks/"} {
+		if c.Request.URL.Path == strings.TrimSuffix(prefix, "/") {
+			return true
+		}
 		if strings.HasPrefix(c.Request.URL.Path, prefix) {
 			rest = strings.TrimPrefix(c.Request.URL.Path, prefix)
 			break

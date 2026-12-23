@@ -21,8 +21,8 @@ export default function ReconciliationMetricsGrid({ summary, summaryUncachedProm
       key: 'cost',
       label: isZh ? '按渠道汇总客户计费' : 'Customer Charges by Channel',
       icon: <DollarSign className="w-4 h-4 text-emerald-500" />,
-      value: `¥${(summary.total_cost || 0).toFixed(4)}`,
-      meta: isZh ? '按客户费率计算；不代表上游采购成本' : 'Customer rates; upstream purchase cost unavailable',
+      value: `CNY ${(summary.total_cost || 0).toFixed(4)}`,
+      meta: isZh ? '按客户费率计算；不代表上游采购成本' : 'Customer charges before purchase costs',
     },
     {
       key: 'requests',

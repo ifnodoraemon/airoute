@@ -17,11 +17,12 @@ import (
 
 // AdminHandler handles REST endpoints for the Control Plane.
 type AdminHandler struct {
-	repo       *storage.Repository
-	sync       *Synchronizer
-	dispatcher *router.Dispatcher
-	prober     *DownstreamProber
-	storage    storage.ArtifactStorage
+	accountDelivery func(string, string, string) error
+	repo            *storage.Repository
+	sync            *Synchronizer
+	dispatcher      *router.Dispatcher
+	prober          *DownstreamProber
+	storage         storage.ArtifactStorage
 
 	// channels owns the channel business rules. Handlers delegate to it instead
 	// of interleaving validation, persistence and hot sync themselves.

@@ -153,6 +153,8 @@ func QuotaErrorDenial(err error) *AccessDenial {
 		return &AccessDenial{StatusCode: http.StatusTooManyRequests, Message: "Too many concurrent requests are in flight for this account. Retry after an in-flight request completes.", Type: "rate_limit_error", Code: "too_many_inflight_requests", Headers: map[string]string{"Retry-After": "1"}}
 	case errors.Is(err, storage.ErrWalletReserved):
 		return &AccessDenial{StatusCode: http.StatusPaymentRequired, Message: "Available wallet balance cannot cover this request and its pending charges.", Type: "insufficient_quota", Code: "insufficient_quota"}
+	case errors.Is(err, storage.ErrEnterpriseBudget):
+		return &AccessDenial{StatusCode: http.StatusPaymentRequired, Message: "Organization budget cannot cover this request and pending charges.", Type: "insufficient_quota", Code: "organization_budget_exceeded"}
 	case errors.Is(err, storage.ErrKeyBudgetReserved):
 		return &AccessDenial{StatusCode: http.StatusPaymentRequired, Message: "Available API key budget cannot cover this request and its pending charges.", Type: "key_budget_exceeded", Code: "key_budget_exceeded"}
 	default:

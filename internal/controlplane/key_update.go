@@ -90,6 +90,9 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 		return KeyUpdateOutcome{Denial: KeyUpdateDenied}
 	}
 
+	if denial := applyKeyBudget(access, existing, req.Budget); denial != nil {
+		return *denial
+	}
 	if req.TenantID != nil && access.IsAdmin {
 		existing.TenantID = *req.TenantID
 	}
@@ -107,9 +110,6 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 		if !access.IsAdmin {
 			existing.TPM = clampSelfServiceTPM(existing.TPM)
 		}
-	}
-	if req.Budget != nil {
-		existing.Budget = *req.Budget
 	}
 	if req.Status != nil {
 		status := strings.ToLower(strings.TrimSpace(*req.Status))
@@ -158,4 +158,20 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 	}
 
 	return KeyUpdateOutcome{Allowed: true, Record: existing}
+}
+
+func applyKeyBudget(access KeyAccess, existing *storage.APIKeyRecord, value *float64) *KeyUpdateOutcome {
+	if value != nil {
+		budget := *value
+		units := storage.ToUnits(budget)
+		if budget < 0 || (budget != 0 && units <= 0) {
+			return &KeyUpdateOutcome{Denial: KeyUpdateInvalidValue, Message: "预算超出有效范围"}
+		}
+		if !access.IsAdmin && existing.Budget > 0 && (budget == 0 || budget > existing.Budget) {
+			return &KeyUpdateOutcome{Denial: KeyUpdateDenied, Message: "仅管理员可提高或解除已有预算限制"}
+		}
+		existing.Budget = budget
+		existing.BudgetUnits = units
+	}
+	return nil
 }

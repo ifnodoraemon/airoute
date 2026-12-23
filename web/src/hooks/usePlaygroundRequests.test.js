@@ -81,12 +81,17 @@ describe('usePlaygroundRequests cURL export', () => {
     expect(cmd).toContain("ocean'\\''s wave");
   });
 
-  it('rejects audio_transcription multipart modality', () => {
-    const props = makeProps({ playModality: 'audio_transcription' });
+  it('exports audio_transcription multipart modality', () => {
+    const props = makeProps({ playModality: 'audio_transcription', sttModel: 'whisper-1', sttLanguage: ' zh ' });
     const { result } = renderHook(() => usePlaygroundRequests(props));
 
-    expect(result.current.getCurlUnsupportedReason()).toContain('multipart/form-data');
+    expect(result.current.getCurlUnsupportedReason()).toBe('');
     result.current.handleCopyCurl();
-    expect(props.copyToClipboard).not.toHaveBeenCalled();
+    const [cmd] = props.copyToClipboard.mock.calls[0];
+    expect(cmd).toContain('/v1/audio/transcriptions');
+    expect(cmd).toContain("file=@/path/to/audio.mp3");
+    expect(cmd).toContain("model=whisper-1");
+    expect(cmd).toContain("language=zh");
+    expect(cmd).not.toContain('Content-Type');
   });
 });

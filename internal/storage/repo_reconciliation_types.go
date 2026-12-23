@@ -14,6 +14,7 @@ type ChannelReconciliationFilter struct {
 
 // SupplierModelReconciliation represents model-level aggregated metrics for a supplier.
 type SupplierModelReconciliation struct {
+	PurchaseEstimate
 	Model                string  `json:"model"`
 	TotalRequests        int64   `json:"total_requests"`
 	SuccessRequests      int64   `json:"success_requests"`
@@ -32,6 +33,7 @@ type SupplierModelReconciliation struct {
 
 // SupplierReconciliationItem represents aggregated reconciliation stats for a single upstream supplier.
 type SupplierReconciliationItem struct {
+	PurchaseTotals
 	ChannelID            int64                          `json:"channel_id"`
 	ChannelName          string                         `json:"channel_name"`
 	ChannelType          string                         `json:"channel_type"`
@@ -59,6 +61,7 @@ type SupplierReconciliationItem struct {
 
 // SupplierReconciliationSummary represents the top-level overview metrics across all suppliers.
 type SupplierReconciliationSummary struct {
+	PurchaseTotals
 	TotalRequests        int64   `json:"total_requests"`
 	SuccessRequests      int64   `json:"success_requests"`
 	FailedRequests       int64   `json:"failed_requests"`

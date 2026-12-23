@@ -33,7 +33,10 @@ func (r *Repository) settleChargesOnce(ctx context.Context, logs []*UsageLogReco
 	if err != nil {
 		return err
 	}
-	effects := &settlementEffects{}
+	if err := settleEnterprise(tx, pending, fresh); err != nil {
+		return err
+	}
+	effects := &settlementEffects{byKey: map[string][]WalletSource{}, byTenant: map[string][]WalletSource{}}
 	if err := r.applyNewSettlementCharges(tx, pending, fresh, effects); err != nil {
 		return err
 	}
@@ -92,6 +95,7 @@ func (r *Repository) applyNewSettlementCharges(tx *Tx, pending []*UsageLogRecord
 			continue
 		}
 		units := ToUnits(rec.Cost)
+		effects.collect(rec, units)
 		if rec.APIKey != "" {
 			keyUnits[rec.APIKey] += units
 			keyTokens[rec.APIKey] += int64(rec.TotalTokens)

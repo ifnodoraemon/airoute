@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,20 +24,14 @@ func runServerHTTP(cfg *config.Config, repo *storage.Repository, dispatcher *rou
 	jobsCtx, stopJobs := context.WithCancel(context.Background())
 	defer stopJobs()
 	api.StartNativeJobReconciler(jobsCtx, dispatcher)
-	paymentsDone := make(chan struct{})
-	go func() {
-		defer close(paymentsDone)
-		adminHandler.RunPaymentReconciler(jobsCtx)
-	}()
-	leasesDone := make(chan struct{})
-	go func() {
-		defer close(leasesDone)
-		repo.RunReservationLeases(jobsCtx)
-	}()
+	var workers sync.WaitGroup
+	for _, run := range []func(context.Context){adminHandler.RunAlerts, adminHandler.RunPaymentReconciler, adminHandler.RunRollout, adminHandler.RunVideoUpdates} {
+		workers.Go(func() { run(jobsCtx) })
+	}
+	workers.Go(func() { repo.RunReservationLeases(jobsCtx) })
 	defer func() {
 		stopJobs()
-		<-paymentsDone
-		<-leasesDone
+		workers.Wait()
 		retireCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := repo.RetireInstance(retireCtx); err != nil {

@@ -12,6 +12,7 @@ import (
 
 // Repository manages persistence for channels, keys, logs, pricing, users, and plugins.
 type Repository struct {
+	purchases      purchaseCache
 	db             *DB
 	statsCache     *StatsOverview
 	statsCacheAt   time.Time

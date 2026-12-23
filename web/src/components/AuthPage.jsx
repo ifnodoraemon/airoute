@@ -1,3 +1,4 @@
+import LoginWithRecovery from './account/LoginWithRecovery';
 import { useAuthForm } from '../hooks/useAuthForm';
 import {
   AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff,
@@ -212,7 +213,7 @@ export default function AuthPage({
           )}
 
           {activeTab === 'login' ? (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <LoginWithRecovery isZh={isZh} onSubmit={handleLoginSubmit}>
               <div>
                 <label className="ui-label font-medium">{isZh ? '用户名 / 绑定邮箱' : 'Username / Email'}</label>
                 <div className="relative">
@@ -261,7 +262,7 @@ export default function AuthPage({
                   </>
                 )}
               </button>
-            </form>
+            </LoginWithRecovery>
           ) : (
             <AuthPageRegisterForm {...form} isZh={isZh} />
           )}

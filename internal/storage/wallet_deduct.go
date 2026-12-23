@@ -35,7 +35,10 @@ func (r *Repository) deductWallet(tx *Tx, where string, whereArgs []any, units i
 	return applied, balance, nil
 }
 
-type settlementEffects struct{ overdrafts int64 }
+type settlementEffects struct {
+	overdrafts      int64
+	byKey, byTenant map[string][]WalletSource
+}
 
 func (e *settlementEffects) flush() {
 	if e != nil && e.overdrafts > 0 {

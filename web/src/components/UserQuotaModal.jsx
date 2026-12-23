@@ -28,11 +28,7 @@ export default function UserQuotaModal({
           </button>
         </div>
 
-        <div className="p-3 bg-subtle/60 rounded-lg border border-light text-xs space-y-1">
-          <div className="ui-meta">{isZh ? '目标用户:' : 'Target User:'} <span className="font-semibold text-primary">{quotaTargetUser.username}</span></div>
-          <div className="ui-meta">{isZh ? '当前余额:' : 'Current Balance:'} <span className="font-semibold font-mono text-brand-active">¥ {Number(quotaTargetUser.balance || 0).toFixed(2)}</span></div>
-        </div>
-
+        <AdjustmentSummary {...{ isZh, quotaTargetUser }} />
         {quotaModalError && (
           <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs">
             {quotaModalError}
@@ -40,6 +36,8 @@ export default function UserQuotaModal({
         )}
 
         <form onSubmit={handleAdjustQuota} className="space-y-3">
+          <input name="reason" className="ui-field" maxLength={180} aria-label={isZh ? '调整原因' : 'Reason'}
+            placeholder={isZh ? '调整原因（用户可见）' : 'Reason visible to user'} />
           <div className="grid grid-cols-2 gap-1 bg-subtle p-1 rounded-lg border border-light text-xs font-medium">
             <button
               type="button"
@@ -129,5 +127,14 @@ export default function UserQuotaModal({
         />
       </div>
     </div>
+  );
+}
+
+function AdjustmentSummary({ isZh, quotaTargetUser }) {
+  return (
+    <div className="p-3 bg-subtle/60 rounded-lg border border-light text-xs space-y-1">
+          <div className="ui-meta">{isZh ? '目标用户:' : 'Target User:'} <span className="font-semibold text-primary">{quotaTargetUser.username}</span></div>
+          <div className="ui-meta">{isZh ? '当前余额:' : 'Current Balance:'} <span className="font-semibold font-mono text-brand-active">¥ {Number(quotaTargetUser.balance || 0).toFixed(2)}</span></div>
+        </div>
   );
 }

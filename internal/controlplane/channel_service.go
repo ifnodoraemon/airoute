@@ -138,6 +138,7 @@ func (s *ChannelService) Create(ctx context.Context, rec *storage.ChannelRecord)
 // wipe a credential or a routing weight.
 func (s *ChannelService) Update(ctx context.Context, id int64, patch *channelPatch) (*storage.ChannelRecord, error) {
 	updated, err := s.store.PatchChannel(id, func(current *storage.ChannelRecord) error {
+		current.OperationID = operationID(ctx)
 		if err := mergeChannelUpdate(current, patch); err != nil {
 			return err
 		}
@@ -187,7 +188,13 @@ func (s *ChannelService) BatchStatus(ctx context.Context, ids []int64, status st
 	if normalized == "" {
 		return 0, &ValidationError{Message: "无效的状态，仅支持 active 或 disabled"}
 	}
-	n, err := s.store.BatchUpdateChannelStatus(ids, normalized)
+	var n int64
+	var err error
+	if repo, ok := s.store.(*storage.Repository); ok {
+		n, err = repo.BatchStatusAudited(ids, normalized, operationID(ctx))
+	} else {
+		n, err = s.store.BatchUpdateChannelStatus(ids, normalized)
+	}
 	if err != nil {
 		return 0, err
 	}

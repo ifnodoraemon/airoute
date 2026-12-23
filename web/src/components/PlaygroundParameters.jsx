@@ -14,7 +14,7 @@ export default function PlaygroundParameters({
   setShowSystemPrompt, setSttFile, setSttLanguage, setSttModel, setSystemPrompt, setTemperature,
   setThinkingByModel, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, showSystemPrompt,
   sttFile, sttLanguage, sttModel, sttModels, systemPrompt, temperature, thinkingByModel, thinkingCapabilities,
-  ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt, videoTaskId
+  ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt
 }) {
   return (
     <div className="bg-surface border border-light rounded-2xl p-6 space-y-4 shadow-sm h-fit">
@@ -163,15 +163,13 @@ export default function PlaygroundParameters({
             <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '视频提示词 (Prompt)' : 'Prompt'}</label>
             <textarea rows={4} value={videoPrompt} onChange={(e) => setVideoPrompt(e.target.value)} className="ui-field resize-y" />
           </div>
-          <button onClick={handleGenerateVideo} disabled={playLoading} className="ui-btn ui-btn-primary w-full shadow-sm">
+          <button onClick={handleGenerateVideo} disabled={playLoading || !videoModel || !videoPrompt.trim()} className="ui-btn ui-btn-primary w-full shadow-sm">
             {playLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Video className="w-3.5 h-3.5" />}
-            <span>{playLoading ? (isZh ? '生成中(异步轮询)...' : 'Generating (async polling)...') : (isZh ? '生成视频' : 'Generate Video')}</span>
+            <span>{playLoading ? (isZh ? '提交中…' : 'Submitting…') : (isZh ? '生成视频' : 'Generate Video')}</span>
           </button>
-          {videoTaskId && (
-            <div className="ui-meta font-mono break-all">
-              {isZh ? '任务 ID: ' : 'Task ID: '}{videoTaskId}
-            </div>
-          )}
+          <p className="ui-meta">{isZh
+            ? '任务受理即计费，后续失败或取消不自动退款。查询免费，暂停轮询不会取消任务。'
+            : 'Charged on acceptance. Failure or cancellation does not trigger an automatic refund. Queries are free. Pausing does not cancel the task.'}</p>
         </div>
       )}
 

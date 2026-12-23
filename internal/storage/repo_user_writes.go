@@ -129,6 +129,11 @@ func (r *Repository) CreateOAuthUserWithAPIKey(provider, subject string, user *U
 	if err := insertUser(tx, user); err != nil {
 		return err
 	}
+	if subject == "" && user.EmailVerifiedOnSignup {
+		if err := markAccountVerified(tx, user); err != nil {
+			return err
+		}
+	}
 	if subject != "" {
 		if _, err := tx.Exec(`INSERT INTO oauth_identities (provider, subject, user_id) VALUES (?, ?, ?)`, provider, subject, user.ID); err != nil {
 			return err

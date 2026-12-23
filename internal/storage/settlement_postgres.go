@@ -65,12 +65,18 @@ func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyUnits m
 			return err
 		}
 		if walletRows > 0 {
+			if err := effects.linkKey(tx, key); err != nil {
+				return err
+			}
 			recordWalletDeductionEffect(balanceUnits, effects)
 			continue
 		}
 		if units <= 0 {
 			// Counter-only key: the wallet was never asked to move.
 			continue
+		}
+		if ownerIsAdmin != 1 {
+			effects.fallback(key, keyTenant[key])
 		}
 		fallbackChargeToTenant(key, keyTenant[key], units, ownerIsAdmin == 1, orphanTenantUnits)
 	}

@@ -1,3 +1,4 @@
+import SupportTickets from './SupportTickets';
 import { Mail, Megaphone, Plus, Send } from 'lucide-react';
 import NotificationFeed from './NotificationFeed';
 import AnnouncementDrafts from './AnnouncementDrafts';
@@ -25,6 +26,7 @@ export default function NotificationCenterView({ lang = 'zh', kind = 'announceme
           <span className="block text-[11px] mt-2 text-secondary">{tab.detail}</span>
         </button>)}
       </div>
+      {kind === 'message' && <SupportTickets isAdmin={isAdmin} isZh={isZh} />}
       <div role="tabpanel" id={`notification-panel-${kind}`} aria-labelledby={`notification-tab-${kind}`}>
         {kind === 'draft' && isAdmin
           ? <AnnouncementDrafts lang={lang} refreshKey={refreshKey} onEdit={onEdit} onChanged={onAnnouncementChanged} fetcher={fetcher} />

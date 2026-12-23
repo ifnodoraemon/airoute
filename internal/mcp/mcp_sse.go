@@ -69,7 +69,7 @@ func genSessionID() string {
 
 // HandleMCPSSE handles GET /mcp/sse (initiates standard MCP SSE channel).
 func (h *Handler) HandleMCPSSE(c *gin.Context) {
-	caller, ok := h.authenticateMCPSSE(c)
+	_, ok := h.authenticateMCPSSE(c)
 	if !ok {
 		return
 	}
@@ -80,7 +80,7 @@ func (h *Handler) HandleMCPSSE(c *gin.Context) {
 	}
 	initMCPSSEHeaders(c)
 	sessionID := genSessionID()
-	sess := &mcpSession{ch: make(chan []byte, 32), apiKey: caller.Key}
+	sess := &mcpSession{ch: make(chan []byte, 32), apiKey: storage.HashAPIKey(extractMCPKey(c))}
 	h.sessions.Store(sessionID, sess)
 	defer func() {
 		h.sessions.Delete(sessionID)

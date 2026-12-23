@@ -99,21 +99,8 @@ func (r *Repository) ApplyPaymentSnapshot(number string, version int64, s Paymen
 		reversed = min(credited, refunded+held+disputed)
 	}
 	deltaCents := (credited - o.CreditedCents) - (reversed - o.ReversedCents)
-	if deltaCents != 0 {
-		units := deltaCents * (UnitsPerCurrency / 100)
-		limit := ToUnits(MaxUserBalance)
-		res, err := tx.Exec(`UPDATE users SET balance_units=COALESCE(balance_units,0)+?, updated_at=CURRENT_TIMESTAMP
-			WHERE username=? AND COALESCE(balance_units,0)+? BETWEEN ? AND ?`, units, o.Username, units, -limit, limit)
-		if err != nil {
-			return nil, err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return nil, err
-		}
-		if n != 1 {
-			return nil, fmt.Errorf("wallet unavailable or balance outside allowed range")
-		}
+	if err := applyWalletDelta(tx, o, number, deltaCents); err != nil {
+		return nil, err
 	}
 	status := s.Status
 	if credited > 0 {
@@ -140,4 +127,28 @@ func (r *Repository) ApplyPaymentSnapshot(number string, version int64, s Paymen
 		return nil, err
 	}
 	return r.GetRechargeOrder(number)
+}
+
+func applyWalletDelta(tx *Tx, o *RechargeOrderRecord, number string, deltaCents int64) error {
+	if deltaCents != 0 {
+		if o.CreditedCents > 0 {
+			if err := flagChangedInvoice(tx, number); err != nil {
+				return err
+			}
+		}
+		units := deltaCents * (UnitsPerCurrency / 100)
+		limit := ToUnits(MaxUserBalance)
+		res, err := tx.Exec(`UPDATE users SET balance_units=COALESCE(balance_units,0)+?, updated_at=CURRENT_TIMESTAMP
+			WHERE username=? AND COALESCE(balance_units,0)+? BETWEEN ? AND ?`, units, o.Username, units, -limit, limit)
+		if err != nil {
+			return err
+		}
+		if err := requireUserUpdated(res, nil); err != nil {
+			return fmt.Errorf("wallet unavailable or balance outside allowed range")
+		}
+		if err := linkCredit(tx, o.Username, "stripe", number, units); err != nil {
+			return err
+		}
+	}
+	return nil
 }

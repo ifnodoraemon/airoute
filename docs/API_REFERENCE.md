@@ -239,7 +239,9 @@ curl -X POST http://localhost:8080/v1/audio/translations \
 
 ### 3.5 Video Generation & Task Polling
 - **Task Submission**: `POST /v1/videos/generations`
-- **Task Polling**: `GET /v1/videos/tasks/:id`
+- **Task history**: `GET /v1/videos/tasks` returns the latest 50 task references for the account and key, filtered by current model access. Each entry in `data` contains `id`, `model` and `created_at`. Older account-only records remain accessible by ID.
+- **Task polling**: `GET /v1/videos/tasks/:id` returns the creating provider's current status, result or error. Use the gateway ID and the original API key. Resume with GET to avoid another submission.
+- **Billing**: Acceptance incurs the generation charge. Polling and history are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
 
 #### Request Example:
 ```bash
@@ -390,9 +392,14 @@ Supplier unit prices are maintained **separately** from our sell price and never
 
 - **Sell price** — the price we charge, resolved by the existing pricing pipeline (group → default → wildcard → `*`, with cache/off-peak/group multipliers).
 - **Supplier price** — what a channel/model costs us, keyed by `channel` (name) + `model`: input/output price per 1M tokens plus an `active`/`disabled` status. On the pricing page the supplier list is paired per model with our sell price (default group tier), with the spread (ours − supplier) shown next to it.
-- A missing supplier price is reported as “not configured”, never as `0`. Supplier prices do **not** affect billing, are not written to usage records, and are **not** used to compute margin or cost analytics.
+- Purchase quotes are captured at request completion for admin reconciliation. Missing snapshots and missing quotes are reported separately. Only priced CNY usage contributes to estimated profit. See [procurement](PROCUREMENT.md).
 
-> Organization/cost-center, budget/alert, wallet-ledger and cost/margin endpoints are out of product scope and are not provided.
+### Wallet and enterprise operations
+
+- `GET /api/v1/user/wallet` includes the current membership and cap status in `organization`. Only current finance or manager members receive organization totals.
+- `GET /api/v1/user/wallet/orders` supports exact `order_no` and exclusive `before` cursors. Use `GET /api/v1/user/wallet/orders/:order_no` to check a specific order. See [order recovery and wallet history](PAYMENTS.md).
+- `GET /api/v1/user/wallet/movements` returns the authenticated user's posted balance changes in integer units encoded as strings. Both lists use the returned `next` ID for the next page and stop at zero.
+- Administrator APIs cover [organization membership and limits](ENTERPRISE_GOVERNANCE.md), [operational alerts](operations-alerts.md), and [audit and channel version rollback](ADMIN_CHANGES.md). A reservation denied by the shared organization limit returns HTTP 402 with `organization_budget_exceeded`.
 
 ### API key representations
 
@@ -474,7 +481,6 @@ These were registered historically but had no consumer and are intentionally gon
 | `GET /api/v1/user/me` | `GET /api/v1/auth/me` |
 | `POST /api/v1/user/keys` | `POST /api/v1/admin/keys` (owner and self-service quota checks apply to regular callers) |
 | `DELETE /api/v1/user/keys/{id}` | `DELETE /api/v1/admin/keys/{id}` (same owner check for regular callers) |
-| `GET /api/v1/user/wallet/orders` (list) | `GET /api/v1/user/wallet/orders/{order_no}` (single order) |
 | `GET /api/v1/admin/skills/{id}/download` | `GET /api/v1/skills/{id}/download` (public bundle download) |
 
 ### 渠道模型思考能力探测
@@ -509,3 +515,25 @@ HTTP status is 2xx. Administrator responses additionally carry
 serving node's current routing state. These channel gauges are platform-wide;
 request counts remain key-scoped. The console uses overview totals or explicitly
 labelled page samples only when the corresponding summary fields are absent.
+
+### API key rotation
+
+Use the authenticated console route `/api/v1/admin/keys/:id/rotation`. Key owners and platform administrators can rotate active credentials. GET returns the previous credential's retirement time (Unix seconds). POST accepts JSON.
+
+1. Send `{"action":"prepare"}`. Save the one-time replacement returned as data.key. It stays inactive until confirmed. A new preparation replaces any unconfirmed value.
+2. Within 15 minutes, send action=confirm, credential (the replacement), and grace_seconds (0 to 86400). The UI offers immediate cutover, one hour or one day. Both credentials use the same stable key ID, limits and financial history during overlap.
+3. Check the replacement from each client before ending overlap. To retire early, send action=retire with the exact retire_at value returned by confirmation. Existing sessions are checked on subsequent requests. Disabling the logical key blocks both credentials.
+
+Do not log rotation request or response bodies. Finish upgrading all gateways before using rotation. Older binaries cannot enforce the new credential mapping. Do not roll back to those binaries after activation without revoking the rotated keys first.
+
+### Operator and self-service workflows
+
+The [workflow index](audit/2026-12-23-operations.md) covers role boundaries and rollout order. Additional control-plane contracts are documented with the corresponding procedures.
+
+- [Account recovery, verification, export and closure](ACCOUNT_LIFECYCLE.md)
+- [Order reconciliation, balance movements and invoice delivery](PAYMENTS.md)
+- [Support tickets and video completion](SUPPORT_AND_VIDEO.md)
+- [Enterprise workspaces, departments, approvals and handover](ENTERPRISE_GOVERNANCE.md)
+- [Supplier statement import, approval, close and adjustments](SUPPLIER_CLOSING.md)
+- [Operations delivery and renewal reminders](operations-delivery.md)
+- [Channel trials, node receipts, rollback and audit archive](ADMIN_CHANGES.md)

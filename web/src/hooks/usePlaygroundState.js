@@ -73,7 +73,6 @@ export default function usePlaygroundState({
   const [videoModel, setVideoModel] = useState(videoModels[0] || '');
   const [videoPrompt, setVideoPrompt] = useState('');
   const [videoResult, setVideoResult] = useState(null);
-  const [videoTaskId, setVideoTaskId] = useState('');
 
   // Embeddings
   const [embedModel, setEmbedModel] = useState(embedModels[0] || '');
@@ -131,8 +130,7 @@ export default function usePlaygroundState({
     setPlayTokensPerSec, setRerankDocs, setRerankModel, setRerankQuery, setRerankResult, setShowSystemPrompt,
     setSttFile, setSttLanguage, setSttModel, setSttResult, setSystemPrompt, setTemperature, setThinkingByModel,
     setTtsAudioUrl, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, setVideoResult,
-    setVideoTaskId, showSystemPrompt, sttFile, sttLanguage, sttModel, sttResult, systemPrompt, temperature,
+    showSystemPrompt, sttFile, sttLanguage, sttModel, sttResult, systemPrompt, temperature,
     thinkingByModel, ttsAudioUrl, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt, videoResult,
-    videoTaskId
   };
 }

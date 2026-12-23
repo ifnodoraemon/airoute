@@ -10,6 +10,7 @@ import PlaygroundModalityBar from './PlaygroundModalityBar';
 
 import { Key } from 'lucide-react';
 
+import PlaygroundProtocol from './PlaygroundProtocol';
 import GeminiPlayground from './GeminiPlayground';
 
 import { availableKeyModels } from '../lib/keyModels';
@@ -31,7 +32,7 @@ export default function PlaygroundView({
 }) {
   const isZh = lang === 'zh';
   const {
-    activeChatModel, arenaModelB, chatModels, contextKeys, embedModels, imgModels, offPeak, playModality,
+    getPlaygroundModels, activeChatModel, arenaModelB, chatModels, contextKeys, embedModels, imgModels, offPeak, playModality,
     playMode, playModel, rerankModels, resolveCallCredentials, selectedKeyId, selectedKeyObj, setArenaModelB,
     setPlayModality, setPlayMode, setPlayModel, setSelectedKeyId, sttModels, ttsModels, videoModels
   } = usePlaygroundCatalog({
@@ -49,9 +50,8 @@ export default function PlaygroundView({
     setPlayTokensPerSec, setRerankDocs, setRerankModel, setRerankQuery, setRerankResult, setShowSystemPrompt,
     setSttFile, setSttLanguage, setSttModel, setSttResult, setSystemPrompt, setTemperature, setThinkingByModel,
     setTtsAudioUrl, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, setVideoResult,
-    setVideoTaskId, showSystemPrompt, sttFile, sttLanguage, sttModel, sttResult, systemPrompt, temperature,
+    showSystemPrompt, sttFile, sttLanguage, sttModel, sttResult, systemPrompt, temperature,
     thinkingByModel, ttsAudioUrl, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt, videoResult,
-    videoTaskId
   } = usePlaygroundState({
     arenaModelB, chatModels, embedModels, imgModels, initialModality, initialModel, initialScenario, isZh,
     playModel, rerankModels, setArenaModelB, setPlayModality, setPlayModel, sttModels, ttsModels, videoModels
@@ -74,6 +74,7 @@ export default function PlaygroundView({
     buildTtsRequest, buildVideoRequest, getCurlUnsupportedReason, handleCopyCurl, handleStopGeneration,
     isAbortError, withSystemPrompt
   } = usePlaygroundRequests({
+    sttModel, sttLanguage,
     abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
     imgSize, isZh, maxTokens, messages, playModality, playMode, playModel, playStream, rerankDocs, rerankModel,
     rerankQuery, selectedKeyObj, setPlayStopped, systemPrompt, temperature, thinkingByModel,
@@ -98,7 +99,7 @@ export default function PlaygroundView({
     abortRef, buildEmbeddingRequest, buildHeaders, buildImageRequest, buildRerankRequest, buildTtsRequest,
     buildVideoRequest, embedModel, imgModel, isAbortError, isZh, rerankModel, resolveCallCredentials,
     setEmbedResult, setImgResult, setPlayDurationMs, setPlayLoading, setPlayStopped, setRerankResult,
-    setSttResult, setTtsAudioUrl, setVideoResult, setVideoTaskId, showToast, sttFile, sttLanguage, sttModel,
+    setSttResult, setTtsAudioUrl, setVideoResult, showToast, sttFile, sttLanguage, sttModel,
     ttsModel, videoModel
   });
 
@@ -114,24 +115,14 @@ export default function PlaygroundView({
       }} />
 
       {/* 2. Main Playground Grid Layout */}
-      <div className="ui-card space-y-2 p-4">
-            <label className="text-xs font-medium text-primary flex items-center gap-1.5 mb-1" htmlFor="playground-key">
-              <Key className="w-3.5 h-3.5 text-brand-active" />
-              {isZh ? 'API 访问密钥' : 'API Key'}
-            </label>
-            <select id="playground-key" value={selectedKeyId} onChange={e => setSelectedKeyId(e.target.value)}
-              disabled={!contextKeys.length || playLoading} className="ui-field font-mono max-w-xl"
-              aria-label={isZh ? '选择 API 访问密钥' : 'Select API key'}>
-              {!contextKeys.length && <option value="">{isZh ? '暂无可用密钥' : 'No active keys'}</option>}
-              {contextKeys.map(k => <option key={k.id} value={String(k.id)}>{k.tenant_id ? `${k.tenant_id} - ` : ''}{keyDisplayRef(k)}</option>)}
-            </select>
-            <p className="ui-meta">{selectedKeyId
-              ? (isZh ? '权限、额度和计费组跟随所选密钥。' : 'Uses the selected key’s model access, quota and billing group.')
-              : (isZh ? '创建访问密钥后即可开始调试。' : 'Create an API key to start testing.')}</p>
-            {!selectedKeyId && onCreateKey && <button type="button" className="ui-btn-secondary" onClick={onCreateKey}>{isZh ? '创建访问密钥' : 'Create API key'}</button>}
-          </div>
+      <PlaygroundKeySelect {...{ contextKeys, isZh, onCreateKey, playLoading, selectedKeyId, setSelectedKeyId }} />
 
       {playModality === 'gemini' && <GeminiPlayground thinkingCapabilities={thinkingCapabilities} models={availableKeyModels(selectedKeyObj, models)} resolveCredentials={resolveCallCredentials} lang={lang} showToast={showToast} />}
+      {['responses', 'messages', 'audio_translation', 'moderation'].includes(playModality) ? (
+        <PlaygroundProtocol key={`${playModality}-${selectedKeyId}`} {...{
+          playModality, getPlaygroundModels, initialModel, resolveCallCredentials, isZh, copyToClipboard, playLoading
+        }} />
+      ) : (
       <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${playModality === 'gemini' ? 'hidden' : ''}`}>
         {/* Left Column: Parameter Controls */}
         <PlaygroundParameters {...{
@@ -144,7 +135,7 @@ export default function PlaygroundView({
           setShowSystemPrompt, setSttFile, setSttLanguage, setSttModel, setSystemPrompt, setTemperature,
           setThinkingByModel, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, showSystemPrompt,
           sttFile, sttLanguage, sttModel, sttModels, systemPrompt, temperature, thinkingByModel, thinkingCapabilities,
-          ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt, videoTaskId
+          ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt
         }} />
 
         {/* Right Columns: Interactive Chat View / Arena View */}
@@ -155,9 +146,31 @@ export default function PlaygroundView({
           playLoading, playModality, playMode, playModel, playOutput, playReasoningOutput, playStopped, playTTFTMs,
           playThinking, playTokensPerSec, rerankDocs, rerankResult, setArenaOutputB, setChatInput, setImgResult,
           setMessages, setPlayOutput, setPlayReasoningOutput, setPlayStopped, setTtsAudioUrl, showSystemPrompt,
-          sttResult, systemPrompt, ttsAudioUrl, videoResult
+          sttResult, systemPrompt, ttsAudioUrl, videoResult, selectedKeyId
         }} />
       </div>
+      )}
+    </div>
+  );
+}
+
+function PlaygroundKeySelect({ contextKeys, isZh, onCreateKey, playLoading, selectedKeyId, setSelectedKeyId }) {
+  return (
+    <div className="ui-card space-y-2 p-4">
+      <label className="text-xs font-medium text-primary flex items-center gap-1.5 mb-1" htmlFor="playground-key">
+        <Key className="w-3.5 h-3.5 text-brand-active" />
+        {isZh ? 'API 访问密钥' : 'API Key'}
+      </label>
+      <select id="playground-key" value={selectedKeyId} onChange={e => setSelectedKeyId(e.target.value)}
+        disabled={!contextKeys.length || playLoading} className="ui-field font-mono max-w-xl"
+        aria-label={isZh ? '选择 API 访问密钥' : 'Select API key'}>
+        {!contextKeys.length && <option value="">{isZh ? '暂无可用密钥' : 'No active keys'}</option>}
+        {contextKeys.map(k => <option key={k.id} value={String(k.id)}>{k.tenant_id ? `${k.tenant_id} - ` : ''}{keyDisplayRef(k)}</option>)}
+      </select>
+      <p className="ui-meta">{selectedKeyId
+        ? (isZh ? '权限、额度和计费组跟随所选密钥。' : 'Uses the selected key’s model access, quota and billing group.')
+        : (isZh ? '创建访问密钥后即可开始调试。' : 'Create an API key to start testing.')}</p>
+      {!selectedKeyId && onCreateKey && <button type="button" className="ui-btn-secondary" onClick={onCreateKey}>{isZh ? '创建访问密钥' : 'Create API key'}</button>}
     </div>
   );
 }
