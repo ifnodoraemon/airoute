@@ -1,4 +1,5 @@
 """Run the gateway E2E suite with local images only, on a private Docker network."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -40,12 +41,18 @@ def ready(cid, *cmd):
     raise RuntimeError("not ready: " + cmd[0])
 
 
-def fixtures(tmp):
+def fixtures(tmp, browser):
     config = (ROOT / "configs/config.yaml").read_text()
     channels = [dict(name=name, type="openai", base_url=f"http://mock:{9000+i}",
                      api_key="local-only", models=["gpt-4o"], protocols=["openai_chat"],
                      priority=i, weight=1, timeout_seconds=4)
                 for i, name in enumerate(["primary", "backup"], 1)]
+    if browser:
+        config = config.replace("allow_registration: false", "allow_registration: true")
+        config = config.replace("initial_user_balance: 0", "initial_user_balance: 10")
+        channels.append(dict(name="media", type="openai", base_url="http://mock:9003",
+                             api_key="local-only", models=["deepseek-reasoner", "text-embedding-3-small"],
+                             protocols=["openai_chat", "embeddings"], priority=1, weight=1, timeout_seconds=4))
     (tmp / "gateway.yaml").write_text(config.replace("channels: []", "channels: " + json.dumps(channels)))
     (tmp / "mock.conf").write_text("""
 log_format drill '$server_port $request_method $uri $status';
@@ -62,10 +69,10 @@ server {
         return 200 '{"id":"chatcmpl-drill","object":"chat.completion","model":"gpt-4o","choices":[{"index":0,"message":{"role":"assistant","content":"backup-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}';
     }
 }
-""")
+""" + ((ROOT / "tests/browser/media.conf").read_text() if browser else ""))
 
 
-def cluster(tmp):
+def cluster(tmp, browser):
     password = secrets.token_hex(20)
     pg = start("pg", "postgres:16-alpine", "-e", "POSTGRES_PASSWORD=" + password,
                "--tmpfs", "/var/lib/postgresql/data")
@@ -90,6 +97,13 @@ def cluster(tmp):
     clients = docker("exec", redis, "redis-cli", "client", "list")
     if len({line.split("addr=")[1].split(":")[0] for line in clients.splitlines() if "addr=" in line}) < 3:
         raise RuntimeError("both gateways must connect to Redis")
+
+    if browser:
+        ip = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", edge)
+        subprocess.run(["node", "tests/browser/console.cjs"], cwd=ROOT, check=True, timeout=180,
+                       env=dict(os.environ, AIROUTE_BROWSER_URL="http://" + ip, AIROUTE_BROWSER_PASS=password))
+        return
+
     def suite(node_urls, *flags):
         result = subprocess.run([
             "docker", "--host=unix:///var/run/docker.sock", "run", "--rm", "--pull=never",
@@ -122,14 +136,15 @@ def cluster(tmp):
         raise RuntimeError("missing primary failure or backup success")
 
 
-def main(tmp):
+def main(tmp, browser=False):
     env = dict(os.environ, CGO_ENABLED="0", GOPROXY="off")
     subprocess.run([GO, "build", "-o", tmp / "airoute", "./cmd/airoute"], cwd=ROOT, env=env, check=True)
-    subprocess.run([GO, "test", "-c", "-tags=e2e", "-o", tmp / "suite", "./tests/e2e"], cwd=ROOT, env=env, check=True)
-    fixtures(tmp)
+    if not browser:
+        subprocess.run([GO, "test", "-c", "-tags=e2e", "-o", tmp / "suite", "./tests/e2e"], cwd=ROOT, env=env, check=True)
+    fixtures(tmp, browser)
     docker("network", "create", "--internal", NETWORK)
     try:
-        cluster(tmp)
+        cluster(tmp, browser)
     except Exception:
         for cid in CONTAINERS[2:]:
             print(docker("logs", "--tail=5", cid, check=False))
@@ -141,6 +156,9 @@ def main(tmp):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser", action="store_true", help="Run Chromium against the disposable cluster")
+    args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: exit(1))
     with tempfile.TemporaryDirectory(prefix=NETWORK) as directory:
-        main(Path(directory))
+        main(Path(directory), args.browser)

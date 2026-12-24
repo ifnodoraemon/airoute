@@ -87,3 +87,16 @@ Redis Stream 使用已确认游标与消费组最早 Pending ID 中较早的水�
 `AIROUTE_E2E_ISOLATED=1` 只用于一次性环境，会临时停用内置 MCP 服务并写入测试技能。连接已有环境时请保留默认值。已启用鉴权的 MCP 测试可设置 `AIROUTE_E2E_MCP_KEY`。如部署策略确实缓存 Skills 包，可另设 `AIROUTE_EXPECT_EDGE_CACHE=1` 验证第二次下载命中。默认策略在源站核验 ETag。
 
 演练还验证密钥确认前不可用、过渡期双凭据共享身份、提前失效、单节点渠道超时灰度与全量发布的两节点回执。数据库备份、恢复演练及定时服务模板见[恢复验账](RECOVERY_DRILL.md)。
+
+### 控制台浏览器验收
+
+在能直连 Docker 网桥的 Linux 主机上，先按上述要求准备 Go 依赖和三个本地镜像。使用 Node.js 22，在仓库根目录执行以下命令。
+
+```sh
+make build-web
+npm ci --prefix tests/browser
+tests/browser/node_modules/.bin/playwright install chromium
+python3 scripts/e2e_isolated.py --browser
+```
+
+已有兼容的 Chromium 时，可设置 `CHROMIUM_PATH` 指向可执行文件，跳过浏览器下载。测试在独立集群内开启注册、发放测试余额并模拟上游。它会检查服务商增删改与探测、模型路由保存、密钥停用、实时日志、移动端布局、普通用户权限，以及流式思考和向量结果。51 次非流式调用用于核对余额、密钥支出、分页和跨页 CSV 导出。浏览器模式单独运行，单节点故障演练仍用不带参数的命令。
