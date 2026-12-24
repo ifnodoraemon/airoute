@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 )
 
 // The console is embedded so the gateway ships as one self-contained binary.
@@ -156,6 +157,6 @@ func RegisterStaticRoutes(r *gin.Engine) {
 			serveIndex(c)
 			return
 		}
-		c.JSON(http.StatusNotFound, gin.H{"error": "Endpoint not found"})
+		middleware.WriteProtocolError(c, http.StatusNotFound, "Endpoint not found", "invalid_request_error", "unknown_url")
 	})
 }

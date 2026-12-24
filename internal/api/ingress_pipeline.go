@@ -56,17 +56,7 @@ func finalizeNativeUnaryBody(resp *model.ChatCompletionResponse) []byte {
 	if resp == nil || len(resp.NativeResponse) == 0 {
 		return nil
 	}
-	thinkingRaw := resp.Extra["airoute_thinking"]
-	if len(thinkingRaw) == 0 {
-		return resp.NativeResponse
-	}
-	merged, err := model.AppendExtraFields(resp.NativeResponse, model.ExtraFields{
-		"airoute_thinking": thinkingRaw,
-	})
-	if err != nil {
-		return resp.NativeResponse
-	}
-	return merged
+	return resp.NativeResponse
 }
 
 // writeThinkingHeader exposes thinking trace metadata via HTTP header for

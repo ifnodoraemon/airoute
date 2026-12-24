@@ -65,10 +65,12 @@ func prependStream(ctx context.Context, first *model.StreamEvent, in <-chan *mod
 }
 
 type nativeStreamTracker struct {
-	sess     *streamSession
-	identity string
-	sawChunk bool
-	done     bool
+	sess        *streamSession
+	identity    string
+	sawChunk    bool
+	done        bool
+	geminiJSON  bool
+	geminiWrote bool
 }
 
 func (t *nativeStreamTracker) observe(event *model.StreamEvent) {
@@ -102,7 +104,16 @@ func (s *streamSession) observeChatIDAndUsage(chunk *model.ChatCompletionChunk) 
 }
 
 func (h *Handler) forwardNativeStream(c *gin.Context, req *model.ChatCompletionRequest, in <-chan *model.StreamEvent, first *model.StreamEvent, session string, start time.Time) {
-	flusher, ok := InitSSEStream(c)
+	isGemini := req.Native.Protocol == model.NativeGemini
+	var flusher http.Flusher
+	var isSSE bool
+	var ok bool
+	if isGemini {
+		flusher, isSSE, ok = initGeminiStream(c)
+	} else {
+		flusher, ok = InitSSEStream(c)
+		isSSE = true
+	}
 	if !ok {
 		respondProtocolStreamError(c, req.Native.Protocol, http.StatusInternalServerError, "Streaming unsupported", nil)
 		if req.Native.AfterRecord != nil {
@@ -111,8 +122,18 @@ func (h *Handler) forwardNativeStream(c *gin.Context, req *model.ChatCompletionR
 		return
 	}
 	sess := newStreamSession(c, req, req.Model, session, start)
-	tracker := &nativeStreamTracker{sess: sess}
+	if req.Native.Protocol == model.NativeChat {
+		if includeUsage, exists := c.Get(contextChatIncludeUsage); exists {
+			if wants, valid := includeUsage.(bool); valid {
+				sess.suppressUsageOnly = !wants
+			}
+		}
+	}
+	tracker := &nativeStreamTracker{sess: sess, geminiJSON: isGemini && !isSSE}
 	defer func() {
+		if tracker.geminiJSON && !sess.clientGone {
+			closeGeminiJSONArray(c.Writer, flusher)
+		}
 		if !sess.clientGone && sess.err == nil && (!tracker.done || !tracker.sawChunk) {
 			sess.err = io.ErrUnexpectedEOF
 		}
@@ -154,19 +175,56 @@ func (h *Handler) forwardNativeEvent(c *gin.Context, flusher http.Flusher, req *
 	}
 	if !sess.clientGone {
 		if len(event.NativeEvent) > 0 {
+			if req.Native.Protocol == model.NativeChat && sess.suppressUsageOnly && isUsageOnlyChatSSE(event) {
+				return event.Err == nil
+			}
 			if !sess.recorded && req.Native.Protocol == model.NativeChat && bytes.Equal(bytes.TrimSpace(event.NativeEvent), []byte("data: [DONE]")) {
 				if tracker.sawChunk && sess.err == nil {
 					sess.prepareRecord(http.StatusOK)
 					writeStreamUsageTrailer(c.Writer, flusher, sess.finalCost, sess.finalSaved, sess.finalCached)
 				}
 			}
-			_, _ = c.Writer.Write(event.NativeEvent)
+			if tracker.geminiJSON {
+				if payload := extractSSEDataPayload(event.NativeEvent); len(payload) > 0 {
+					writeGeminiChunkBytes(c.Writer, flusher, payload, false, &tracker.geminiWrote)
+				}
+			} else {
+				_, _ = c.Writer.Write(event.NativeEvent)
+				flusher.Flush()
+			}
 		} else if event.Err != nil {
-			writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err)
+			if tracker.geminiJSON {
+				body, _ := json.Marshal(gin.H{"error": gin.H{"message": sanitizeErrorMessage(event.Err), "status": "UNAVAILABLE", "code": 502}})
+				writeGeminiChunkBytes(c.Writer, flusher, body, false, &tracker.geminiWrote)
+			} else {
+				writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err)
+				flusher.Flush()
+			}
 		}
-		flusher.Flush()
 	}
 	return event.Err == nil
+}
+
+func isUsageOnlyChatSSE(event *model.StreamEvent) bool {
+	if event == nil {
+		return false
+	}
+	if event.Chunk != nil {
+		return len(event.Chunk.Choices) == 0 && event.Chunk.Usage != nil
+	}
+	payload := extractSSEDataPayload(event.NativeEvent)
+	if len(payload) == 0 {
+		return false
+	}
+	var parsed struct {
+		Choices []json.RawMessage `json:"choices"`
+		Usage   json.RawMessage   `json:"usage"`
+	}
+	if json.Unmarshal(payload, &parsed) != nil {
+		return false
+	}
+	usage := bytes.TrimSpace(parsed.Usage)
+	return len(parsed.Choices) == 0 && len(usage) > 0 && !bytes.Equal(usage, []byte("null"))
 }
 
 func writeNativeStreamError(w io.Writer, protocol string, err error) {

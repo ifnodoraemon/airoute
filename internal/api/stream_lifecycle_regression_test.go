@@ -94,7 +94,7 @@ func TestChatStreamMultiChoiceAccumulatesAllChoiceChars(t *testing.T) {
 		Stream:   true,
 		Messages: []model.ChatMessage{{Role: "user", Content: "hi"}},
 	}
-	h.runChatSSELoop(c, flusher, req, in, "sess-multi", time.Now())
+	h.runChatSSELoop(c, flusher, req, in, "sess-multi", time.Now(), true)
 
 	rows := edgeUsageRows(t, repo, 1)
 	wantTokens := estimatedStreamCompletionTokens(200)

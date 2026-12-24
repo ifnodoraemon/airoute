@@ -47,6 +47,9 @@ func (h *MultimodalHandler) HandleVideoGenerations(c *gin.Context) {
 	}
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		if respondRequestTooLarge(c, err) {
+			return
+		}
 		RespondOpenAIError(c, 400, "Failed to read request body", "invalid_request_error", "bad_request")
 		return
 	}

@@ -59,6 +59,9 @@ func readModerationBody(stream io.Reader) ([]byte, error) {
 func (h *Handler) HandleModerations(c *gin.Context) {
 	var req ModerationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if respondRequestTooLarge(c, err) {
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": gin.H{
 				"message": fmt.Sprintf("Invalid JSON body: %v", err),

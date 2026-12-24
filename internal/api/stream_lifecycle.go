@@ -31,6 +31,7 @@ type streamSession struct {
 	compChars         int
 	usageSource       string
 	usageSeen         bool
+	suppressUsageOnly bool
 	err               error
 	clientGone        bool
 	drainMarked       bool

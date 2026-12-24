@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -17,6 +16,8 @@ type geminiStreamAdapter struct {
 	flusher          http.Flusher
 	sess             *streamSession
 	toolsByCandidate map[int]*geminiStreamToolCalls
+	sse              bool
+	wroteAny         bool
 }
 
 // handleGeminiStream handles streaming SSE responses for Google Gemini SDK clients.
@@ -39,20 +40,21 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 	if nativeHandled {
 		return
 	}
-	flusher, ok := InitSSEStream(c)
+	flusher, isSSE, ok := initGeminiStream(c)
 	if !ok {
 		RespondGeminiError(c, http.StatusInternalServerError, "Streaming unsupported", "INTERNAL")
 		return
 	}
-	h.runGeminiSSELoop(c, flusher, canonicalReq, modelName, streamChan, sessionID, start)
+	h.runGeminiSSELoop(c, flusher, isSSE, canonicalReq, modelName, streamChan, sessionID, start)
 }
 
-func (h *Handler) runGeminiSSELoop(c *gin.Context, flusher http.Flusher, canonicalReq *model.ChatCompletionRequest, modelName string, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
+func (h *Handler) runGeminiSSELoop(c *gin.Context, flusher http.Flusher, isSSE bool, canonicalReq *model.ChatCompletionRequest, modelName string, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
 	adapter := &geminiStreamAdapter{
 		w:                c.Writer,
 		flusher:          flusher,
 		sess:             newStreamSession(c, canonicalReq, modelName, sessionID, start),
 		toolsByCandidate: make(map[int]*geminiStreamToolCalls),
+		sse:              isSSE,
 	}
 	defer adapter.sess.finishDeferred()
 
@@ -90,7 +92,7 @@ func (a *geminiStreamAdapter) emitCandidate(index int, parts []gin.H, finishReas
 	if withUsage {
 		usage = geminiStreamUsage(a.sess.promptTokens, a.sess.compTokens, a.sess.cachedTokens, a.sess.reasoningTokens)
 	}
-	writeGeminiCandidate(a.w, a.flusher, index, parts, finishReason, usage)
+	writeGeminiCandidate(a.w, a.flusher, index, parts, finishReason, usage, a.sse, &a.wroteAny)
 }
 
 func (a *geminiStreamAdapter) flushPendingToolCalls() {
@@ -110,6 +112,9 @@ func (a *geminiStreamAdapter) finishClosed() {
 		a.sess.markDrainAborted()
 		return
 	}
+	if !a.sse {
+		closeGeminiJSONArray(a.w, a.flusher)
+	}
 	a.sess.prepareRecord(http.StatusOK)
 }
 
@@ -124,7 +129,21 @@ func (a *geminiStreamAdapter) handleEvent(event *model.StreamEvent) bool {
 			return true
 		}
 		a.sess.err = event.Err
-		writeGeminiStreamError(a.w, a.flusher, event.Err)
+		statusCode, _, _, _ := resolveUpstreamFailureStatus(event.Err)
+		if statusCode < http.StatusBadRequest {
+			statusCode = http.StatusBadGateway
+		}
+		errBytes, _ := json.Marshal(gin.H{
+			"error": gin.H{
+				"code":    statusCode,
+				"message": sanitizeErrorMessage(event.Err),
+				"status":  geminiErrorStatus(statusCode),
+			},
+		})
+		writeGeminiChunkBytes(a.w, a.flusher, errBytes, a.sse, &a.wroteAny)
+		if !a.sse {
+			closeGeminiJSONArray(a.w, a.flusher)
+		}
 		return true
 	}
 	if event.IsDone {
@@ -142,8 +161,7 @@ func (a *geminiStreamAdapter) handleChunk(chunk *model.ChatCompletionChunk) {
 	if len(chunk.Choices) == 0 && chunk.Usage != nil && !a.sess.clientGone {
 		usageChunk := gin.H{"usageMetadata": geminiStreamUsage(a.sess.promptTokens, a.sess.compTokens, a.sess.cachedTokens, a.sess.reasoningTokens)}
 		if b, err := json.Marshal(usageChunk); err == nil {
-			fmt.Fprintf(a.w, "data: %s\n\n", b)
-			a.flusher.Flush()
+			writeGeminiChunkBytes(a.w, a.flusher, b, a.sse, &a.wroteAny)
 		}
 	}
 	for _, chunkChoice := range chunk.Choices {

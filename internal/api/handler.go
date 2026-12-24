@@ -127,6 +127,7 @@ func (h *Handler) handleChatUnary(c *gin.Context, reqCtx context.Context, req *m
 	}
 	recordUnaryIngressUsage(c, req, resp, req.Model, upstreamChatID, sessionID, dur, 0)
 	RecordSuccessTrace(c, req.Model, resp.Channel, dur, resp)
+	writeThinkingHeader(c, resp)
 	if len(resp.NativeResponse) > 0 {
 		c.Data(http.StatusOK, "application/json", finalizeNativeUnaryBody(resp))
 		return

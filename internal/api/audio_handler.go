@@ -17,6 +17,9 @@ import (
 func (h *MultimodalHandler) HandleAudioSpeech(c *gin.Context) {
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		if respondRequestTooLarge(c, err) {
+			return
+		}
 		RespondOpenAIError(c, http.StatusBadRequest, "Failed to read request body", "invalid_request_error", "bad_request")
 		return
 	}
@@ -58,6 +61,9 @@ func (h *MultimodalHandler) HandleAudioSpeech(c *gin.Context) {
 func (h *MultimodalHandler) handleAudioMultipart(c *gin.Context, path string) {
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		if respondRequestTooLarge(c, err) {
+			return
+		}
 		RespondOpenAIError(c, http.StatusBadRequest, "Failed to read multipart body", "invalid_request_error", "bad_request")
 		return
 	}

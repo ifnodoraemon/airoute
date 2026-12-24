@@ -87,8 +87,11 @@ func TestNativeChatUnaryRecordsCacheCreationAndThinkingMetadata(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("invalid json response: %v", err)
 	}
-	if payload["airoute_thinking"] == nil {
-		t.Fatalf("expected airoute_thinking preserved on native unary response: %s", w.Body.String())
+	if payload["airoute_thinking"] != nil {
+		t.Fatalf("native unary Chat body must not contain private airoute_thinking key: %s", w.Body.String())
+	}
+	if w.Header().Get("X-Airoute-Thinking") == "" {
+		t.Fatalf("expected X-Airoute-Thinking header on native unary response, got headers=%v", w.Header())
 	}
 
 	rows := edgeUsageRows(t, repo, 1)

@@ -88,17 +88,6 @@ func emitAnthropicStreamStart(w http.ResponseWriter, flusher http.Flusher, msgID
 	}
 	startBytes, _ := json.Marshal(startEvent)
 	fmt.Fprintf(w, "event: message_start\ndata: %s\n\n", startBytes)
-
-	blockStart := gin.H{
-		"type":  "content_block_start",
-		"index": 0,
-		"content_block": gin.H{
-			"type": "text",
-			"text": "",
-		},
-	}
-	blockStartBytes, _ := json.Marshal(blockStart)
-	fmt.Fprintf(w, "event: content_block_start\ndata: %s\n\n", blockStartBytes)
 	flusher.Flush()
 }
 

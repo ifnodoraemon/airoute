@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -161,5 +162,59 @@ func TestStaticHeadRoutes(t *testing.T) {
 		if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, tc.ct) {
 			t.Fatalf("HEAD %s: expected content-type containing %q, got %q", tc.path, tc.ct, ct)
 		}
+	}
+}
+
+func TestNoRouteProtocolEnvelopes(t *testing.T) {
+	r := newTestRouter()
+	cases := []struct {
+		path  string
+		check func(t *testing.T, body map[string]any, raw string)
+	}{
+		{"/v1/unknown", func(t *testing.T, body map[string]any, raw string) {
+			errObj, _ := body["error"].(map[string]any)
+			if errObj["code"] != "unknown_url" {
+				t.Fatalf("openai 404 envelope mismatch: %s", raw)
+			}
+		}},
+		{"/v1/messages/unknown", func(t *testing.T, body map[string]any, raw string) {
+			errObj, _ := body["error"].(map[string]any)
+			if body["type"] != "error" || errObj["type"] != "not_found_error" {
+				t.Fatalf("anthropic 404 envelope mismatch: %s", raw)
+			}
+		}},
+		{"/v1beta/unknown", func(t *testing.T, body map[string]any, raw string) {
+			errObj, _ := body["error"].(map[string]any)
+			if errObj["status"] != "NOT_FOUND" {
+				t.Fatalf("gemini 404 envelope mismatch: %s", raw)
+			}
+		}},
+		{"/download/v1beta/unknown", func(t *testing.T, body map[string]any, raw string) {
+			errObj, _ := body["error"].(map[string]any)
+			if errObj["status"] != "NOT_FOUND" {
+				t.Fatalf("gemini download 404 envelope mismatch: %s", raw)
+			}
+		}},
+		{"/mcp/unknown", func(t *testing.T, body map[string]any, raw string) {
+			errObj, _ := body["error"].(map[string]any)
+			idVal, hasID := body["id"]
+			if body["jsonrpc"] != "2.0" || !hasID || idVal != nil || errObj["code"] != float64(-32601) {
+				t.Fatalf("mcp 404 envelope mismatch: %s", raw)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, tc.path, nil))
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("%s status = %d, want 404 body=%s", tc.path, w.Code, w.Body.String())
+			}
+			var decoded map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &decoded); err != nil {
+				t.Fatalf("%s invalid json: %v (%s)", tc.path, err, w.Body.String())
+			}
+			tc.check(t, decoded, w.Body.String())
+		})
 	}
 }

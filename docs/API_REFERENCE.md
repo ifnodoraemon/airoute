@@ -92,7 +92,7 @@ curl -X POST http://localhost:8080/v1/messages/count_tokens \
 ### 2.4 Google Gemini Native API
 - **Endpoints**:
   - `POST /v1beta/models/:model:generateContent`
-  - `POST /v1beta/models/:model:streamGenerateContent`
+  - `POST /v1beta/models/:model:streamGenerateContent` (JSON array stream by default; add `?alt=sse` for Server-Sent Events)
   - `POST /v1beta/models/:model:countTokens`
   - `POST /v1beta/models/:model:embedContent` / `:batchEmbedContents`
   - `POST /v1beta/models/:model:batchGenerateContent` / `:asyncBatchEmbedContent`
@@ -151,7 +151,7 @@ curl -X POST http://localhost:8080/v1/responses \
 ```
 
 #### Streaming (`"stream": true`)
-The response is `text/event-stream` and emits the Responses event sequence: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, `response.output_text.delta`, `response.content_part.done`, `response.output_item.done`, and finally `response.completed`. Each event carries the response id so a client can resume the conversation with `previous_response_id`.
+The response is `text/event-stream` and emits the Responses event sequence: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, `response.output_text.delta`, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, and finally `response.completed` (or `response.incomplete` on truncation/filter), without a Chat Completions `data: [DONE]` sentinel. Pure tool-call streams omit empty `message` items so the first `function_call` starts at `output_index: 0`. Each event carries the response id so a client can resume the conversation with `previous_response_id`.
 
 > The `model` field in the answer always echoes the model the client requested. A provider that reports its own upstream name (or omits the field) is normalized by the gateway.
 
@@ -238,10 +238,9 @@ curl -X POST http://localhost:8080/v1/audio/translations \
 ```
 
 ### 3.5 Video Generation & Task Polling
-- **Task Submission**: `POST /v1/videos/generations`
-- **Task history**: `GET /v1/videos/tasks` returns the latest 50 task references for the account and key, filtered by current model access. Each entry in `data` contains `id`, `model` and `created_at`. Older account-only records remain accessible by ID.
-- **Task polling**: `GET /v1/videos/tasks/:id` returns the creating provider's current status, result or error. Use the gateway ID and the original API key. Resume with GET to avoid another submission.
-- **Billing**: Acceptance incurs the generation charge. Polling and history are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
+- **OpenAI-compatible routes**: `POST /v1/videos` (JSON or `multipart/form-data`), `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content` (unbilled stream), and `DELETE /v1/videos/:id` (unbilled).
+- **Legacy task routes**: `POST /v1/videos/generations`, `GET /v1/videos/tasks` (latest 50 task references for the account and key, filtered by current model access; older account-only records remain accessible by ID), and `GET /v1/videos/tasks/:id` (returns the creating provider's current status, result or error; use the gateway ID and the original API key).
+- **Billing**: Acceptance incurs the generation charge. Polling, listing, content download, and deletion are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
 
 #### Request Example:
 ```bash

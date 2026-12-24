@@ -18,6 +18,7 @@ func (h *Handler) handleChatStream(c *gin.Context, reqCtx context.Context, req *
 	telemetry.GlobalLiveMetrics.BeginStream()
 	defer telemetry.GlobalLiveMetrics.EndStream()
 
+	clientWantsUsage := requestWantsStreamUsage(req)
 	ensureIncludeUsage(req)
 	if !topUpQuotaForRequest(c, req) {
 		return
@@ -26,6 +27,9 @@ func (h *Handler) handleChatStream(c *gin.Context, reqCtx context.Context, req *
 	if err != nil {
 		respondUpstreamDispatchError(c, sessionID, req.Model, time.Since(start), err)
 		return
+	}
+	if req.Native != nil && req.Native.Protocol == model.NativeChat {
+		c.Set(contextChatIncludeUsage, clientWantsUsage)
 	}
 	var nativeHandled bool
 	streamChan, nativeHandled = h.useNativeStream(c, reqCtx, req, streamChan, sessionID, start)
@@ -37,7 +41,29 @@ func (h *Handler) handleChatStream(c *gin.Context, reqCtx context.Context, req *
 		RespondOpenAIError(c, http.StatusInternalServerError, "Streaming unsupported by response writer", "server_error", "streaming_unsupported")
 		return
 	}
-	h.runChatSSELoop(c, flusher, req, streamChan, sessionID, start)
+	h.runChatSSELoop(c, flusher, req, streamChan, sessionID, start, clientWantsUsage)
+}
+
+const contextChatIncludeUsage = "airoute_chat_include_usage"
+
+func requestWantsStreamUsage(req *model.ChatCompletionRequest) bool {
+	if req == nil {
+		return false
+	}
+	if req.StreamOptions != nil && req.StreamOptions.IncludeUsage {
+		return true
+	}
+	if req.Native != nil && len(req.Native.Body) > 0 {
+		var raw struct {
+			StreamOptions *struct {
+				IncludeUsage bool `json:"include_usage"`
+			} `json:"stream_options"`
+		}
+		if json.Unmarshal(req.Native.Body, &raw) == nil && raw.StreamOptions != nil && raw.StreamOptions.IncludeUsage {
+			return true
+		}
+	}
+	return false
 }
 
 func ensureIncludeUsage(req *model.ChatCompletionRequest) {
@@ -51,8 +77,9 @@ func ensureIncludeUsage(req *model.ChatCompletionRequest) {
 	req.StreamOptions.IncludeUsage = true
 }
 
-func (h *Handler) runChatSSELoop(c *gin.Context, flusher http.Flusher, req *model.ChatCompletionRequest, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
+func (h *Handler) runChatSSELoop(c *gin.Context, flusher http.Flusher, req *model.ChatCompletionRequest, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time, includeUsage bool) {
 	sess := newStreamSession(c, req, req.Model, sessionID, start)
+	sess.suppressUsageOnly = !includeUsage
 	defer sess.finishDeferred()
 
 	doneCh := c.Request.Context().Done()
@@ -113,6 +140,9 @@ func writeChatStreamChunk(w gin.ResponseWriter, flusher http.Flusher, req *model
 	}
 	if deltaChars := sumChatStreamDeltaChars(chunk.Choices); deltaChars > 0 {
 		sess.addCompChars(deltaChars)
+	}
+	if sess.suppressUsageOnly && len(chunk.Choices) == 0 && chunk.Usage != nil {
+		return
 	}
 	if !sess.clientGone {
 		if chunkBytes, err := json.Marshal(chunk); err == nil {

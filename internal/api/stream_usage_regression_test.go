@@ -92,8 +92,8 @@ func TestResponsesStreamReportsUpstreamReasoningTokens(t *testing.T) {
 	h.handleResponsesStreaming(c, c.Request.Context(), req, chatReq, "sess-reasoning", time.Now())
 
 	body := w.Body.String()
-	if !strings.Contains(body, "data: [DONE]") {
-		t.Fatalf("stream is missing [DONE]:\n%s", body)
+	if strings.Contains(body, "data: [DONE]") {
+		t.Fatalf("Responses SSE stream must not emit Chat [DONE] sentinel:\n%s", body)
 	}
 
 	var completed map[string]any

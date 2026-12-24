@@ -8,15 +8,19 @@ import (
 )
 
 // DetectProtocol inspects the inbound URL path and returns the wire error
-// envelope protocol: "anthropic", "gemini", or "openai".
+// envelope protocol: "anthropic", "gemini", "mcp", or "openai".
 func DetectProtocol(path string) string {
 	switch {
 	case path == "/messages" || strings.HasPrefix(path, "/messages/") ||
 		path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/"):
 		return "anthropic"
 	case strings.HasPrefix(path, "/v1beta") || strings.HasPrefix(path, "/upload/v1beta") ||
+		strings.HasPrefix(path, "/download/v1beta") || strings.HasPrefix(path, "/resumable/upload/v1beta") ||
 		strings.HasPrefix(path, "/v1alpha") || strings.HasPrefix(path, "/ws/google.ai.generativelanguage."):
 		return "gemini"
+	case path == "/mcp" || strings.HasPrefix(path, "/mcp/") ||
+		path == "/v1/mcp" || strings.HasPrefix(path, "/v1/mcp/"):
+		return "mcp"
 	default:
 		return "openai"
 	}
@@ -59,6 +63,19 @@ func writeProtocolErrorJSON(c *gin.Context, status int, message, errType, code s
 				"code":    status,
 				"message": message,
 				"status":  geminiProtocolErrorStatus(status),
+			},
+		}
+	case "mcp":
+		rpcCode := -32000
+		if status == http.StatusNotFound {
+			rpcCode = -32601
+		}
+		payload = gin.H{
+			"jsonrpc": "2.0",
+			"id":      nil,
+			"error": gin.H{
+				"code":    rpcCode,
+				"message": message,
 			},
 		}
 	default:
@@ -112,10 +129,12 @@ func geminiProtocolErrorStatus(status int) string {
 		return "PERMISSION_DENIED"
 	case http.StatusNotFound:
 		return "NOT_FOUND"
-	case http.StatusTooManyRequests:
+	case http.StatusPaymentRequired, http.StatusTooManyRequests:
 		return "RESOURCE_EXHAUSTED"
 	case http.StatusServiceUnavailable:
 		return "UNAVAILABLE"
+	case http.StatusGatewayTimeout:
+		return "DEADLINE_EXCEEDED"
 	default:
 		return "INTERNAL"
 	}

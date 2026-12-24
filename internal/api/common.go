@@ -41,9 +41,7 @@ func RespondOpenAIError(c *gin.Context, statusCode int, message, errType, code s
 
 // RespondAnthropicError returns a standardized Anthropic API error JSON response.
 func RespondAnthropicError(c *gin.Context, statusCode int, message, errType string) {
-	if errType == "" {
-		errType = "invalid_request_error"
-	}
+	errType = normalizeAnthropicErrorType(statusCode, errType)
 	c.JSON(statusCode, gin.H{
 		"type": "error",
 		"error": gin.H{
@@ -51,6 +49,34 @@ func RespondAnthropicError(c *gin.Context, statusCode int, message, errType stri
 			"message": message,
 		},
 	})
+}
+
+func normalizeAnthropicErrorType(statusCode int, errType string) string {
+	switch statusCode {
+	case http.StatusUnauthorized:
+		return "authentication_error"
+	case http.StatusForbidden:
+		return "permission_error"
+	case http.StatusNotFound:
+		return "not_found_error"
+	case http.StatusRequestEntityTooLarge:
+		return "request_too_large"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error"
+	case http.StatusServiceUnavailable, 529:
+		return "overloaded_error"
+	}
+	if statusCode >= http.StatusInternalServerError {
+		return "api_error"
+	}
+	switch errType {
+	case "invalid_request_error", "authentication_error", "permission_error",
+		"not_found_error", "request_too_large", "rate_limit_error",
+		"api_error", "overloaded_error":
+		return errType
+	default:
+		return "invalid_request_error"
+	}
 }
 
 // RespondGeminiError returns a standardized Google Gemini API error JSON response.

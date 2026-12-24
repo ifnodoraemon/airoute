@@ -87,11 +87,11 @@ func parseSSEEvents(t *testing.T, body string) []sseEvent {
 	return events
 }
 
-// terminalResponse returns the "response" object of the last response.completed
-// event, or nil when the stream never emitted one.
+// terminalResponse returns the "response" object of the last terminal
+// response.completed or response.incomplete event, or nil if absent.
 func terminalResponse(events []sseEvent) map[string]any {
 	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Event != "response.completed" {
+		if events[i].Event != "response.completed" && events[i].Event != "response.incomplete" {
 			continue
 		}
 		response, _ := events[i].Data["response"].(map[string]any)
@@ -102,7 +102,7 @@ func terminalResponse(events []sseEvent) map[string]any {
 
 // TestResponsesStreamReportsTruncationAsIncomplete is the streaming counterpart
 // of the unary regression test: finish_reason=length must produce a terminal
-// response with status incomplete and the documented reason.
+// response.incomplete event with status incomplete and the documented reason.
 func TestResponsesStreamReportsTruncationAsIncomplete(t *testing.T) {
 	body := runResponsesStreamProbe(t, `data: {"id":"c1","choices":[{"index":0,"delta":{"content":"The answer is 42 and"},"finish_reason":null}]}
 
@@ -114,9 +114,18 @@ data: [DONE]
 
 `)
 
-	response := terminalResponse(body)
+	var incomplete map[string]any
+	for _, ev := range body {
+		if ev.Event == "response.incomplete" {
+			incomplete, _ = ev.Data["response"].(map[string]any)
+		}
+		if ev.Event == "response.completed" {
+			t.Fatalf("truncated stream must emit response.incomplete, not response.completed: %v", ev)
+		}
+	}
+	response := incomplete
 	if response == nil {
-		t.Fatal("stream emitted no response.completed event")
+		t.Fatal("stream emitted no response.incomplete event")
 	}
 	if response["status"] != model.ResponseStatusIncomplete {
 		t.Fatalf("terminal response status = %v, want %q for finish_reason=length", response["status"], model.ResponseStatusIncomplete)

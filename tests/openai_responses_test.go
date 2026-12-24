@@ -178,7 +178,7 @@ func TestOpenAIResponses_Streaming(t *testing.T) {
 	if !strings.Contains(bodyStr, "event: response.completed") {
 		t.Fatalf("expected response.completed event in stream, got:\n%s", bodyStr)
 	}
-	if !strings.Contains(bodyStr, "data: [DONE]") {
-		t.Fatalf("expected data: [DONE] at end of stream, got:\n%s", bodyStr)
+	if strings.Contains(bodyStr, "data: [DONE]") {
+		t.Fatalf("Responses SSE stream must not emit Chat [DONE] sentinel, got:\n%s", bodyStr)
 	}
 }

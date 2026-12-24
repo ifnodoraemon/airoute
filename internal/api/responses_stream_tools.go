@@ -32,7 +32,6 @@ func (e *responsesStreamEmitter) functionCallItem(status, itemID, callID, name, 
 }
 
 func (e *responsesStreamEmitter) toolCallDelta(toolIndex int, callID, name, arguments string) {
-	e.ensureMessageItem()
 	state := e.toolStates[toolIndex]
 	if state == nil {
 		state = &responsesToolCallState{

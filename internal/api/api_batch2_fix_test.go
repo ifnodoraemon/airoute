@@ -150,8 +150,8 @@ func TestFixResponsesStreamEventSchema(t *testing.T) {
 	h.handleResponsesStreaming(c, c.Request.Context(), req, chatReq, "sess-fix", time.Now())
 
 	body := w.Body.String()
-	if !strings.Contains(body, "data: [DONE]") {
-		t.Fatalf("stream is missing the [DONE] sentinel:\n%s", body)
+	if strings.Contains(body, "data: [DONE]") {
+		t.Fatalf("Responses SSE stream must not emit Chat [DONE] sentinel:\n%s", body)
 	}
 	events := fixBatch2ParseSSE(body)
 

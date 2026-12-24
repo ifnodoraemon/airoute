@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -129,7 +128,6 @@ func finishResponsesSSE(c *gin.Context, flusher http.Flusher, req model.Response
 		"total_tokens":          sess.promptTokens + sess.compTokens,
 	})
 	writeStreamUsageTrailer(c.Writer, flusher, sess.finalCost, sess.finalSaved, sess.finalCached)
-	fmt.Fprintf(c.Writer, "data: [DONE]\n\n")
 	flusher.Flush()
 }
 

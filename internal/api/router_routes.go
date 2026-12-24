@@ -33,6 +33,11 @@ func registerDataPlaneRoutes(g *gin.RouterGroup, handler *Handler, mmHandler *Mu
 	g.POST("/videos/generations", mmHandler.HandleVideoGenerations)
 	g.GET("/videos/tasks", mmHandler.HandleVideoTasks)
 	g.GET("/videos/tasks/:id", mmHandler.HandleVideoTask)
+	g.POST("/videos", mmHandler.HandleOpenAIVideoCreate)
+	g.GET("/videos", mmHandler.HandleVideoTasks)
+	g.GET("/videos/:id", mmHandler.HandleVideoTask)
+	g.GET("/videos/:id/content", mmHandler.HandleOpenAIVideoContent)
+	g.DELETE("/videos/:id", mmHandler.HandleOpenAIVideoDelete)
 }
 
 func isRestrictedCORSPath(path string) bool {

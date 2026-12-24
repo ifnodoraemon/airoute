@@ -44,8 +44,8 @@ func TestResponsesStreamEmitsFunctionCallEvents(t *testing.T) {
 	h.handleResponsesStreaming(c, c.Request.Context(), req, chatReq, "sess-tools", time.Now())
 
 	body := w.Body.String()
-	if !strings.Contains(body, "data: [DONE]") {
-		t.Fatalf("stream is missing [DONE]:\n%s", body)
+	if strings.Contains(body, "data: [DONE]") {
+		t.Fatalf("Responses SSE stream must not emit Chat [DONE] sentinel:\n%s", body)
 	}
 	events := fixBatch2ParseSSE(body)
 
@@ -81,8 +81,8 @@ func TestResponsesStreamEmitsFunctionCallEvents(t *testing.T) {
 		t.Fatalf("expected one function_call output_item.added, got %d:\n%s", len(addedItems), body)
 	}
 	added := addedItems[0]
-	if idx, _ := added["output_index"].(float64); idx != 1 {
-		t.Fatalf("function_call output_index = %v, want 1 (message item holds 0)", added["output_index"])
+	if idx, _ := added["output_index"].(float64); idx != 0 {
+		t.Fatalf("function_call output_index = %v, want 0 (no phantom message item)", added["output_index"])
 	}
 	addedItem, _ := added["item"].(map[string]any)
 	if got, _ := addedItem["id"].(string); !strings.HasPrefix(got, "fc_") {
@@ -113,8 +113,8 @@ func TestResponsesStreamEmitsFunctionCallEvents(t *testing.T) {
 		t.Fatal("no response.completed event")
 	}
 	output, _ := completedResponse["output"].([]any)
-	if len(output) != 2 {
-		t.Fatalf("response.completed output = %d items, want message + function_call: %+v", len(output), output)
+	if len(output) != 1 {
+		t.Fatalf("response.completed output = %d items, want only function_call: %+v", len(output), output)
 	}
 	var functionCall map[string]any
 	for _, raw := range output {

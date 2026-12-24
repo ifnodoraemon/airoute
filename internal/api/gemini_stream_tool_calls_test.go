@@ -57,7 +57,7 @@ func runGeminiStreamProbe(t *testing.T, sseBody string) string {
 		Stream:   true,
 		Messages: []model.ChatMessage{{Role: "user", Content: "weather in Paris?"}},
 	}
-	c, w := newTestContext(http.MethodPost, "/v1beta/models/"+geminiToolProbeModel+":streamGenerateContent")
+	c, w := newTestContext(http.MethodPost, "/v1beta/models/"+geminiToolProbeModel+":streamGenerateContent?alt=sse")
 	handler.handleGeminiStream(c, c.Request.Context(), canonical, geminiToolProbeModel, "sess-gemini-tool", time.Now())
 	return w.Body.String()
 }

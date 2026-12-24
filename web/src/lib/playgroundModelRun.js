@@ -81,7 +81,12 @@ async function readUnaryResult(response, state, setters) {
   state.firstByteTime = Date.now();
   setters.setTTFT(state.firstByteTime - state.startTime);
   if (data.usage?.completion_tokens) state.tokens = data.usage.completion_tokens;
-  state.observation = thinkingResult(data, state.observation);
+  let headerThinking;
+  const rawThinking = response.headers?.get?.('X-Airoute-Thinking');
+  if (rawThinking) {
+    try { headerThinking = JSON.parse(rawThinking); } catch { /* ignore invalid header */ }
+  }
+  state.observation = thinkingResult(headerThinking ? { ...data, airoute_thinking: headerThinking } : data, state.observation);
   setters.setThinking(state.observation);
   const message = data.choices?.[0]?.message;
   state.extraContent = message?.extra_content;

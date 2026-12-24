@@ -159,6 +159,9 @@ func (h *MultimodalHandler) dispatchAndTransform(c *gin.Context, upReq *router.U
 func (h *MultimodalHandler) HandleImageGenerations(c *gin.Context) {
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
+		if respondRequestTooLarge(c, err) {
+			return
+		}
 		RespondOpenAIError(c, http.StatusBadRequest, "Failed to read request body", "invalid_request_error", "bad_request")
 		return
 	}

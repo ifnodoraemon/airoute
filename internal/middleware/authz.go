@@ -144,12 +144,15 @@ func IsFreeReadVideoTaskQuery(c *gin.Context) bool {
 		return false
 	}
 	var rest string
-	for _, prefix := range []string{"/v1/videos/tasks/", "/videos/tasks/"} {
+	for _, prefix := range []string{"/v1/videos/tasks/", "/videos/tasks/", "/v1/videos/", "/videos/"} {
 		if c.Request.URL.Path == strings.TrimSuffix(prefix, "/") {
 			return true
 		}
 		if strings.HasPrefix(c.Request.URL.Path, prefix) {
 			rest = strings.TrimPrefix(c.Request.URL.Path, prefix)
+			if strings.HasSuffix(rest, "/content") && (prefix == "/v1/videos/" || prefix == "/videos/") {
+				rest = strings.TrimSuffix(rest, "/content")
+			}
 			break
 		}
 	}

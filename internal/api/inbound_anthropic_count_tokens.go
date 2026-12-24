@@ -113,7 +113,11 @@ func (h *Handler) HandleAnthropicCountTokens(c *gin.Context) {
 			httpReq.Header.Set("x-api-key", channel.APIKey)
 			httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
 		}
-		httpReq.Header.Set("anthropic-version", "2023-06-01")
+		anthropicVersion := c.GetHeader("anthropic-version")
+		if anthropicVersion == "" {
+			anthropicVersion = "2023-06-01"
+		}
+		httpReq.Header.Set("anthropic-version", anthropicVersion)
 		if beta := c.GetHeader("anthropic-beta"); beta != "" {
 			httpReq.Header.Set("anthropic-beta", beta)
 		}

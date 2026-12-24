@@ -200,12 +200,10 @@ func (e *responsesStreamEmitter) terminalStatus() string {
 	return status
 }
 
-// completed emits the terminal events (message done, every function_call done,
-// response.completed) that close the stream. Output items are ordered by their
-// output_index: the message item first, then function calls in first-seen order.
+// completed emits the terminal events (reasoning done, message done if opened,
+// every function_call done, response.completed/response.incomplete) that close
+// the stream. Output items are ordered by their output_index.
 func (e *responsesStreamEmitter) completed(usage gin.H) {
-	e.ensureMessageItem()
-	text := e.fullText.String()
 	output := make([]gin.H, 0, 2+len(e.toolOrder))
 
 	// The reasoning item holds the lowest output_index when present; close it
@@ -214,25 +212,28 @@ func (e *responsesStreamEmitter) completed(usage gin.H) {
 		output = append(output, e.closeReasoningItem())
 	}
 
-	e.emit("response.output_text.done", gin.H{
-		"item_id":       e.itemID,
-		"output_index":  e.messageOutputIndex,
-		"content_index": 0,
-		"text":          text,
-		"logprobs":      []any{},
-	})
-	e.emit("response.content_part.done", gin.H{
-		"item_id":       e.itemID,
-		"output_index":  e.messageOutputIndex,
-		"content_index": 0,
-		"part":          e.contentPart(text),
-	})
-	message := e.messageItem("completed", []gin.H{e.contentPart(text)})
-	e.emit("response.output_item.done", gin.H{
-		"output_index": e.messageOutputIndex,
-		"item":         message,
-	})
-	output = append(output, message)
+	if e.messageItemAdded {
+		text := e.fullText.String()
+		e.emit("response.output_text.done", gin.H{
+			"item_id":       e.itemID,
+			"output_index":  e.messageOutputIndex,
+			"content_index": 0,
+			"text":          text,
+			"logprobs":      []any{},
+		})
+		e.emit("response.content_part.done", gin.H{
+			"item_id":       e.itemID,
+			"output_index":  e.messageOutputIndex,
+			"content_index": 0,
+			"part":          e.contentPart(text),
+		})
+		message := e.messageItem("completed", []gin.H{e.contentPart(text)})
+		e.emit("response.output_item.done", gin.H{
+			"output_index": e.messageOutputIndex,
+			"item":         message,
+		})
+		output = append(output, message)
+	}
 
 	for _, toolIndex := range e.toolOrder {
 		state := e.toolStates[toolIndex]
@@ -253,8 +254,13 @@ func (e *responsesStreamEmitter) completed(usage gin.H) {
 		output = append(output, item)
 	}
 
-	e.emit("response.completed", gin.H{
-		"response": e.responseObject(e.terminalStatus(), output, usage),
+	status := e.terminalStatus()
+	terminalEvent := "response.completed"
+	if status == model.ResponseStatusIncomplete {
+		terminalEvent = "response.incomplete"
+	}
+	e.emit(terminalEvent, gin.H{
+		"response": e.responseObject(status, output, usage),
 	})
 }
 

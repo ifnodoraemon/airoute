@@ -76,13 +76,14 @@ func (h *Handler) runAnthropicSSELoop(c *gin.Context, canonicalReq *model.ChatCo
 		return
 	}
 	adapter := &anthropicStreamAdapter{
-		w:               c.Writer,
-		flusher:         flusher,
-		sess:            newStreamSession(c, canonicalReq, modelName, sessionID, start),
-		msgID:           model.NewID("msg_"),
-		tools:           newGeminiStreamToolCalls(),
-		textBlockOpened: true,
-		stopReason:      "end_turn",
+		w:                 c.Writer,
+		flusher:           flusher,
+		sess:              newStreamSession(c, canonicalReq, modelName, sessionID, start),
+		msgID:             model.NewID("msg_"),
+		tools:             newGeminiStreamToolCalls(),
+		currentBlockIndex: -1,
+		textBlockOpened:   false,
+		stopReason:        "end_turn",
 	}
 	defer adapter.sess.finishDeferred()
 	emitAnthropicStreamStart(c.Writer, flusher, adapter.msgID, modelName, firstEvent)
@@ -132,7 +133,7 @@ func (a *anthropicStreamAdapter) handleEvent(event *model.StreamEvent) bool {
 		a.sess.err = event.Err
 		errBytes, _ := json.Marshal(gin.H{
 			"type":  "error",
-			"error": gin.H{"type": "stream_error", "message": sanitizeErrorMessage(event.Err)},
+			"error": gin.H{"type": "api_error", "message": sanitizeErrorMessage(event.Err)},
 		})
 		fmt.Fprintf(a.w, "event: error\ndata: %s\n\n", errBytes)
 		a.flusher.Flush()

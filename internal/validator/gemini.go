@@ -76,8 +76,11 @@ func ValidateGemini(req *model.GeminiRequest, rule *config.ModelValidationRule, 
 		cur := req.Contents[i]
 		curRole := strings.ToLower(strings.TrimSpace(cur.Role))
 
-		// Translate assistant to model or check role validity
-		if curRole == "assistant" {
+		// Default omitted role to 'user' per Gemini REST API spec; allow 'user', 'model', and 'function'.
+		if curRole == "" {
+			curRole = "user"
+			cur.Role = "user"
+		} else if curRole == "assistant" {
 			if level == LevelStrict {
 				res.Valid = false
 				res.Error = &ValidationError{
@@ -91,13 +94,13 @@ func ValidateGemini(req *model.GeminiRequest, rule *config.ModelValidationRule, 
 			curRole = "model"
 			cur.Role = "model"
 			res.AddWarning(fmt.Sprintf("contents[%d]: converted role 'assistant' to 'model'", i))
-		} else if curRole != "user" && curRole != "model" {
+		} else if curRole != "user" && curRole != "model" && curRole != "function" {
 			if level == LevelStrict {
 				res.Valid = false
 				res.Error = &ValidationError{
 					Protocol:   ProtocolGemini,
 					Field:      fmt.Sprintf("contents[%d].role", i),
-					Message:    fmt.Sprintf("Invalid role '%s'. Gemini requires 'user' or 'model'", cur.Role),
+					Message:    fmt.Sprintf("Invalid role '%s'. Gemini requires 'user', 'model', or 'function'", cur.Role),
 					StatusCode: http.StatusBadRequest,
 				}
 				return res
