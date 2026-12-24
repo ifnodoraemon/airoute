@@ -53,6 +53,85 @@ function MultimodalGrid({ isZh }) {
   );
 }
 
+function ArchitectureFailoverAndProtocol({ isZh }) {
+  return (
+    <>
+      <section className="p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
+            <span className="font-mono text-xs text-brand-active">01</span>
+            <span>{isZh ? '首字前无感容灾兜底' : 'Pre-Token Failover'}</span>
+          </h4>
+          <span className="ui-chip font-mono text-[11px]">Pre-Token Retry</span>
+        </div>
+        <p className="text-xs text-secondary leading-relaxed">
+          {isZh
+            ? '首个内容分块发出前遇到上游 429 限流、5xx 或超时错误时，网关自动尝试备用渠道；已输出内容后的错误不会重试。'
+            : 'On upstream 429, 5xx, or timeout before the first content chunk is committed, the gateway retries across backup channels.'}
+        </p>
+        <div className="rounded-lg bg-code-bg text-code-text p-3.5 font-mono text-xs space-y-1 overflow-x-auto">
+          <div>{isZh ? '[客户端请求] -> Airoute -> 首选渠道 A (Primary)' : '[Client] -> Airoute -> Primary Channel A'}</div>
+          <div className="text-amber-400">{isZh ? '  ↳ 命中 429 / 500 异常（尚未提交首字分块）' : '  ↳ Upstream 429 / 500 (before first chunk)'}</div>
+          <div className="text-emerald-400">{isZh ? '  ↳ 切换至备用渠道 B 并继续 SSE 流式转发' : '  ↳ Switch to Backup Channel B and stream SSE'}</div>
+        </div>
+      </section>
+
+      <section className="p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
+            <span className="font-mono text-xs text-brand-active">02</span>
+            <Cpu className="w-3.5 h-3.5 text-secondary" />
+            <span>{isZh ? '智能探测与全双工协议转换' : 'Smart Probing & Protocol Translation'}</span>
+          </h4>
+          <span className="ui-chip font-mono text-[11px]">Bi-Directional</span>
+        </div>
+        <p className="text-xs text-secondary leading-relaxed">
+          {isZh
+            ? '原生支持 OpenAI、Claude Messages 与 Gemini 协议实时互转；原生 Anthropic 路由完整保留签名思考块。'
+            : 'Natively translates across OpenAI, Claude Messages, and Gemini while preserving signed thinking blocks on native Anthropic routes.'}
+        </p>
+        <ProtocolTable isZh={isZh} />
+      </section>
+    </>
+  );
+}
+
+function ArchitecturePipelineAndDeploy({ isZh }) {
+  return (
+    <>
+      <section className="p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
+            <span className="font-mono text-xs text-brand-active">03</span>
+            <Layers className="w-3.5 h-3.5 text-secondary" />
+            <span>{isZh ? '全模态统一治理管道' : 'Unified Multimodal Pipeline'}</span>
+          </h4>
+          <span className="ui-chip font-mono text-[11px]">Shared Metering</span>
+        </div>
+        <p className="text-xs text-secondary leading-relaxed">
+          {isZh
+            ? '对话、生图、语音与视频任务共享同一套租户鉴权、速率限流、断路器隔离与审计计量基础设施。'
+            : 'Chat, images, speech, and video share unified auth, rate-limiting, circuit-breaker, and metering infrastructure.'}
+        </p>
+        <MultimodalGrid isZh={isZh} />
+      </section>
+
+      <section className="p-5 space-y-2">
+        <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
+          <span className="font-mono text-xs text-brand-active">04</span>
+          <Server className="w-3.5 h-3.5 text-secondary" />
+          <span>{isZh ? '单机与多副本部署' : 'Single-Node & Multi-Replica Deployment'}</span>
+        </h4>
+        <p className="text-xs text-secondary leading-relaxed">
+          {isZh
+            ? '单副本可使用 SQLite；多副本需 PostgreSQL、Redis 失效广播与共享签名密钥。路由配置缓存在内存，计费与控制面依赖数据库事务。'
+            : 'Single-node uses SQLite; multi-replica uses PostgreSQL, Redis cache invalidation, and a shared signing secret.'}
+        </p>
+      </section>
+    </>
+  );
+}
+
 export function DocsArchitectureSection({ isZh }) {
   return (
     <div className="space-y-6">
@@ -69,72 +148,8 @@ export function DocsArchitectureSection({ isZh }) {
       </div>
 
       <div className="divide-y divide-light rounded-xl border border-light overflow-hidden">
-        <section className="p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
-              <span className="font-mono text-xs text-brand-active">01</span>
-              <span>{isZh ? '首字前无感容灾兜底' : 'Pre-Token Failover'}</span>
-            </h4>
-            <span className="ui-chip font-mono text-[11px]">Pre-Token Retry</span>
-          </div>
-          <p className="text-xs text-secondary leading-relaxed">
-            {isZh
-              ? '首个内容分块发出前遇到上游 429 限流、5xx 或超时错误时，网关自动尝试备用渠道；已输出内容后的错误不会重试。'
-              : 'On upstream 429, 5xx, or timeout before the first content chunk is committed, the gateway retries across backup channels.'}
-          </p>
-          <div className="rounded-lg bg-code-bg text-code-text p-3.5 font-mono text-xs space-y-1 overflow-x-auto">
-            <div>{isZh ? '[客户端请求] -> Airoute -> 首选渠道 A (Primary)' : '[Client] -> Airoute -> Primary Channel A'}</div>
-            <div className="text-amber-400">{isZh ? '  ↳ 命中 429 / 500 异常（尚未提交首字分块）' : '  ↳ Upstream 429 / 500 (before first chunk)'}</div>
-            <div className="text-emerald-400">{isZh ? '  ↳ 切换至备用渠道 B 并继续 SSE 流式转发' : '  ↳ Switch to Backup Channel B and stream SSE'}</div>
-          </div>
-        </section>
-
-        <section className="p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
-              <span className="font-mono text-xs text-brand-active">02</span>
-              <Cpu className="w-3.5 h-3.5 text-secondary" />
-              <span>{isZh ? '智能探测与全双工协议转换' : 'Smart Probing & Protocol Translation'}</span>
-            </h4>
-            <span className="ui-chip font-mono text-[11px]">Bi-Directional</span>
-          </div>
-          <p className="text-xs text-secondary leading-relaxed">
-            {isZh
-              ? '原生支持 OpenAI、Claude Messages 与 Gemini 协议实时互转；原生 Anthropic 路由完整保留签名思考块。'
-              : 'Natively translates across OpenAI, Claude Messages, and Gemini while preserving signed thinking blocks on native Anthropic routes.'}
-          </p>
-          <ProtocolTable isZh={isZh} />
-        </section>
-
-        <section className="p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
-              <span className="font-mono text-xs text-brand-active">03</span>
-              <Layers className="w-3.5 h-3.5 text-secondary" />
-              <span>{isZh ? '全模态统一治理管道' : 'Unified Multimodal Pipeline'}</span>
-            </h4>
-            <span className="ui-chip font-mono text-[11px]">Shared Metering</span>
-          </div>
-          <p className="text-xs text-secondary leading-relaxed">
-            {isZh
-              ? '对话、生图、语音与视频任务共享同一套租户鉴权、速率限流、断路器隔离与审计计量基础设施。'
-              : 'Chat, images, speech, and video share unified auth, rate-limiting, circuit-breaker, and metering infrastructure.'}
-          </p>
-          <MultimodalGrid isZh={isZh} />
-        </section>
-
-        <section className="p-5 space-y-2">
-          <h4 className="font-semibold text-sm text-primary flex items-center gap-2">
-            <span className="font-mono text-xs text-brand-active">04</span>
-            <Server className="w-3.5 h-3.5 text-secondary" />
-            <span>{isZh ? '单机与多副本部署' : 'Single-Node & Multi-Replica Deployment'}</span>
-          </h4>
-          <p className="text-xs text-secondary leading-relaxed">
-            {isZh
-              ? '单副本可使用 SQLite；多副本需 PostgreSQL、Redis 失效广播与共享签名密钥。路由配置缓存在内存，计费与控制面依赖数据库事务。'
-              : 'Single-node uses SQLite; multi-replica uses PostgreSQL, Redis cache invalidation, and a shared signing secret.'}
-          </p>
-        </section>
+        <ArchitectureFailoverAndProtocol isZh={isZh} />
+        <ArchitecturePipelineAndDeploy isZh={isZh} />
       </div>
     </div>
   );

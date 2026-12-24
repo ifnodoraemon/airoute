@@ -9,7 +9,6 @@ import js from '@eslint/js';
 import globals from 'globals';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
-import functionBaseline from './eslint.function-baseline.js';
 
 export default [
   {
@@ -62,10 +61,4 @@ export default [
       'max-lines-per-function': 'off',
     },
   },
-  ...Object.entries(functionBaseline).map(([file, max]) => ({
-    files: [file],
-    rules: {
-      'max-lines-per-function': ['error', { max, skipBlankLines: true, skipComments: true }],
-    },
-  })),
 ];

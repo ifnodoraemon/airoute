@@ -6,7 +6,12 @@ function buildTrafficLabel(trafficStatusFilter, isZh) {
   return isZh ? '存在失败调用' : 'Has Errors';
 }
 
-export default function ReconciliationFilterChips({
+const BRAND_CHIP = 'bg-brand-selected text-brand-active border-brand/20';
+const NEUTRAL_CHIP = 'bg-subtle text-secondary border-light';
+const AMBER_CHIP =
+  'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800';
+
+function buildActiveFilterChips({
   timePreset,
   setTimePreset,
   channelFilter,
@@ -19,52 +24,51 @@ export default function ReconciliationFilterChips({
   setTrafficStatusFilter,
   searchQuery,
   setSearchQuery,
-  onResetFilters,
   isZh,
 }) {
-  const brandChip = 'bg-brand-selected text-brand-active border-brand/20';
-  const neutralChip = 'bg-subtle text-secondary border-light';
-  const amberChip =
-    'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800';
-
-  const chips = [
+  return [
     timePreset !== 'all' && {
       key: 'period',
       label: `${isZh ? '周期:' : 'Period:'} ${timePreset}`,
-      className: brandChip,
+      className: BRAND_CHIP,
       onRemove: () => setTimePreset('all'),
     },
     channelFilter !== 'all' && {
       key: 'channel',
       label: `${isZh ? '渠道:' : 'Channel:'} ${channelFilter}`,
-      className: brandChip,
+      className: BRAND_CHIP,
       onRemove: () => setChannelFilter('all'),
     },
     modelFilter !== 'all' && {
       key: 'model',
       label: `${isZh ? '模型:' : 'Model:'} ${modelFilter}`,
-      className: `${brandChip} font-mono`,
+      className: `${BRAND_CHIP} font-mono`,
       onRemove: () => setModelFilter('all'),
     },
     channelStatusFilter !== 'all' && {
       key: 'status',
       label: `${isZh ? '状态:' : 'Status:'} ${channelStatusFilter}`,
-      className: neutralChip,
+      className: NEUTRAL_CHIP,
       onRemove: () => setChannelStatusFilter('all'),
     },
     trafficStatusFilter !== 'all' && {
       key: 'traffic',
       label: buildTrafficLabel(trafficStatusFilter, isZh),
-      className: amberChip,
+      className: AMBER_CHIP,
       onRemove: () => setTrafficStatusFilter('all'),
     },
     searchQuery.trim() !== '' && {
       key: 'search',
       label: `"${searchQuery}"`,
-      className: neutralChip,
+      className: NEUTRAL_CHIP,
       onRemove: () => setSearchQuery(''),
     },
   ].filter(Boolean);
+}
+
+export default function ReconciliationFilterChips(props) {
+  const { onResetFilters, isZh } = props;
+  const chips = buildActiveFilterChips(props);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light animate-in fade-in">

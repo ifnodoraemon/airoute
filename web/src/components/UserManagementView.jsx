@@ -15,62 +15,113 @@ import { Users, UserPlus, Shield, Lock, UserCheck } from 'lucide-react';
 
 import OneTimeKeyDialog from './OneTimeKeyDialog';
 
+function useUserManagementController({ adminUser, adminFetch, showToast, onUserCreated, isZh }) {
+  const forms = useUserForms({ adminUser });
+  const data = useUserData({
+    adminFetch, isZh, setLoading: forms.setLoading, setUsers: forms.setUsers, showToast, users: forms.users,
+  });
+  const creation = useUserCreation({
+    adminFetch, fetchUsers: data.fetchUsers, isZh, newBalance: forms.newBalance, newEmail: forms.newEmail,
+    newGroupName: forms.newGroupName, newPassword: forms.newPassword, newRole: forms.newRole,
+    newStatus: forms.newStatus, newUsername: forms.newUsername, onUserCreated,
+    setAddModalError: forms.setAddModalError, setCreatedAccount: forms.setCreatedAccount,
+    setCreating: forms.setCreating, setNewBalance: forms.setNewBalance, setNewEmail: forms.setNewEmail,
+    setNewGroupName: forms.setNewGroupName, setNewPassword: forms.setNewPassword, setNewRole: forms.setNewRole,
+    setNewStatus: forms.setNewStatus, setNewUsername: forms.setNewUsername,
+    setShowAddModal: forms.setShowAddModal, showToast,
+  });
+  const governance = useUserGovernance({
+    adminFetch, adminUser, fetchUsers: data.fetchUsers, isZh, quotaMode: forms.quotaMode,
+    quotaTargetUser: forms.quotaTargetUser, quotaValue: forms.quotaValue,
+    setAdjustingQuota: forms.setAdjustingQuota, setQuotaModalError: forms.setQuotaModalError,
+    setQuotaMode: forms.setQuotaMode, setQuotaTargetUser: forms.setQuotaTargetUser,
+    setQuotaValue: forms.setQuotaValue, showToast,
+  });
+  const credentials = useUserCredentials({
+    adminFetch, adminUser, fetchUsers: data.fetchUsers, isSelfPasswordReset: forms.isSelfPasswordReset, isZh,
+    resetOldPassword: forms.resetOldPassword, resetPassword: forms.resetPassword,
+    resetTargetUser: forms.resetTargetUser, setResetModalError: forms.setResetModalError,
+    setResetOldPassword: forms.setResetOldPassword, setResetPassword: forms.setResetPassword,
+    setResetTargetUser: forms.setResetTargetUser, setResetting: forms.setResetting, showToast,
+  });
+  return { ...forms, ...data, ...creation, ...governance, ...credentials };
+}
+
+function UserManagementHeader({ isZh, onNewUser }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h2 className="ui-page-title">
+          {isZh ? '用户管理' : 'User Management'}
+        </h2>
+        <p className="ui-page-subtitle">
+          {isZh ? '管理平台注册用户、权限角色分配与账户额度' : 'Manage platform users, roles, and balance quotas'}
+        </p>
+      </div>
+      <div className="flex items-center space-x-3">
+        <button onClick={onNewUser} className="ui-btn-primary ui-btn-sm">
+          <UserPlus className="w-4 h-4" />
+          <span>{isZh ? '新建用户' : 'New User'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function UserManagementModals({ ctrl, isZh, lang }) {
+  return (
+    <>
+      {ctrl.createdAccount && <OneTimeKeyDialog credential={ctrl.createdAccount.api_key} username={ctrl.createdAccount.username} lang={lang} onClose={() => ctrl.setCreatedAccount(null)} />}
+      {ctrl.showAddModal && (
+        <UserCreateModal {...{
+          addModalError: ctrl.addModalError, addUserConfirming: ctrl.addUserConfirming, allAvailableGroups: ctrl.allAvailableGroups,
+          creating: ctrl.creating, discardAddUser: ctrl.discardAddUser, generateSecurePassword: ctrl.generateSecurePassword,
+          handleCreateUser: ctrl.handleCreateUser, isZh, keepEditingAddUser: ctrl.keepEditingAddUser, lang,
+          newBalance: ctrl.newBalance, newEmail: ctrl.newEmail, newGroupName: ctrl.newGroupName, newPassword: ctrl.newPassword,
+          newRole: ctrl.newRole, newStatus: ctrl.newStatus, newUsername: ctrl.newUsername,
+          requestCloseAddUser: ctrl.requestCloseAddUser, setNewBalance: ctrl.setNewBalance, setNewEmail: ctrl.setNewEmail,
+          setNewGroupName: ctrl.setNewGroupName, setNewPassword: ctrl.setNewPassword, setNewRole: ctrl.setNewRole,
+          setNewStatus: ctrl.setNewStatus, setNewUsername: ctrl.setNewUsername, setShowNewPassPlain: ctrl.setShowNewPassPlain,
+          showNewPassPlain: ctrl.showNewPassPlain,
+        }} />
+      )}
+      {ctrl.quotaTargetUser && (
+        <UserQuotaModal {...{
+          adjustingQuota: ctrl.adjustingQuota, discardQuota: ctrl.discardQuota, handleAdjustQuota: ctrl.handleAdjustQuota,
+          isZh, keepEditingQuota: ctrl.keepEditingQuota, lang, quotaConfirming: ctrl.quotaConfirming,
+          quotaModalError: ctrl.quotaModalError, quotaMode: ctrl.quotaMode, quotaTargetUser: ctrl.quotaTargetUser,
+          quotaValue: ctrl.quotaValue, requestCloseQuota: ctrl.requestCloseQuota, setQuotaMode: ctrl.setQuotaMode,
+          setQuotaValue: ctrl.setQuotaValue,
+        }} />
+      )}
+      {ctrl.resetTargetUser && (
+        <UserPasswordModal {...{
+          discardReset: ctrl.discardReset, generateSecurePassword: ctrl.generateSecurePassword,
+          handleResetPassword: ctrl.handleResetPassword, isSelfPasswordReset: ctrl.isSelfPasswordReset, isZh,
+          keepEditingReset: ctrl.keepEditingReset, lang, requestCloseReset: ctrl.requestCloseReset,
+          resetConfirming: ctrl.resetConfirming, resetModalError: ctrl.resetModalError,
+          resetOldPassword: ctrl.resetOldPassword, resetPassword: ctrl.resetPassword, resetTargetUser: ctrl.resetTargetUser,
+          resetting: ctrl.resetting, setResetOldPassword: ctrl.setResetOldPassword, setResetPassword: ctrl.setResetPassword,
+          setShowResetOldPassPlain: ctrl.setShowResetOldPassPlain, setShowResetPassPlain: ctrl.setShowResetPassPlain,
+          showResetOldPassPlain: ctrl.showResetOldPassPlain, showResetPassPlain: ctrl.showResetPassPlain,
+        }} />
+      )}
+    </>
+  );
+}
+
 export default function UserManagementView({ adminUser, adminFetch, showToast, onUserCreated, lang = 'zh' }) {
   const isZh = lang === 'zh';
-  const {
-    addModalError, addUserConfirming, adjustingQuota, createdAccount, creating, discardAddUser, discardQuota,
-    discardReset, isSelfPasswordReset, keepEditingAddUser, keepEditingQuota, keepEditingReset, loading,
-    newBalance, newEmail, newGroupName, newPassword, newRole, newStatus, newUsername, quotaConfirming,
-    quotaModalError, quotaMode, quotaTargetUser, quotaValue, requestCloseAddUser, requestCloseQuota,
-    requestCloseReset, resetConfirming, resetModalError, resetOldPassword, resetPassword, resetTargetUser,
-    resetting, roleFilter, searchFilter, setAddModalError, setAdjustingQuota, setCreatedAccount, setCreating,
-    setLoading, setNewBalance, setNewEmail, setNewGroupName, setNewPassword, setNewRole, setNewStatus,
-    setNewUsername, setQuotaModalError, setQuotaMode, setQuotaTargetUser, setQuotaValue, setResetModalError,
-    setResetOldPassword, setResetPassword, setResetTargetUser, setResetting, setRoleFilter, setSearchFilter,
-    setShowAddModal, setShowNewPassPlain, setShowResetOldPassPlain, setShowResetPassPlain, setUsers,
-    showAddModal, showNewPassPlain, showResetOldPassPlain, showResetPassPlain, users
-  } = useUserForms({
-    adminUser
-  });
-
-  const {
-    allAvailableGroups, fetchUsers, generateSecurePassword
-  } = useUserData({
-    adminFetch, isZh, setLoading, setUsers, showToast, users
-  });
-
-  const {
-    handleCreateUser
-  } = useUserCreation({
-    adminFetch, fetchUsers, isZh, newBalance, newEmail, newGroupName, newPassword, newRole, newStatus,
-    newUsername, onUserCreated, setAddModalError, setCreatedAccount, setCreating, setNewBalance, setNewEmail,
-    setNewGroupName, setNewPassword, setNewRole, setNewStatus, setNewUsername, setShowAddModal, showToast
-  });
-
-  const {
-    handleAdjustQuota, handleToggleStatus, handleUpdateGroup, handleUpdateRole
-  } = useUserGovernance({
-    adminFetch, adminUser, fetchUsers, isZh, quotaMode, quotaTargetUser, quotaValue, setAdjustingQuota,
-    setQuotaModalError, setQuotaMode, setQuotaTargetUser, setQuotaValue, showToast
-  });
-
-  const {
-    handleDeleteUser, handleResetPassword
-  } = useUserCredentials({
-    adminFetch, adminUser, fetchUsers, isSelfPasswordReset, isZh, resetOldPassword, resetPassword,
-    resetTargetUser, setResetModalError, setResetOldPassword, setResetPassword, setResetTargetUser,
-    setResetting, showToast
-  });
-
+  const ctrl = useUserManagementController({ adminUser, adminFetch, showToast, onUserCreated, isZh });
   const [organization, setOrganization] = useState('');
   const [members, setMembers] = useState([]);
   const selected = organization;
   const memberIDs = new Set(members.filter(m => m.organization === selected).map(m => m.user_id));
-  const filteredUsers = users.filter((u) => {
+  const filteredUsers = ctrl.users.filter((u) => {
     if (selected && !memberIDs.has(u.id)) return false;
-    if (roleFilter !== 'all' && u.role !== roleFilter) return false;
-    if (!searchFilter.trim()) return true;
-    const q = searchFilter.toLowerCase();
+    if (ctrl.roleFilter !== 'all' && u.role !== ctrl.roleFilter) return false;
+    if (!ctrl.searchFilter.trim()) return true;
+    const q = ctrl.searchFilter.toLowerCase();
     return (
       (u.username && u.username.toLowerCase().includes(q)) ||
       (u.email && u.email.toLowerCase().includes(q)) ||
@@ -80,78 +131,33 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
 
   return (
     <div className="space-y-6">
-      {/* 1. View Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="ui-page-title">
-            {isZh ? '用户管理' : 'User Management'}
-          </h2>
-          <p className="ui-page-subtitle">
-            {isZh ? '管理平台注册用户、权限角色分配与账户额度' : 'Manage platform users, roles, and balance quotas'}
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={() => {
-              setAddModalError('');
-              setNewPassword(generateSecurePassword());
-              setShowAddModal(true);
-            }}
-            className="ui-btn-primary ui-btn-sm"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>{isZh ? '新建用户' : 'New User'}</span>
-          </button>
-        </div>
-      </div>
-
-      <UserMetrics users={users} isZh={isZh} />
+      <UserManagementHeader
+        isZh={isZh}
+        onNewUser={() => {
+          ctrl.setAddModalError('');
+          ctrl.setNewPassword(ctrl.generateSecurePassword());
+          ctrl.setShowAddModal(true);
+        }}
+      />
+      <UserMetrics users={ctrl.users} isZh={isZh} />
       {adminUser?.role === 'admin' && (
-        <EnterpriseGovernance {...{ users, adminFetch, isZh, selected, fetchUsers, adminUser }} setSelected={setOrganization} setMembers={setMembers} />
+        <EnterpriseGovernance {...{ users: ctrl.users, adminFetch, isZh, selected, fetchUsers: ctrl.fetchUsers, adminUser }} setSelected={setOrganization} setMembers={setMembers} />
       )}
-
-      {/* 3. Search and Filters */}
       <UserFilters {...{
-        fetchUsers, isZh, loading, roleFilter, searchFilter, setRoleFilter, setSearchFilter
+        fetchUsers: ctrl.fetchUsers, isZh, loading: ctrl.loading, roleFilter: ctrl.roleFilter,
+        searchFilter: ctrl.searchFilter, setRoleFilter: ctrl.setRoleFilter, setSearchFilter: ctrl.setSearchFilter,
       }} />
-
-      {/* 4. Table */}
       <UserTable {...{
-        adminUser, allAvailableGroups, filteredUsers, generateSecurePassword, handleDeleteUser, handleToggleStatus,
-        handleUpdateGroup, handleUpdateRole, isZh, loading, setQuotaModalError, setQuotaMode, setQuotaTargetUser,
-        setQuotaValue, setResetModalError, setResetOldPassword, setResetPassword, setResetTargetUser, users
+        adminUser, allAvailableGroups: ctrl.allAvailableGroups, filteredUsers,
+        generateSecurePassword: ctrl.generateSecurePassword, handleDeleteUser: ctrl.handleDeleteUser,
+        handleToggleStatus: ctrl.handleToggleStatus, handleUpdateGroup: ctrl.handleUpdateGroup,
+        handleUpdateRole: ctrl.handleUpdateRole, isZh, loading: ctrl.loading,
+        setQuotaModalError: ctrl.setQuotaModalError, setQuotaMode: ctrl.setQuotaMode,
+        setQuotaTargetUser: ctrl.setQuotaTargetUser, setQuotaValue: ctrl.setQuotaValue,
+        setResetModalError: ctrl.setResetModalError, setResetOldPassword: ctrl.setResetOldPassword,
+        setResetPassword: ctrl.setResetPassword, setResetTargetUser: ctrl.setResetTargetUser, users: ctrl.users,
       }} />
-
-      {/* MODAL 1: Create New User */}
-      {createdAccount && <OneTimeKeyDialog credential={createdAccount.api_key} username={createdAccount.username} lang={lang} onClose={() => setCreatedAccount(null)} />}
-
-      {showAddModal && (
-        <UserCreateModal {...{
-          addModalError, addUserConfirming, allAvailableGroups, creating, discardAddUser, generateSecurePassword,
-          handleCreateUser, isZh, keepEditingAddUser, lang, newBalance, newEmail, newGroupName, newPassword, newRole,
-          newStatus, newUsername, requestCloseAddUser, setNewBalance, setNewEmail, setNewGroupName, setNewPassword,
-          setNewRole, setNewStatus, setNewUsername, setShowNewPassPlain, showNewPassPlain
-        }} />
-      )}
-
-      {/* MODAL 2: Adjust Quota / Balance */}
-      {quotaTargetUser && (
-        <UserQuotaModal {...{
-          adjustingQuota, discardQuota, handleAdjustQuota, isZh, keepEditingQuota, lang, quotaConfirming,
-          quotaModalError, quotaMode, quotaTargetUser, quotaValue, requestCloseQuota, setQuotaMode, setQuotaValue
-        }} />
-      )}
-
-      {/* MODAL 3: Reset Password */}
-      {resetTargetUser && (
-        <UserPasswordModal {...{
-          discardReset, generateSecurePassword, handleResetPassword, isSelfPasswordReset, isZh, keepEditingReset,
-          lang, requestCloseReset, resetConfirming, resetModalError, resetOldPassword, resetPassword, resetTargetUser,
-          resetting, setResetOldPassword, setResetPassword, setShowResetOldPassPlain, setShowResetPassPlain,
-          showResetOldPassPlain, showResetPassPlain
-        }} />
-      )}
+      <UserManagementModals ctrl={ctrl} isZh={isZh} lang={lang} />
     </div>
   );
 }

@@ -59,25 +59,46 @@ function formatLogsForCopy(logs) {
     .join('\n');
 }
 
-function startLogStream({ fetchRecentLogs, refs, setLogs, setConnected, setReconnectAttempt }) {
-  let active = true;
-  let attempt = 0;
-
+function createLogPoller({ fetchRecentLogs, refs, isActive }) {
   const stopPolling = () => {
     if (refs.poll.current) {
       clearInterval(refs.poll.current);
       refs.poll.current = null;
     }
   };
-
   const startPolling = () => {
     if (refs.poll.current) return;
     refs.poll.current = setInterval(() => {
-      if (!active || refs.isPaused.current) return;
+      if (!isActive() || refs.isPaused.current) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchRecentLogs();
     }, POLL_INTERVAL_MS);
   };
+  return { startPolling, stopPolling };
+}
+
+function attachStreamHandlers({ source, refs, isActive, onOpen, onError, setLogs }) {
+  source.onopen = () => {
+    if (!isActive()) return;
+    onOpen();
+  };
+  source.addEventListener('log', (event) => {
+    if (!isActive()) return;
+    try {
+      appendStreamEntry(JSON.parse(event.data), refs.isPaused, refs.pausedBuffer, setLogs);
+    } catch {}
+  });
+  source.onerror = () => {
+    if (!isActive()) return;
+    onError(source);
+  };
+}
+
+function startLogStream({ fetchRecentLogs, refs, setLogs, setConnected, setReconnectAttempt }) {
+  let active = true;
+  let attempt = 0;
+  const isActive = () => active;
+  const { startPolling, stopPolling } = createLogPoller({ fetchRecentLogs, refs, isActive });
 
   const connect = () => {
     if (!active) return;
@@ -90,34 +111,21 @@ function startLogStream({ fetchRecentLogs, refs, setLogs, setConnected, setRecon
       return;
     }
     refs.sse.current = source;
-
-    source.onopen = () => {
-      if (!active) return;
-      attempt = 0;
-      setReconnectAttempt(0);
-      setConnected(true);
-      stopPolling();
-    };
-
-    source.addEventListener('log', (event) => {
-      if (!active) return;
-      try {
-        appendStreamEntry(JSON.parse(event.data), refs.isPaused, refs.pausedBuffer, setLogs);
-      } catch {}
+    attachStreamHandlers({
+      source, refs, isActive, setLogs,
+      onOpen: () => { attempt = 0; setReconnectAttempt(0); setConnected(true); stopPolling(); },
+      onError: (errored) => {
+        setConnected(false);
+        try { errored.close(); } catch {}
+        if (refs.sse.current === errored) refs.sse.current = null;
+        attempt += 1;
+        setReconnectAttempt(attempt);
+        startPolling();
+        const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempt - 1, 4));
+        if (refs.retry.current) clearTimeout(refs.retry.current);
+        refs.retry.current = setTimeout(connect, delay);
+      },
     });
-
-    source.onerror = () => {
-      if (!active) return;
-      setConnected(false);
-      try { source.close(); } catch {}
-      if (refs.sse.current === source) refs.sse.current = null;
-      attempt += 1;
-      setReconnectAttempt(attempt);
-      startPolling();
-      const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempt - 1, 4));
-      if (refs.retry.current) clearTimeout(refs.retry.current);
-      refs.retry.current = setTimeout(connect, delay);
-    };
   };
 
   connect();
@@ -130,9 +138,7 @@ function startLogStream({ fetchRecentLogs, refs, setLogs, setConnected, setRecon
 }
 
 function useSyncInitialTrace(initialTraceId, setSearchQuery) {
-  useEffect(() => {
-    setSearchQuery(initialTraceId || '');
-  }, [initialTraceId, setSearchQuery]);
+  useEffect(() => { setSearchQuery(initialTraceId || ''); }, [initialTraceId, setSearchQuery]);
 }
 
 function usePausedLogFlush(isPaused, isPausedRef, pausedBufferRef, setLogs) {
@@ -146,6 +152,30 @@ function usePausedLogFlush(isPaused, isPausedRef, pausedBufferRef, setLogs) {
   }, [isPaused, isPausedRef, pausedBufferRef, setLogs]);
 }
 
+function useLogAutoScroll(logs, isPaused, consoleContainerRef, followBottomRef) {
+  useEffect(() => {
+    if (isPaused || !followBottomRef.current) return;
+    const container = consoleContainerRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+  }, [logs, isPaused, consoleContainerRef, followBottomRef]);
+}
+
+async function loadRecentLogs(adminFetch, setLoading, setLogs) {
+  try {
+    setLoading(true);
+    const res = await (adminFetch || apiFetch)('/api/v1/admin/system/logs?limit=300');
+    if (res && res.ok) {
+      const json = await res.json();
+      // Logs are returned newest first; reverse for terminal bottom-scroll.
+      if (json && json.code === 0 && Array.isArray(json.data)) setLogs(json.data.slice().reverse());
+    }
+  } catch {
+    // Quietly ignore
+  } finally {
+    setLoading(false);
+  }
+}
+
 export default function useSystemLogStream({ adminFetch, initialTraceId = '', showToast, isZh }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -157,9 +187,6 @@ export default function useSystemLogStream({ adminFetch, initialTraceId = '', sh
   const [copiedId, setCopiedId] = useState(false);
   const [connected, setConnected] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
-
-  useSyncInitialTrace(initialTraceId, setSearchQuery);
-
   const consoleContainerRef = useRef(null);
   const sseRef = useRef(null);
   const retryRef = useRef(null);
@@ -169,69 +196,30 @@ export default function useSystemLogStream({ adminFetch, initialTraceId = '', sh
   const isPausedRef = useRef(false);
   const pausedBufferRef = useRef([]);
 
+  useSyncInitialTrace(initialTraceId, setSearchQuery);
   usePausedLogFlush(isPaused, isPausedRef, pausedBufferRef, setLogs);
-
-  useEffect(() => () => {
-    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-  }, []);
-
-  const fetchRecentLogs = useCallback(async () => {
-    try {
-      setLoading(true);
-      const fetcher = adminFetch || apiFetch;
-      const res = await fetcher('/api/v1/admin/system/logs?limit=300');
-      if (res && res.ok) {
-        const json = await res.json();
-        if (json && json.code === 0 && Array.isArray(json.data)) {
-          // Logs are returned newest first; reverse for terminal bottom-scroll.
-          setLogs(json.data.slice().reverse());
-        }
-      }
-    } catch {
-      // Quietly ignore
-    } finally {
-      setLoading(false);
-    }
-  }, [adminFetch]);
-
+  useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current); }, []);
+  const fetchRecentLogs = useCallback(() => loadRecentLogs(adminFetch, setLoading, setLogs), [adminFetch]);
   useEffect(() => {
     fetchRecentLogs();
     return startLogStream({
       fetchRecentLogs,
       refs: { sse: sseRef, retry: retryRef, poll: pollRef, isPaused: isPausedRef, pausedBuffer: pausedBufferRef },
-      setLogs,
-      setConnected,
-      setReconnectAttempt,
+      setLogs, setConnected, setReconnectAttempt,
     });
   }, [fetchRecentLogs]);
-
   const handleConsoleScroll = useCallback(() => {
     const container = consoleContainerRef.current;
-    if (!container) return;
-    followBottomRef.current =
-      container.scrollHeight - container.scrollTop - container.clientHeight < 48;
+    if (container) followBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 48;
   }, []);
-
-  useEffect(() => {
-    if (isPaused || !followBottomRef.current) return;
-    const container = consoleContainerRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
-  }, [logs, isPaused]);
-
+  useLogAutoScroll(logs, isPaused, consoleContainerRef, followBottomRef);
   const filteredLogs = useMemo(
     () => logs.filter((l) => matchesLogFilter(l, selectedLevel, selectedCategory, searchQuery)),
     [logs, selectedLevel, selectedCategory, searchQuery]
   );
-
   // Render only the newest window; filters, copy, and counters use the full set.
   const visibleLogs = useMemo(() => filteredLogs.slice(-VISIBLE_LOG_LIMIT), [filteredLogs]);
-
-  const handleClear = useCallback(() => {
-    pausedBufferRef.current = [];
-    setLogs([]);
-    setSelectedLog(null);
-  }, []);
-
+  const handleClear = useCallback(() => { pausedBufferRef.current = []; setLogs([]); setSelectedLog(null); }, []);
   const handleCopyLogs = useCallback(async () => {
     await copyToClipboard(formatLogsForCopy(filteredLogs));
     setCopiedId(true);
@@ -239,7 +227,6 @@ export default function useSystemLogStream({ adminFetch, initialTraceId = '', sh
     copiedTimerRef.current = setTimeout(() => setCopiedId(false), 2000);
     showToast?.(isZh ? '当前筛选日志已复制' : 'Logs copied to clipboard', 'success');
   }, [filteredLogs, isZh, showToast]);
-
   return {
     logs, filteredLogs, visibleLogs, loading, isPaused, setIsPaused,
     searchQuery, setSearchQuery, selectedLevel, setSelectedLevel,

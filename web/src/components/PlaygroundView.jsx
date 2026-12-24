@@ -16,139 +16,127 @@ import GeminiPlayground from './GeminiPlayground';
 import { availableKeyModels } from '../lib/keyModels';
 import { keyDisplayRef } from '../lib/apiKey';
 
-export default function PlaygroundView({
-  keys = [],
-  models = [],
-  thinkingCapabilities = {},
-  modelRoutes = [],
-  prices = [],
-  showToast,
-  initialModel = '',
-  initialModality = 'chat',
-  initialScenario = null,
-  onCreateKey,
-  lang = 'zh',
+function usePlaygroundRunners({ catalog, state, isZh, showToast, thinkingCapabilities }) {
+  const prompts = usePlaygroundPrompts({
+    chatInput: state.chatInput, chatInputRef: state.chatInputRef, isZh, playModality: catalog.playModality,
+    setChatInput: state.setChatInput, setShowSystemPrompt: state.setShowSystemPrompt,
+    setSystemPrompt: state.setSystemPrompt, showToast, systemPrompt: state.systemPrompt,
+  });
+  const requests = usePlaygroundRequests({
+    sttModel: state.sttModel, sttLanguage: state.sttLanguage, abortRef: state.abortRef,
+    arenaModelB: catalog.arenaModelB, chatInput: state.chatInput, copyToClipboard: prompts.copyToClipboard,
+    embedInput: state.embedInput, embedModel: state.embedModel, imgModel: state.imgModel,
+    imgPrompt: state.imgPrompt, imgQuality: state.imgQuality, imgSize: state.imgSize, isZh,
+    maxTokens: state.maxTokens, messages: state.messages, playModality: catalog.playModality,
+    playMode: catalog.playMode, playModel: catalog.playModel, playStream: state.playStream,
+    rerankDocs: state.rerankDocs, rerankModel: state.rerankModel, rerankQuery: state.rerankQuery,
+    selectedKeyObj: catalog.selectedKeyObj, setPlayStopped: state.setPlayStopped,
+    systemPrompt: state.systemPrompt, temperature: state.temperature, thinkingByModel: state.thinkingByModel,
+    thinkingCapabilities, ttsInput: state.ttsInput, ttsModel: state.ttsModel, ttsSpeed: state.ttsSpeed,
+    ttsVoice: state.ttsVoice, videoModel: state.videoModel, videoPrompt: state.videoPrompt,
+  });
+  const chat = usePlaygroundChat({
+    abortRef: state.abortRef, arenaModelB: catalog.arenaModelB, buildChatRequest: requests.buildChatRequest,
+    buildHeaders: requests.buildHeaders, chatInput: state.chatInput, isAbortError: requests.isAbortError,
+    messages: state.messages, playMode: catalog.playMode, playModel: catalog.playModel,
+    playStream: state.playStream, resolveCallCredentials: catalog.resolveCallCredentials,
+    setArenaDurationB: state.setArenaDurationB, setArenaOutputB: state.setArenaOutputB,
+    setArenaReasoningB: state.setArenaReasoningB, setArenaTTFTB: state.setArenaTTFTB,
+    setArenaThinkingB: state.setArenaThinkingB, setArenaTokensPerSecB: state.setArenaTokensPerSecB,
+    setChatInput: state.setChatInput, setMessages: state.setMessages, setPlayDurationMs: state.setPlayDurationMs,
+    setPlayLoading: state.setPlayLoading, setPlayOutput: state.setPlayOutput,
+    setPlayReasoningOutput: state.setPlayReasoningOutput, setPlayStopped: state.setPlayStopped,
+    setPlayTTFTMs: state.setPlayTTFTMs, setPlayThinking: state.setPlayThinking,
+    setPlayTokensPerSec: state.setPlayTokensPerSec, showToast, withSystemPrompt: requests.withSystemPrompt,
+  });
+  const media = usePlaygroundMedia({
+    abortRef: state.abortRef, buildEmbeddingRequest: requests.buildEmbeddingRequest,
+    buildHeaders: requests.buildHeaders, buildImageRequest: requests.buildImageRequest,
+    buildRerankRequest: requests.buildRerankRequest, buildTtsRequest: requests.buildTtsRequest,
+    buildVideoRequest: requests.buildVideoRequest, embedModel: state.embedModel, imgModel: state.imgModel,
+    isAbortError: requests.isAbortError, isZh, rerankModel: state.rerankModel,
+    resolveCallCredentials: catalog.resolveCallCredentials, setEmbedResult: state.setEmbedResult,
+    setImgResult: state.setImgResult, setPlayDurationMs: state.setPlayDurationMs,
+    setPlayLoading: state.setPlayLoading, setPlayStopped: state.setPlayStopped,
+    setRerankResult: state.setRerankResult, setSttResult: state.setSttResult,
+    setTtsAudioUrl: state.setTtsAudioUrl, setVideoResult: state.setVideoResult, showToast,
+    sttFile: state.sttFile, sttLanguage: state.sttLanguage, sttModel: state.sttModel,
+    ttsModel: state.ttsModel, videoModel: state.videoModel,
+  });
+  return { prompts, requests, chat, media };
+}
 
+function PlaygroundMainGrid({ catalog, state, runners, isZh, lang, thinkingCapabilities }) {
+  const { prompts, requests, chat, media } = runners;
+  const curlUnsupportedReason = requests.getCurlUnsupportedReason();
+  return (
+    <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${catalog.playModality === 'gemini' ? 'hidden' : ''}`}>
+      <PlaygroundParameters
+        {...catalog} {...state}
+        handleEmbed={media.handleEmbed} handleGenerateImage={media.handleGenerateImage}
+        handleGenerateTTS={media.handleGenerateTTS} handleGenerateVideo={media.handleGenerateVideo}
+        handleOptimizeSystemPrompt={prompts.handleOptimizeSystemPrompt}
+        handleRerank={media.handleRerank} handleTranscribe={media.handleTranscribe}
+        isZh={isZh} lang={lang} thinkingCapabilities={thinkingCapabilities}
+      />
+      <PlaygroundResults
+        {...catalog} {...state}
+        curlUnsupportedReason={curlUnsupportedReason}
+        handleCopyCurl={requests.handleCopyCurl}
+        handleOptimizeChatInput={prompts.handleOptimizeChatInput}
+        handleRunChat={chat.handleRunChat}
+        handleStopGeneration={requests.handleStopGeneration}
+        isZh={isZh} lang={lang}
+      />
+    </div>
+  );
+}
+
+export default function PlaygroundView({
+  keys = [], models = [], thinkingCapabilities = {}, modelRoutes = [], prices = [],
+  showToast, initialModel = '', initialModality = 'chat', initialScenario = null, onCreateKey, lang = 'zh',
 }) {
   const isZh = lang === 'zh';
-  const {
-    getPlaygroundModels, activeChatModel, arenaModelB, chatModels, contextKeys, embedModels, imgModels, offPeak, playModality,
-    playMode, playModel, rerankModels, resolveCallCredentials, selectedKeyId, selectedKeyObj, setArenaModelB,
-    setPlayModality, setPlayMode, setPlayModel, setSelectedKeyId, sttModels, ttsModels, videoModels
-  } = usePlaygroundCatalog({
-    initialModality, initialModel, isZh, keys, modelRoutes, models, prices, showToast
+  const catalog = usePlaygroundCatalog({ initialModality, initialModel, isZh, keys, modelRoutes, models, prices, showToast });
+  const state = usePlaygroundState({
+    arenaModelB: catalog.arenaModelB, chatModels: catalog.chatModels, embedModels: catalog.embedModels,
+    imgModels: catalog.imgModels, initialModality, initialModel, initialScenario, isZh,
+    playModel: catalog.playModel, rerankModels: catalog.rerankModels, setArenaModelB: catalog.setArenaModelB,
+    setPlayModality: catalog.setPlayModality, setPlayModel: catalog.setPlayModel,
+    sttModels: catalog.sttModels, ttsModels: catalog.ttsModels, videoModels: catalog.videoModels,
   });
-  const {
-    abortRef, arenaDurationB, arenaOutputB, arenaReasoningB, arenaTTFTB, arenaThinkingB, arenaTokensPerSecB,
-    chatInput, chatInputRef, embedInput, embedModel, embedResult, imgModel, imgPrompt, imgQuality, imgResult,
-    imgSize, maxTokens, messages, playDurationMs, playLoading, playOutput, playReasoningOutput, playStopped,
-    playStream, playTTFTMs, playThinking, playTokensPerSec, rerankDocs, rerankModel, rerankQuery, rerankResult,
-    setArenaDurationB, setArenaOutputB, setArenaReasoningB, setArenaTTFTB, setArenaThinkingB,
-    setArenaTokensPerSecB, setChatInput, setEmbedInput, setEmbedModel, setEmbedResult, setImgModel,
-    setImgPrompt, setImgResult, setImgSize, setMaxTokens, setMessages, setPlayDurationMs, setPlayLoading,
-    setPlayOutput, setPlayReasoningOutput, setPlayStopped, setPlayStream, setPlayTTFTMs, setPlayThinking,
-    setPlayTokensPerSec, setRerankDocs, setRerankModel, setRerankQuery, setRerankResult, setShowSystemPrompt,
-    setSttFile, setSttLanguage, setSttModel, setSttResult, setSystemPrompt, setTemperature, setThinkingByModel,
-    setTtsAudioUrl, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, setVideoResult,
-    showSystemPrompt, sttFile, sttLanguage, sttModel, sttResult, systemPrompt, temperature,
-    thinkingByModel, ttsAudioUrl, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt, videoResult,
-  } = usePlaygroundState({
-    arenaModelB, chatModels, embedModels, imgModels, initialModality, initialModel, initialScenario, isZh,
-    playModel, rerankModels, setArenaModelB, setPlayModality, setPlayModel, sttModels, ttsModels, videoModels
-  });
-
-  const {
-    copyToClipboard, handleOptimizeChatInput, handleOptimizeSystemPrompt
-  } = usePlaygroundPrompts({
-    chatInput, chatInputRef, isZh, playModality, setChatInput, setShowSystemPrompt, setSystemPrompt, showToast,
-    systemPrompt
-  });
-
-  /* -------------------------------------------------------------------------
-     Request builders — the single source of truth for every outbound call.
-     Both the fetch handlers below and "Copy cURL" consume these, so the copied
-     command can never drift away from what the playground actually sends.
-     ------------------------------------------------------------------------- */
-  const {
-    buildChatRequest, buildEmbeddingRequest, buildHeaders, buildImageRequest, buildRerankRequest,
-    buildTtsRequest, buildVideoRequest, getCurlUnsupportedReason, handleCopyCurl, handleStopGeneration,
-    isAbortError, withSystemPrompt
-  } = usePlaygroundRequests({
-    sttModel, sttLanguage,
-    abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
-    imgSize, isZh, maxTokens, messages, playModality, playMode, playModel, playStream, rerankDocs, rerankModel,
-    rerankQuery, selectedKeyObj, setPlayStopped, systemPrompt, temperature, thinkingByModel,
-    thinkingCapabilities, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt
-  });
-
-  // Run chat invocation
-  const {
-    handleRunChat
-  } = usePlaygroundChat({
-    abortRef, arenaModelB, buildChatRequest, buildHeaders, chatInput, isAbortError, messages, playMode,
-    playModel, playStream, resolveCallCredentials, setArenaDurationB, setArenaOutputB, setArenaReasoningB,
-    setArenaTTFTB, setArenaThinkingB, setArenaTokensPerSecB, setChatInput, setMessages, setPlayDurationMs,
-    setPlayLoading, setPlayOutput, setPlayReasoningOutput, setPlayStopped, setPlayTTFTMs, setPlayThinking,
-    setPlayTokensPerSec, showToast, withSystemPrompt
-  });
-
-  // Image generation
-  const {
-    handleEmbed, handleGenerateImage, handleGenerateTTS, handleGenerateVideo, handleRerank, handleTranscribe
-  } = usePlaygroundMedia({
-    abortRef, buildEmbeddingRequest, buildHeaders, buildImageRequest, buildRerankRequest, buildTtsRequest,
-    buildVideoRequest, embedModel, imgModel, isAbortError, isZh, rerankModel, resolveCallCredentials,
-    setEmbedResult, setImgResult, setPlayDurationMs, setPlayLoading, setPlayStopped, setRerankResult,
-    setSttResult, setTtsAudioUrl, setVideoResult, showToast, sttFile, sttLanguage, sttModel,
-    ttsModel, videoModel
-  });
-
-  // Non-empty when the current modality cannot be reproduced as a cURL; used to
-  // disable the copy button and explain why in its tooltip.
-  const curlUnsupportedReason = getCurlUnsupportedReason();
+  const runners = usePlaygroundRunners({ catalog, state, isZh, showToast, thinkingCapabilities });
+  const isProtocolTab = ['responses', 'messages', 'audio_translation', 'moderation'].includes(catalog.playModality);
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
-      {/* 1. Modality Selector Bar */}
-      <PlaygroundModalityBar {...{
-        isZh, playModality, playMode, setPlayModality, setPlayMode, setPlayStopped
-      }} />
-
-      {/* 2. Main Playground Grid Layout */}
-      <PlaygroundKeySelect {...{ contextKeys, isZh, onCreateKey, playLoading, selectedKeyId, setSelectedKeyId }} />
-
-      {playModality === 'gemini' && <GeminiPlayground thinkingCapabilities={thinkingCapabilities} models={availableKeyModels(selectedKeyObj, models)} resolveCredentials={resolveCallCredentials} lang={lang} showToast={showToast} />}
-      {['responses', 'messages', 'audio_translation', 'moderation'].includes(playModality) ? (
-        <PlaygroundProtocol key={`${playModality}-${selectedKeyId}`} {...{
-          playModality, getPlaygroundModels, initialModel, resolveCallCredentials, isZh, copyToClipboard, playLoading
-        }} />
+      <PlaygroundModalityBar
+        isZh={isZh} playModality={catalog.playModality} playMode={catalog.playMode}
+        setPlayModality={catalog.setPlayModality} setPlayMode={catalog.setPlayMode}
+        setPlayStopped={state.setPlayStopped}
+      />
+      <PlaygroundKeySelect
+        contextKeys={catalog.contextKeys} isZh={isZh} onCreateKey={onCreateKey}
+        playLoading={state.playLoading} selectedKeyId={catalog.selectedKeyId}
+        setSelectedKeyId={catalog.setSelectedKeyId}
+      />
+      {catalog.playModality === 'gemini' && (
+        <GeminiPlayground
+          thinkingCapabilities={thinkingCapabilities}
+          models={availableKeyModels(catalog.selectedKeyObj, models)}
+          resolveCredentials={catalog.resolveCallCredentials}
+          lang={lang} showToast={showToast}
+        />
+      )}
+      {isProtocolTab ? (
+        <PlaygroundProtocol
+          key={`${catalog.playModality}-${catalog.selectedKeyId}`}
+          playModality={catalog.playModality} getPlaygroundModels={catalog.getPlaygroundModels}
+          initialModel={initialModel} resolveCallCredentials={catalog.resolveCallCredentials}
+          isZh={isZh} copyToClipboard={runners.prompts.copyToClipboard} playLoading={state.playLoading}
+        />
       ) : (
-      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${playModality === 'gemini' ? 'hidden' : ''}`}>
-        {/* Left Column: Parameter Controls */}
-        <PlaygroundParameters {...{
-          arenaModelB, chatModels, embedInput, embedModel, embedModels, handleEmbed, handleGenerateImage,
-          handleGenerateTTS, handleGenerateVideo, handleOptimizeSystemPrompt, handleRerank, handleTranscribe,
-          imgModel, imgModels, imgPrompt, imgSize, isZh, lang, maxTokens, playDurationMs, playLoading, playModality,
-          playMode, playModel, playStream, playTTFTMs, playTokensPerSec, rerankDocs, rerankModel, rerankModels,
-          rerankQuery, setArenaModelB, setEmbedInput, setEmbedModel, setImgModel, setImgPrompt, setImgSize,
-          setMaxTokens, setPlayModel, setPlayStream, setRerankDocs, setRerankModel, setRerankQuery,
-          setShowSystemPrompt, setSttFile, setSttLanguage, setSttModel, setSystemPrompt, setTemperature,
-          setThinkingByModel, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, showSystemPrompt,
-          sttFile, sttLanguage, sttModel, sttModels, systemPrompt, temperature, thinkingByModel, thinkingCapabilities,
-          ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt
-        }} />
-
-        {/* Right Columns: Interactive Chat View / Arena View */}
-        <PlaygroundResults {...{
-          activeChatModel, arenaDurationB, arenaModelB, arenaOutputB, arenaReasoningB, arenaTTFTB, arenaThinkingB,
-          arenaTokensPerSecB, chatInput, chatInputRef, curlUnsupportedReason, embedResult, handleCopyCurl,
-          handleOptimizeChatInput, handleRunChat, handleStopGeneration, imgResult, isZh, lang, messages, offPeak,
-          playLoading, playModality, playMode, playModel, playOutput, playReasoningOutput, playStopped, playTTFTMs,
-          playThinking, playTokensPerSec, rerankDocs, rerankResult, setArenaOutputB, setChatInput, setImgResult,
-          setMessages, setPlayOutput, setPlayReasoningOutput, setPlayStopped, setTtsAudioUrl, showSystemPrompt,
-          sttResult, systemPrompt, ttsAudioUrl, videoResult, selectedKeyId
-        }} />
-      </div>
+        <PlaygroundMainGrid catalog={catalog} state={state} runners={runners} isZh={isZh} lang={lang} thinkingCapabilities={thinkingCapabilities} />
       )}
     </div>
   );

@@ -89,15 +89,96 @@ function AccountModalTabs({ activeTab, onSelectTab, isZh }) {
   );
 }
 
+function AccountModalBody({
+  activeTab, adminUser, apiBaseUrl, confirmPassword, copiedBaseUrl, errorMsg, handleChangePassword,
+  handleCopyBaseUrl, isAdmin, isZh, loading, newPassword, oldPassword, onPasswordChanged, requestClose,
+  adminFetch, setConfirmPassword, setNewPassword, setOldPassword,
+}) {
+  if (activeTab === 'data') {
+    return <AccountLifecycleTab isZh={isZh} request={adminFetch} onClosed={onPasswordChanged} />;
+  }
+  if (activeTab === 'profile') {
+    return (
+      <AccountProfileTab
+        adminUser={adminUser}
+        isAdmin={isAdmin}
+        apiBaseUrl={apiBaseUrl}
+        copiedBaseUrl={copiedBaseUrl}
+        onCopyBaseUrl={handleCopyBaseUrl}
+        isZh={isZh}
+      />
+    );
+  }
+  return (
+    <AccountPasswordTab
+      oldPassword={oldPassword}
+      setOldPassword={setOldPassword}
+      newPassword={newPassword}
+      setNewPassword={setNewPassword}
+      confirmPassword={confirmPassword}
+      setConfirmPassword={setConfirmPassword}
+      loading={loading}
+      errorMsg={errorMsg}
+      onSubmit={handleChangePassword}
+      onCancel={requestClose}
+      isZh={isZh}
+    />
+  );
+}
+
+async function submitPasswordChange({
+  adminFetch, oldPassword, newPassword, confirmPassword, isZh, setErrorMsg, setLoading, showToast,
+  clearPasswords, onPasswordChanged, onClose,
+}) {
+  const validationError = validatePasswordChange(oldPassword, newPassword, confirmPassword, isZh);
+  if (validationError) {
+    setErrorMsg(validationError);
+    return;
+  }
+  setErrorMsg('');
+  setLoading(true);
+  const outcome = await requestPasswordUpdate(adminFetch, oldPassword, newPassword, isZh);
+  setLoading(false);
+  if (!outcome.ok) {
+    setErrorMsg(outcome.error);
+    return;
+  }
+  showToast(isZh ? '密码修改成功，请使用新密码重新登录' : 'Password changed, please sign in again', 'success');
+  clearPasswords();
+  if (onPasswordChanged) onPasswordChanged();
+  // Fields match the opening baseline again, so close without prompting to discard.
+  onClose();
+}
+
+function AccountModalDialog({
+  adminUser, isZh, requestClose, activeTab, setActiveTab, setErrorMsg, confirming, keepEditing, discard, lang, bodyProps,
+}) {
+  return (
+    <div
+      className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) requestClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-manage-modal-title-1"
+        className="relative bg-surface rounded-2xl border border-light shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-150"
+      >
+        <AccountModalHeader username={adminUser?.username} isZh={isZh} onClose={requestClose} />
+        <AccountModalTabs activeTab={activeTab} onSelectTab={(tab) => { setActiveTab(tab); setErrorMsg(''); }} isZh={isZh} />
+        <div className="p-6 max-h-[65vh] overflow-y-auto">
+          <AccountModalBody {...bodyProps} />
+        </div>
+        <DiscardChangesDialog open={confirming} onKeepEditing={keepEditing} onDiscard={discard} lang={lang} />
+      </div>
+    </div>
+  );
+}
+
 export default function AccountManageModal({
-  isOpen,
-  onClose,
-  adminUser,
-  adminFetch,
-  showToast,
-  onPasswordChanged,
-  initialTab = 'profile',
-  lang = 'zh',
+  isOpen, onClose, adminUser, adminFetch, showToast, onPasswordChanged, initialTab = 'profile', lang = 'zh',
 }) {
   const isZh = lang === 'zh';
   const [activeTab, setActiveTab] = useState(initialTab || 'profile');
@@ -128,83 +209,33 @@ export default function AccountManageModal({
 
   const isAdmin = adminUser?.role === 'admin';
   const apiBaseUrl = getGatewayBaseUrl();
-
+  const clearPasswords = () => {
+    setOldPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+  };
   const handleCopyBaseUrl = async () => {
     await copyToClipboard(apiBaseUrl);
     setCopiedBaseUrl(true);
     showToast(isZh ? '已复制网关 API Base URL 到剪贴板' : 'Gateway API Base URL copied to clipboard', 'success');
     setTimeout(() => setCopiedBaseUrl(false), 2000);
   };
-
-  const handleChangePassword = async (e) => {
+  const handleChangePassword = (e) => {
     e.preventDefault();
-    const validationError = validatePasswordChange(oldPassword, newPassword, confirmPassword, isZh);
-    if (validationError) {
-      setErrorMsg(validationError);
-      return;
-    }
-    setErrorMsg('');
-    setLoading(true);
-    const outcome = await requestPasswordUpdate(adminFetch, oldPassword, newPassword, isZh);
-    setLoading(false);
-    if (!outcome.ok) {
-      setErrorMsg(outcome.error);
-      return;
-    }
-    showToast(isZh ? '密码修改成功，请使用新密码重新登录' : 'Password changed, please sign in again', 'success');
-    setOldPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    if (onPasswordChanged) onPasswordChanged();
-    // Fields match the opening baseline again, so close without prompting to discard.
-    onClose();
+    return submitPasswordChange({
+      adminFetch, oldPassword, newPassword, confirmPassword, isZh, setErrorMsg, setLoading, showToast,
+      clearPasswords, onPasswordChanged, onClose,
+    });
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestClose();
+    <AccountModalDialog
+      {...{ adminUser, isZh, requestClose, activeTab, setActiveTab, setErrorMsg, confirming, keepEditing, discard, lang }}
+      bodyProps={{
+        activeTab, adminUser, apiBaseUrl, confirmPassword, copiedBaseUrl, errorMsg, handleChangePassword,
+        handleCopyBaseUrl, isAdmin, isZh, loading, newPassword, oldPassword, onPasswordChanged, requestClose,
+        adminFetch, setConfirmPassword, setNewPassword, setOldPassword,
       }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="account-manage-modal-title-1"
-        className="relative bg-surface rounded-2xl border border-light shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-150"
-      >
-        <AccountModalHeader username={adminUser?.username} isZh={isZh} onClose={requestClose} />
-        <AccountModalTabs activeTab={activeTab} onSelectTab={(tab) => { setActiveTab(tab); setErrorMsg(''); }} isZh={isZh} />
-
-        <div className="p-6 max-h-[65vh] overflow-y-auto">
-          {activeTab === 'data' ? <AccountLifecycleTab isZh={isZh} request={adminFetch} onClosed={onPasswordChanged} /> : activeTab === 'profile' ? (
-            <AccountProfileTab
-              adminUser={adminUser}
-              isAdmin={isAdmin}
-              apiBaseUrl={apiBaseUrl}
-              copiedBaseUrl={copiedBaseUrl}
-              onCopyBaseUrl={handleCopyBaseUrl}
-              isZh={isZh}
-            />
-          ) : (
-            <AccountPasswordTab
-              oldPassword={oldPassword}
-              setOldPassword={setOldPassword}
-              newPassword={newPassword}
-              setNewPassword={setNewPassword}
-              confirmPassword={confirmPassword}
-              setConfirmPassword={setConfirmPassword}
-              loading={loading}
-              errorMsg={errorMsg}
-              onSubmit={handleChangePassword}
-              onCancel={requestClose}
-              isZh={isZh}
-            />
-          )}
-        </div>
-
-        <DiscardChangesDialog open={confirming} onKeepEditing={keepEditing} onDiscard={discard} lang={lang} />
-      </div>
-    </div>
+    />
   );
 }

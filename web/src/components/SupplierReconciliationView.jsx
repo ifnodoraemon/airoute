@@ -55,6 +55,20 @@ function ReportHeader({ state, isZh }) {
   );
 }
 
+function ReconciliationProfitSection({ summary, isZh }) {
+  return (
+    <section className="ui-card space-y-2 p-4">
+      <h3 className="text-sm font-semibold text-primary">{isZh ? '采购成本与收益' : 'Purchase costs and profit'}</h3>
+      <PurchaseMetrics data={summary} isZh={isZh} />
+      <p className="text-xs text-secondary">
+        {isZh
+          ? '按请求快照估算，缺快照不计成本和毛利，按次仅计成功调用。毛利仅含有完整人民币报价的模型，未换汇。展开渠道可查看缺价原因。'
+          : 'Costs and profit exclude calls without historical snapshots. Per-call costs count successes only. Profit covers fully priced CNY models only. Expand channels for missing rates.'}
+      </p>
+    </section>
+  );
+}
+
 export default function SupplierReconciliationView({
   adminFetch,
   showToast,
@@ -79,15 +93,7 @@ export default function SupplierReconciliationView({
         isZh={isZh}
       />
 
-      <section className="ui-card space-y-2 p-4">
-        <h3 className="text-sm font-semibold text-primary">{isZh ? '采购成本与收益' : 'Purchase costs and profit'}</h3>
-        <PurchaseMetrics data={state.summary} isZh={isZh} />
-        <p className="text-xs text-secondary">
-          {isZh
-            ? '按请求快照估算，缺快照不计成本和毛利，按次仅计成功调用。毛利仅含有完整人民币报价的模型，未换汇。展开渠道可查看缺价原因。'
-            : 'Costs and profit exclude calls without historical snapshots. Per-call costs count successes only. Profit covers fully priced CNY models only. Expand channels for missing rates.'}
-        </p>
-      </section>
+      <ReconciliationProfitSection summary={state.summary} isZh={isZh} />
 
       <ReconciliationFilterBar
         report={state.report}

@@ -110,6 +110,32 @@ function RoutePricingCell({ route, price, isZh, onOpenPricing }) {
   );
 }
 
+function RouteRowActionsCell({ route, isExpanded, isZh, onOpenEdit, onToggleExpand, onDelete }) {
+  return (
+    <td className="ui-td text-right space-x-1.5">
+      <button type="button" onClick={() => onOpenEdit(route)} className="ui-btn-secondary ui-btn-sm">
+        {isZh ? '配置分发' : 'Configure'}
+      </button>
+      <button
+        type="button"
+        onClick={onToggleExpand}
+        className="p-1 rounded-lg hover:bg-subtle text-secondary hover:text-primary transition cursor-pointer inline-flex items-center align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
+        title={isExpanded ? (isZh ? '收起详情' : 'Collapse') : (isZh ? '展开服务商明细' : 'Expand Details')}
+      >
+        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+      </button>
+      <button
+        type="button"
+        onClick={() => onDelete(route.model)}
+        className="p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer inline-flex items-center align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
+        title={isZh ? '删除路由' : 'Delete Route'}
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </td>
+  );
+}
+
 export default function ModelRouteRow({
   route, isSelected, isExpanded, copiedModel, allChannels, price, isZh,
   onToggleSelect, onCopy, onOpenPricing, onOpenEdit, onToggleExpand, onDelete,
@@ -154,27 +180,14 @@ export default function ModelRouteRow({
         )}
       </td>
       <RoutePricingCell route={route} price={price} isZh={isZh} onOpenPricing={onOpenPricing} />
-      <td className="ui-td text-right space-x-1.5">
-        <button type="button" onClick={() => onOpenEdit(route)} className="ui-btn-secondary ui-btn-sm">
-          {isZh ? '配置分发' : 'Configure'}
-        </button>
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          className="p-1 rounded-lg hover:bg-subtle text-secondary hover:text-primary transition cursor-pointer inline-flex items-center align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
-          title={isExpanded ? (isZh ? '收起详情' : 'Collapse') : (isZh ? '展开服务商明细' : 'Expand Details')}
-        >
-          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(route.model)}
-          className="p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer inline-flex items-center align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
-          title={isZh ? '删除路由' : 'Delete Route'}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </td>
+      <RouteRowActionsCell
+        route={route}
+        isExpanded={isExpanded}
+        isZh={isZh}
+        onOpenEdit={onOpenEdit}
+        onToggleExpand={onToggleExpand}
+        onDelete={onDelete}
+      />
     </tr>
   );
 }

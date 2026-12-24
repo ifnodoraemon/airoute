@@ -1,21 +1,15 @@
 import { useMemo } from 'react';
 import { computeMaxMetricVal } from '../lib/dashboardTrendMetrics';
 
-export default function useDashboardTraffic({
-  chartMetric, isZh, keyStats, keys, liveStats, overviewLogs, overviewStats, recentLogs, selectedKey,
-  statsKey, timeframe, timeseriesData
-}) {
-  const stats = useMemo(() => selectedKey ? (statsKey === selectedKey ? keyStats || {} : {}) : overviewStats, [selectedKey, statsKey, keyStats, overviewStats]);
-  const logs = useMemo(() => selectedKey ? (statsKey === selectedKey ? recentLogs : []) : overviewLogs, [selectedKey, statsKey, recentLogs, overviewLogs]);
-  const currentRPM = stats.current_rpm ?? timeseriesData?.current_rpm ?? 0;
-  const currentTPM = stats.current_tpm ?? timeseriesData?.current_tpm ?? 0;
-  const peakRPM = timeseriesData?.peak_rpm ?? stats.peak_rpm ?? 0;
-  const peakTPM = timeseriesData?.peak_tpm ?? stats.peak_tpm ?? 0;
+function isErrorLog(l) {
+  return Boolean(l && (l.status_code >= 400 || (l.status_code ?? 200) < 200 || l.error_message));
+}
 
-  // Live gateway state, or null when the endpoint is unavailable. `livePhase`
-  // collapses it into the four states the header badge and the TPM card speak:
-  // streaming (tokens arriving), busy (request in flight, nothing counted yet),
-  // live (traffic in the last 60s), idle (nothing).
+// Live gateway state, or null when the endpoint is unavailable. `livePhase`
+// collapses it into the four states the header badge and the TPM card speak:
+// streaming (tokens arriving), busy (request in flight, nothing counted yet),
+// live (traffic in the last 60s), idle (nothing).
+function computeLiveSummary(liveStats, selectedKey, isZh) {
   const hasLiveStats = Boolean(liveStats);
   const activeStreams = hasLiveStats ? Math.max(0, Math.round(Number(liveStats.active_streams) || 0)) : 0;
   const activeRequests = hasLiveStats ? Math.max(0, Math.round(Number(liveStats.active_requests) || 0)) : 0;
@@ -37,107 +31,97 @@ export default function useDashboardTraffic({
           ? 'live'
           : 'idle';
 
-  // One string for the TPM card's secondary line, so the JSX stays readable.
-  const liveDetail = (() => {
-    if (livePhase === 'streaming') {
-      const tps = Math.round(liveTokensPerSec10s);
-      return isZh ? `当前 ${tps} tok/s · ${activeStreams} 个生成中` : `Current ${tps} tok/s · ${activeStreams} streaming`;
-    }
-    if (livePhase === 'busy') {
-      return isZh ? `处理中 ${activeRequests} 个请求` : `${activeRequests} in flight`;
-    }
-    if (livePhase === 'idle') {
-      if (liveIdleSeconds < 0) return isZh ? '空闲 · 尚无请求' : 'Idle · no requests yet';
-      if (liveIdleSeconds > 3600) return isZh ? '空闲 · 最近请求超过 1 小时' : 'Idle · last request over 1h ago';
-      return isZh ? `空闲 · 最近请求 ${liveIdleSeconds}s 前` : `Idle · last request ${liveIdleSeconds}s ago`;
-    }
-    return null;
-  })();
+  let liveDetail = null;
+  if (livePhase === 'streaming') {
+    const tps = Math.round(liveTokensPerSec10s);
+    liveDetail = isZh ? `当前 ${tps} tok/s · ${activeStreams} 个生成中` : `Current ${tps} tok/s · ${activeStreams} streaming`;
+  } else if (livePhase === 'busy') {
+    liveDetail = isZh ? `处理中 ${activeRequests} 个请求` : `${activeRequests} in flight`;
+  } else if (livePhase === 'idle') {
+    if (liveIdleSeconds < 0) liveDetail = isZh ? '空闲 · 尚无请求' : 'Idle · no requests yet';
+    else if (liveIdleSeconds > 3600) liveDetail = isZh ? '空闲 · 最近请求超过 1 小时' : 'Idle · last request over 1h ago';
+    else liveDetail = isZh ? `空闲 · 最近请求 ${liveIdleSeconds}s 前` : `Idle · last request ${liveIdleSeconds}s ago`;
+  }
+  return { activeRequests, activeStreams, liveDetail, livePhase };
+}
 
-  const activeKeyObj = useMemo(() => {
-    return (keys || []).find(k => String(k.id) === selectedKey);
-  }, [keys, selectedKey]);
+function computeTimeBuckets(timeseriesData, logs, timeframe) {
+  if (timeseriesData && Array.isArray(timeseriesData.buckets) && timeseriesData.buckets.length > 0) {
+    return timeseriesData.buckets.map((b) => ({
+      ...b,
+      avgTtft: typeof b.avgTtft === 'number' ? b.avgTtft : 0,
+      rpm: typeof b.rpm === 'number' ? b.rpm : 0,
+      tpm: typeof b.tpm === 'number' ? b.tpm : 0,
+    }));
+  }
 
-  // 1. DYNAMIC HOURLY TIME-SERIES AGGREGATION FROM SERVER OR LOGS FALLBACK
-  const timeBuckets = useMemo(() => {
-    if (timeseriesData && Array.isArray(timeseriesData.buckets) && timeseriesData.buckets.length > 0) {
-      return timeseriesData.buckets.map(b => ({
-        ...b,
-        avgTtft: typeof b.avgTtft === 'number' ? b.avgTtft : 0,
-        rpm: typeof b.rpm === 'number' ? b.rpm : 0,
-        tpm: typeof b.tpm === 'number' ? b.tpm : 0
-      }));
-    }
-
-    const numBuckets = timeframe === '1h' ? 12 : timeframe === '7d' ? 14 : 24;
-    const now = Date.now();
-    const intervalMs = timeframe === '1h' ? 5 * 60 * 1000 : timeframe === '7d' ? 12 * 3600 * 1000 : 3600 * 1000;
-
-    const buckets = Array.from({ length: numBuckets }, (_, i) => {
-      const bucketTime = new Date(now - (numBuckets - 1 - i) * intervalMs);
-      const label = timeframe === '1h'
-        ? bucketTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : timeframe === '7d'
+  const numBuckets = timeframe === '1h' ? 12 : timeframe === '7d' ? 14 : 24;
+  const now = Date.now();
+  const intervalMs = timeframe === '1h' ? 5 * 60 * 1000 : timeframe === '7d' ? 12 * 3600 * 1000 : 3600 * 1000;
+  const buckets = Array.from({ length: numBuckets }, (_, i) => {
+    const bucketTime = new Date(now - (numBuckets - 1 - i) * intervalMs);
+    const label = timeframe === '1h'
+      ? bucketTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : timeframe === '7d'
         ? `${bucketTime.getMonth() + 1}/${bucketTime.getDate()} ${String(bucketTime.getHours()).padStart(2, '0')}:00`
         : `${bucketTime.getHours()}:00`;
-      return {
-        label,
-        timestamp: bucketTime.getTime(),
-        requests: 0,
-        tokens: 0,
-        errors: 0,
-        ttfts: [],
-        costs: 0,
-        rpm: 0,
-        tpm: 0
-      };
-    });
+    return { label, timestamp: bucketTime.getTime(), requests: 0, tokens: 0, errors: 0, ttfts: [], costs: 0, rpm: 0, tpm: 0 };
+  });
 
-    (logs || []).forEach(l => {
-      if (!l) return;
-      const t = new Date(l.created_at).getTime();
-      const diff = now - t;
-      const index = numBuckets - 1 - Math.floor(diff / intervalMs);
-      if (index >= 0 && index < numBuckets) {
-        buckets[index].requests += 1;
-        buckets[index].tokens += l.total_tokens || 0;
-        buckets[index].costs += l.cost || 0;
-        if ((l.status_code >= 400 || (l.status_code ?? 200) < 200 || l.error_message)) {
-          buckets[index].errors += 1;
-        }
-        if (l.ttft_ms && l.ttft_ms > 0) {
-          buckets[index].ttfts.push(l.ttft_ms);
-        }
-      }
-    });
+  (logs || []).forEach((l) => {
+    if (!l) return;
+    const index = numBuckets - 1 - Math.floor((now - new Date(l.created_at).getTime()) / intervalMs);
+    if (index < 0 || index >= numBuckets || !Number.isFinite(index)) return;
+    buckets[index].requests += 1;
+    buckets[index].tokens += l.total_tokens || 0;
+    buckets[index].costs += l.cost || 0;
+    if (isErrorLog(l)) buckets[index].errors += 1;
+    if (l.ttft_ms && l.ttft_ms > 0) buckets[index].ttfts.push(l.ttft_ms);
+  });
 
-    const mins = Math.max(1, intervalMs / (60 * 1000));
-    return buckets.map(b => ({
-      ...b,
-      avgTtft: b.ttfts.length ? Math.round(b.ttfts.reduce((a, c) => a + c, 0) / b.ttfts.length) : 0,
-      rpm: Math.round(b.requests / mins),
-      tpm: Math.round(b.tokens / mins)
-    }));
-  }, [timeseriesData, logs, timeframe]);
+  const mins = Math.max(1, intervalMs / (60 * 1000));
+  return buckets.map((b) => ({
+    ...b,
+    avgTtft: b.ttfts.length ? Math.round(b.ttfts.reduce((a, c) => a + c, 0) / b.ttfts.length) : 0,
+    rpm: Math.round(b.requests / mins),
+    tpm: Math.round(b.tokens / mins),
+  }));
+}
 
+export default function useDashboardTraffic({
+  chartMetric, isZh, keyStats, keys, liveStats, overviewLogs, overviewStats, recentLogs, selectedKey,
+  statsKey, timeframe, timeseriesData,
+}) {
+  const stats = useMemo(
+    () => (selectedKey ? (statsKey === selectedKey ? keyStats || {} : {}) : overviewStats),
+    [selectedKey, statsKey, keyStats, overviewStats],
+  );
+  const logs = useMemo(
+    () => (selectedKey ? (statsKey === selectedKey ? recentLogs : []) : overviewLogs),
+    [selectedKey, statsKey, recentLogs, overviewLogs],
+  );
+  const currentRPM = stats.current_rpm ?? timeseriesData?.current_rpm ?? 0;
+  const currentTPM = stats.current_tpm ?? timeseriesData?.current_tpm ?? 0;
+  const peakRPM = timeseriesData?.peak_rpm ?? stats.peak_rpm ?? 0;
+  const peakTPM = timeseriesData?.peak_tpm ?? stats.peak_tpm ?? 0;
+  const { activeRequests, activeStreams, liveDetail, livePhase } = computeLiveSummary(liveStats, selectedKey, isZh);
+
+  const activeKeyObj = useMemo(() => (keys || []).find((k) => String(k.id) === selectedKey), [keys, selectedKey]);
+  const timeBuckets = useMemo(() => computeTimeBuckets(timeseriesData, logs, timeframe), [timeseriesData, logs, timeframe]);
   // Max value for scaling SVG chart bars/lines (starts from 0 so sub-unit cost scales accurately)
   const { rawMax: rawMaxMetricVal, scaleMax: maxMetricVal, hasData: hasMetricData } = useMemo(
     () => computeMaxMetricVal(timeBuckets, chartMetric, timeseriesData?.percentiles),
-    [timeBuckets, chartMetric, timeseriesData?.percentiles]
+    [timeBuckets, chartMetric, timeseriesData?.percentiles],
   );
 
-  // 2. SLA & AVAILABILITY BREAKDOWN
-  //
   // Computed from the server-side aggregate over ALL usage logs.
   const totalRequests = stats.total_requests || 0;
-  const error4xx = stats.client_error_requests || 0;
-  const error5xx = stats.server_error_requests || 0;
-  const totalErrorRequests = error4xx + error5xx;
-  const errorLogs = useMemo(() => (logs || []).filter(l => l && (l.status_code >= 400 || (l.status_code ?? 200) < 200 || l.error_message)), [logs]);
-  const success2xx = stats.success_requests || 0;
-  const slaAvailability = totalRequests > 0 ? ((success2xx / totalRequests) * 100).toFixed(2) : '—';
+  const totalErrorRequests = (stats.client_error_requests || 0) + (stats.server_error_requests || 0);
+  const errorLogs = useMemo(() => (logs || []).filter(isErrorLog), [logs]);
+  const slaAvailability = totalRequests > 0 ? (((stats.success_requests || 0) / totalRequests) * 100).toFixed(2) : '—';
+
   return {
     activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, hasMetricData, liveDetail, livePhase, logs,
-    maxMetricVal, peakRPM, peakTPM, rawMaxMetricVal, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
+    maxMetricVal, peakRPM, peakTPM, rawMaxMetricVal, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests,
   };
 }

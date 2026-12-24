@@ -61,6 +61,72 @@ function CapabilityTile({ cap, isChecked, isZh, onToggle }) {
   );
 }
 
+function CapabilitiesHeader({ isZh, selectedIngressCount, onSelectAll, onSelectChatOnly, onClear }) {
+  return (
+    <div className="flex items-center justify-between">
+      <label className="text-xs font-semibold text-primary flex items-center space-x-1.5">
+        <Layers className="w-3.5 h-3.5 text-brand-active" />
+        <span>
+          {isZh
+            ? `协议能力 (${selectedIngressCount}/${INGRESS_CAPABILITIES.length})`
+            : `Protocol Capabilities (${selectedIngressCount}/${INGRESS_CAPABILITIES.length})`}
+        </span>
+      </label>
+      <div className="flex items-center space-x-2 text-xs">
+        <button
+          type="button"
+          onClick={onSelectAll}
+          className="text-brand-active hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
+        >
+          {isZh ? '全选' : 'Select All'}
+        </button>
+        <span className="text-light">·</span>
+        <button
+          type="button"
+          onClick={onSelectChatOnly}
+          className="text-brand-active hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
+        >
+          {isZh ? '仅对话' : 'Chat Only'}
+        </button>
+        <span className="text-light">·</span>
+        <button
+          type="button"
+          onClick={onClear}
+          className="text-rose-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
+        >
+          {isZh ? '清空' : 'Clear'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function WireMarkersSection({ isZh, onToggle, protocols, selectedWireCount }) {
+  return (
+    <div className="border-t border-light pt-2.5 space-y-1.5">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-secondary">
+          {isZh ? '上游线协议标记' : 'Upstream Wire Markers'}
+        </span>
+        <span className="font-mono tabular-nums text-secondary">
+          {selectedWireCount}/{WIRE_MARKERS.length}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {WIRE_MARKERS.map(cap => (
+          <CapabilityTile
+            key={cap.id}
+            cap={cap}
+            isChecked={protocols.includes(cap.id)}
+            isZh={isZh}
+            onToggle={onToggle}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function CapabilitiesSelector({ protocols = [], onToggle, onSetProtocols, lang = 'zh' }) {
   const isZh = lang === 'zh';
   const unknownProtocols = protocols.filter(id => !ALL_KNOWN_IDS.includes(id));
@@ -70,53 +136,22 @@ export default function CapabilitiesSelector({ protocols = [], onToggle, onSetPr
   const handleSelectAll = () => {
     onSetProtocols([...INGRESS_CAPABILITIES.map(c => c.id), ...selectedWireMarkers, ...unknownProtocols]);
   };
-
   const handleSelectChatOnly = () => {
     onSetProtocols(['openai_chat', 'openai_response', 'anthropic_messages', ...selectedWireMarkers, ...unknownProtocols]);
   };
-
   const handleClear = () => {
     onSetProtocols([...unknownProtocols]);
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-semibold text-primary flex items-center space-x-1.5">
-          <Layers className="w-3.5 h-3.5 text-brand-active" />
-          <span>
-            {isZh
-              ? `协议能力 (${selectedIngressCount}/${INGRESS_CAPABILITIES.length})`
-              : `Protocol Capabilities (${selectedIngressCount}/${INGRESS_CAPABILITIES.length})`}
-          </span>
-        </label>
-        <div className="flex items-center space-x-2 text-xs">
-          <button
-            type="button"
-            onClick={handleSelectAll}
-            className="text-brand-active hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
-          >
-            {isZh ? '全选' : 'Select All'}
-          </button>
-          <span className="text-light">·</span>
-          <button
-            type="button"
-            onClick={handleSelectChatOnly}
-            className="text-brand-active hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
-          >
-            {isZh ? '仅对话' : 'Chat Only'}
-          </button>
-          <span className="text-light">·</span>
-          <button
-            type="button"
-            onClick={handleClear}
-            className="text-rose-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
-          >
-            {isZh ? '清空' : 'Clear'}
-          </button>
-        </div>
-      </div>
-
+      <CapabilitiesHeader
+        isZh={isZh}
+        selectedIngressCount={selectedIngressCount}
+        onSelectAll={handleSelectAll}
+        onSelectChatOnly={handleSelectChatOnly}
+        onClear={handleClear}
+      />
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-0.5">
         {INGRESS_CAPABILITIES.map(cap => (
           <CapabilityTile
@@ -128,28 +163,12 @@ export default function CapabilitiesSelector({ protocols = [], onToggle, onSetPr
           />
         ))}
       </div>
-
-      <div className="border-t border-light pt-2.5 space-y-1.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-secondary">
-            {isZh ? '上游线协议标记' : 'Upstream Wire Markers'}
-          </span>
-          <span className="font-mono tabular-nums text-secondary">
-            {selectedWireMarkers.length}/{WIRE_MARKERS.length}
-          </span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {WIRE_MARKERS.map(cap => (
-            <CapabilityTile
-              key={cap.id}
-              cap={cap}
-              isChecked={protocols.includes(cap.id)}
-              isZh={isZh}
-              onToggle={onToggle}
-            />
-          ))}
-        </div>
-      </div>
+      <WireMarkersSection
+        isZh={isZh}
+        onToggle={onToggle}
+        protocols={protocols}
+        selectedWireCount={selectedWireMarkers.length}
+      />
     </div>
   );
 }

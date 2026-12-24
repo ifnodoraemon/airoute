@@ -1,116 +1,118 @@
 import { Server, Globe, Terminal, Trash2, Pencil, Layers, Database, Code2, Sparkles, Radio } from 'lucide-react';
 
+function McpServerIcon({ category }) {
+  if (category === 'ops') return <Server className="w-5 h-5" />;
+  if (category === 'dev') return <Code2 className="w-5 h-5" />;
+  if (category === 'search') return <Globe className="w-5 h-5" />;
+  if (category === 'db') return <Database className="w-5 h-5" />;
+  if (category === 'ai') return <Sparkles className="w-5 h-5" />;
+  return <Layers className="w-5 h-5" />;
+}
+
+function McpServerCardHeader({ server, isToggling, handleToggleServer, isZh }) {
+  return (
+    <div className="flex items-start justify-between gap-3 mb-3">
+      <div className="flex items-center gap-3">
+        <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${server.id === 'airoute-gateway' ? 'bg-blue-50 dark:bg-blue-950/70 text-brand-active border border-blue-200/50 dark:border-blue-800/50' : 'bg-subtle text-primary border border-light'}`}>
+          <McpServerIcon category={server.category} />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-primary truncate">{server.name}</h3>
+            <span className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-md ${server.transport === 'sse' ? 'bg-blue-50 dark:bg-blue-950/60 text-brand-active' : 'bg-subtle text-secondary'}`}>
+              {server.transport.toUpperCase()}
+            </span>
+          </div>
+          <div className="ui-meta font-mono truncate mt-0.5">{server.id}</div>
+        </div>
+      </div>
+      <button type="button" onClick={() => handleToggleServer(server.id, server.enabled)} disabled={isToggling} className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${server.enabled ? 'bg-brand' : 'bg-border-light dark:bg-subtle'}`} title={server.enabled ? (isZh ? '点击停用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}>
+        <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${server.enabled ? 'translate-x-4' : 'translate-x-0'}`} />
+      </button>
+    </div>
+  );
+}
+
+function McpServerCardFooter({
+  server, isCustom, isZh, handleOpenProbe, handleDeleteServer, setEditingServerId, setNewServer,
+  setAddServerModalOpen, setSelectedServerForConfig, setConfigModalOpen,
+}) {
+  const handleEdit = () => {
+    setEditingServerId(server.id);
+    setNewServer({
+      ...server, tools: (server.tools || []).join(', '), prompts: (server.prompts || []).join(', '),
+      resources: (server.resources || []).join(', '), env_vars: server.env_vars || '',
+    });
+    setAddServerModalOpen(true);
+  };
+  return (
+    <div className="pt-3.5 border-t border-light flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <button onClick={() => handleOpenProbe(server)} className="px-2.5 py-1.5 text-xs font-medium text-brand-active hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-xl transition-colors inline-flex items-center gap-1.5">
+          <Radio className="w-3.5 h-3.5" />
+          {isZh ? '调试探针' : 'Probe'}
+        </button>
+        {server.id !== 'airoute-gateway' && (
+          <button className="ui-btn-secondary" title={isZh ? '编辑服务' : 'Edit server'} onClick={handleEdit}>
+            <Pencil className="w-3.5 h-3.5" />{isZh ? '编辑' : 'Edit'}
+          </button>
+        )}
+        <button
+          onClick={() => { setSelectedServerForConfig(server); setConfigModalOpen(true); }}
+          className="px-2.5 py-1.5 text-xs font-medium text-secondary hover:bg-subtle rounded-xl transition-colors inline-flex items-center gap-1.5 border border-light shadow-2xs"
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          {isZh ? '配置' : 'Config'}
+        </button>
+      </div>
+      {isCustom && (
+        <button
+          type="button" onClick={() => handleDeleteServer(server.id)}
+          className="p-1.5 text-secondary hover:text-rose-500 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35"
+          title={isZh ? '移除自定义 MCP 服务' : 'Remove custom MCP server'}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function McpServerCard({ server, isToggling, isZh, handlers }) {
+  const isCustom = server.id !== 'airoute-gateway';
+  return (
+    <div className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${server.enabled ? 'border-light bg-surface shadow-xs hover:shadow-md hover:border-brand/30' : 'border-light/60 bg-subtle/50 opacity-70'}`}>
+      <div>
+        <McpServerCardHeader server={server} isToggling={isToggling} handleToggleServer={handlers.handleToggleServer} isZh={isZh} />
+        <p className="text-xs text-secondary leading-relaxed line-clamp-2 mb-3.5 min-h-[38px]">{server.description}</p>
+        {server.tools && server.tools.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap mb-4 text-xs">
+            <span className="ui-meta">{isZh ? '能力:' : 'Tools:'}</span>
+            {server.tools.slice(0, 3).map((t) => (
+              <span key={t} className="px-2 py-0.5 font-mono text-xs bg-subtle text-primary rounded-lg border border-light">{t}</span>
+            ))}
+            {server.tools.length > 3 && <span className="ui-meta">+{server.tools.length - 3}</span>}
+          </div>
+        )}
+      </div>
+      <McpServerCardFooter server={server} isCustom={isCustom} isZh={isZh} {...handlers} />
+    </div>
+  );
+}
+
 export default function McpServerCards({
   filteredServers, handleDeleteServer, handleOpenProbe, handleToggleServer, isZh, setAddServerModalOpen,
-  setConfigModalOpen, setEditingServerId, setNewServer, setSelectedServerForConfig, togglingServer
+  setConfigModalOpen, setEditingServerId, setNewServer, setSelectedServerForConfig, togglingServer,
 }) {
+  const handlers = {
+    handleDeleteServer, handleOpenProbe, handleToggleServer, setAddServerModalOpen,
+    setConfigModalOpen, setEditingServerId, setNewServer, setSelectedServerForConfig,
+  };
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {filteredServers.map(server => {
-        const isToggling = !!togglingServer[server.id];
-        const isCustom = server.id !== 'airoute-gateway';
-
-        return (
-          <div
-            key={server.id}
-            className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${server.enabled ? 'border-light bg-surface shadow-xs hover:shadow-md hover:border-brand/30' : 'border-light/60 bg-subtle/50 opacity-70'}`}
-          >
-            <div>
-              {/* 卡片头部 */}
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${server.id === 'airoute-gateway' ? 'bg-blue-50 dark:bg-blue-950/70 text-brand-active border border-blue-200/50 dark:border-blue-800/50' : 'bg-subtle text-primary border border-light'}`}>
-                    {server.category === 'ops' ? <Server className="w-5 h-5" /> :
-                     server.category === 'dev' ? <Code2 className="w-5 h-5" /> :
-                     server.category === 'search' ? <Globe className="w-5 h-5" /> :
-                     server.category === 'db' ? <Database className="w-5 h-5" /> :
-                     server.category === 'ai' ? <Sparkles className="w-5 h-5" /> :
-                     <Layers className="w-5 h-5" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-primary truncate">
-                        {server.name}
-                      </h3>
-                      <span className={`px-2 py-0.5 text-xs font-mono font-semibold rounded-md ${server.transport === 'sse' ? 'bg-blue-50 dark:bg-blue-950/60 text-brand-active' : 'bg-subtle text-secondary'}`}>
-                        {server.transport.toUpperCase()}
-                      </span>
-                    </div>
-                    <div className="ui-meta font-mono truncate mt-0.5">
-                      {server.id}
-                    </div>
-                  </div>
-                </div>
-
-                <button type="button" onClick={() => handleToggleServer(server.id, server.enabled)} disabled={isToggling} className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${server.enabled ? 'bg-brand' : 'bg-border-light dark:bg-subtle'}`} title={server.enabled ? (isZh ? '点击停用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}>
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${server.enabled ? 'translate-x-4' : 'translate-x-0'}`}
-                  />
-                </button>
-              </div>
-
-              {/* 描述文案 */}
-              <p className="text-xs text-secondary leading-relaxed line-clamp-2 mb-3.5 min-h-[38px]">
-                {server.description}
-              </p>
-
-              {/* 暴露的 Tools 标签组 */}
-              {server.tools && server.tools.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap mb-4 text-xs">
-                  <span className="ui-meta">{isZh ? '能力:' : 'Tools:'}</span>
-                  {server.tools.slice(0, 3).map(t => (
-                    <span
-                      key={t}
-                      className="px-2 py-0.5 font-mono text-xs bg-subtle text-primary rounded-lg border border-light"
-                    >
-                      {t}
-                    </span>
-                  ))}
-                  {server.tools.length > 3 && (
-                    <span className="ui-meta">+{server.tools.length - 3}</span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* 卡片底部操作栏 */}
-            <div className="pt-3.5 border-t border-light flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleOpenProbe(server)}
-                  className="px-2.5 py-1.5 text-xs font-medium text-brand-active hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-xl transition-colors inline-flex items-center gap-1.5"
-                >
-                  <Radio className="w-3.5 h-3.5" />
-                  {isZh ? '调试探针' : 'Probe'}
-                </button>
-                {server.id !== 'airoute-gateway' && <button className="ui-btn-secondary" title={isZh ? '编辑服务' : 'Edit server'} onClick={() => {
-                  setEditingServerId(server.id);
-                  setNewServer({ ...server, tools: (server.tools || []).join(', '), prompts: (server.prompts || []).join(', '), resources: (server.resources || []).join(', '), env_vars: server.env_vars || '' });
-                  setAddServerModalOpen(true);
-                }}><Pencil className="w-3.5 h-3.5" />{isZh ? '编辑' : 'Edit'}</button>}
-                <button
-                  onClick={() => { setSelectedServerForConfig(server); setConfigModalOpen(true); }}
-                  className="px-2.5 py-1.5 text-xs font-medium text-secondary hover:bg-subtle rounded-xl transition-colors inline-flex items-center gap-1.5 border border-light shadow-2xs"
-                >
-                  <Terminal className="w-3.5 h-3.5" />
-                  {isZh ? '配置' : 'Config'}
-                </button>
-              </div>
-
-              {isCustom && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteServer(server.id)}
-                  className="p-1.5 text-secondary hover:text-rose-500 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35"
-                  title={isZh ? '移除自定义 MCP 服务' : 'Remove custom MCP server'}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      {filteredServers.map((server) => (
+        <McpServerCard key={server.id} server={server} isToggling={!!togglingServer[server.id]} isZh={isZh} handlers={handlers} />
+      ))}
     </div>
   );
 }

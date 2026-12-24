@@ -148,7 +148,7 @@ function buildClientClosedRca(log, isZh) {
   };
 }
 
-function buildUpstreamErrorRca(log, code, errStr, isZh) {
+function matchQuotaInputOrAuthRca(log, code, errStr, isZh) {
   if (code === 429 || errStr.includes('rate limit') || errStr.includes('tpm') || errStr.includes('rpm') || errStr.includes('quota')) {
     return {
       type: 'warning',
@@ -185,6 +185,10 @@ function buildUpstreamErrorRca(log, code, errStr, isZh) {
       actionTab: 'channels',
     };
   }
+  return null;
+}
+
+function matchRouteOrTimeoutRca(log, code, errStr, isZh) {
   if (code === 404 || errStr.includes('not found') || errStr.includes('no route') || errStr.includes('model not found')) {
     return {
       type: 'error',
@@ -219,6 +223,13 @@ function buildUpstreamErrorRca(log, code, errStr, isZh) {
     actionLabel: isZh ? '检查通道服务状态' : 'Inspect Channels',
     actionTab: 'channels',
   };
+}
+
+function buildUpstreamErrorRca(log, code, errStr, isZh) {
+  return (
+    matchQuotaInputOrAuthRca(log, code, errStr, isZh) ||
+    matchRouteOrTimeoutRca(log, code, errStr, isZh)
+  );
 }
 
 // Heuristic remediation hint derived only from HTTP status and captured error

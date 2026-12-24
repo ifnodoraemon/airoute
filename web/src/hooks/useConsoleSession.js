@@ -13,6 +13,71 @@
 import { useCallback, useRef, useState } from 'react';
 import { SESSION_MARKER, clearStoredAuth, getStoredToken, getStoredUser, setStoredAuth } from '../api/session';
 
+function useSessionTransitions({
+  clearCredential, onEnded, onEntered, sessionGeneration,
+  setAdminToken, setAdminUser, setAuthTab, setRestoringSession, setViewMode, viewModeRef,
+}) {
+  /**
+   * A signed-in session became available: a login form, an OAuth grant, or a cookie
+   * restore. `token` is the credential the sign-in endpoint returned, when there is
+   * one; a cookie restore records a marker instead (never sent as a bearer token).
+   */
+  const signIn = useCallback((user, { token, tab, closeAuth = true } = {}) => {
+    sessionGeneration.current += 1;
+    setRestoringSession(false);
+    setStoredAuth('', user);
+    setAdminToken(token || SESSION_MARKER);
+    setAdminUser(user);
+    setViewMode('console');
+    if (tab) setAuthTab(tab);
+    if (closeAuth) onEntered?.();
+  }, [onEntered, sessionGeneration, setAdminToken, setAdminUser, setAuthTab, setRestoringSession, setViewMode]);
+
+  /**
+   * The HttpOnly cookie session was still valid on load. Unlike signIn this does
+   * not force the console: a visitor reading the landing page stays there, and only
+   * the auth page is skipped, because a valid session makes it pointless.
+   */
+  const restoreSession = useCallback((user) => {
+    setRestoringSession(false);
+    setStoredAuth('', user);
+    setAdminToken(SESSION_MARKER);
+    setAdminUser(user);
+    setViewMode((prev) => (prev === 'auth' ? 'console' : prev));
+  }, [setAdminToken, setAdminUser, setRestoringSession, setViewMode]);
+
+  /**
+   * When `/auth/me` fails with a transient 5xx/network error during a rolling
+   * deploy, keep a previously-stored profile active with the cookie marker so
+   * the 8s poll & ConnectionBanner stay alive and auto-recover (or handle 401).
+   */
+  const resumeOfflineSession = useCallback(() => {
+    setRestoringSession(false);
+    setAdminToken((prev) => (prev || !getStoredUser() ? prev : SESSION_MARKER));
+  }, [setAdminToken, setRestoringSession]);
+
+  /**
+   * The session is no longer usable: leaves the console rather than showing a
+   * shell whose every panel will fail. `notify` distinguishes expired sessions
+   * from a rejected restore on first load.
+   */
+  const endSession = useCallback(({ notify = false } = {}) => {
+    clearCredential();
+    if (viewModeRef.current === 'console') {
+      setViewMode('landing');
+      onEnded?.({ notify });
+    }
+  }, [clearCredential, onEnded, setViewMode, viewModeRef]);
+
+  /** The user chose to leave. The workspace teardown is the caller's. */
+  const signOutLocal = useCallback(() => {
+    clearCredential();
+    setViewMode('landing');
+  }, [clearCredential, setViewMode]);
+
+  return { signIn, restoreSession, resumeOfflineSession, endSession, signOutLocal };
+}
+
 export function useConsoleSession({ initialRoute, onEntered, onEnded }) {
   const [viewMode, setViewMode] = useState(() => initialRoute.viewMode);
   // Legacy key first: a session created before the cookie migration still works.
@@ -38,72 +103,10 @@ export function useConsoleSession({ initialRoute, onEntered, onEnded }) {
     clearStoredAuth();
   }, []);
 
-  /**
-   * A signed-in session became available: a login form, an OAuth grant, or a cookie
-   * restore. The console is entered unless the route is still resolving an auth page
-   * the user asked for.
-   *
-   * `token` is the credential the sign-in endpoint returned, when there is one. A
-   * cookie restore has none, so it records a marker instead — deliberately not a
-   * credential, because the request layer must not send it as a bearer token.
-   * Either way the value is non-empty, which is what gates the data polling loop and
-   * the isLoggedIn props.
-   */
-  const signIn = useCallback((user, { token, tab, closeAuth = true } = {}) => {
-    sessionGeneration.current += 1;
-    setRestoringSession(false);
-    setStoredAuth('', user);
-    setAdminToken(token || SESSION_MARKER);
-    setAdminUser(user);
-    setViewMode('console');
-    if (tab) setAuthTab(tab);
-    if (closeAuth) onEntered?.();
-  }, [onEntered]);
-
-  /**
-   * The HttpOnly cookie session was still valid on load. Unlike signIn this does
-   * not force the console: a visitor reading the landing page stays there, and only
-   * the auth page is skipped, because a valid session makes it pointless.
-   */
-  const restoreSession = useCallback((user) => {
-    setRestoringSession(false);
-    setStoredAuth('', user);
-    setAdminToken(SESSION_MARKER);
-    setAdminUser(user);
-    setViewMode((prev) => (prev === 'auth' ? 'console' : prev));
-  }, []);
-
-  /**
-   * When `/auth/me` fails with a transient 5xx/network error during a rolling
-   * deploy, keep a previously-stored profile active with the cookie marker so
-   * the 8s poll & ConnectionBanner stay alive and auto-recover (or handle 401).
-   */
-  const resumeOfflineSession = useCallback(() => {
-    setRestoringSession(false);
-    setAdminToken((prev) => (prev || !getStoredUser() ? prev : SESSION_MARKER));
-  }, []);
-
-  /**
-   * The session is no longer usable: the restore failed, the gateway answered 401,
-   * or a profile fetch was rejected. Leaves the console rather than showing a shell
-   * whose every panel will fail.
-   *
-   * `notify` distinguishes the two cases the UI cares about: an expired session
-   * tells the user why they were moved, a rejected restore on first load does not.
-   */
-  const endSession = useCallback(({ notify = false } = {}) => {
-    clearCredential();
-    if (viewModeRef.current === 'console') {
-      setViewMode('landing');
-      onEnded?.({ notify });
-    }
-  }, [clearCredential, onEnded]);
-
-  /** The user chose to leave. The workspace teardown is the caller's. */
-  const signOutLocal = useCallback(() => {
-    clearCredential();
-    setViewMode('landing');
-  }, [clearCredential]);
+  const transitions = useSessionTransitions({
+    clearCredential, onEnded, onEntered, sessionGeneration,
+    setAdminToken, setAdminUser, setAuthTab, setRestoringSession, setViewMode, viewModeRef,
+  });
 
   /**
    * Merges a partial update (a new balance, a renamed account) into the signed-in
@@ -125,21 +128,8 @@ export function useConsoleSession({ initialRoute, onEntered, onEnded }) {
   }, []);
 
   return {
-    viewMode,
-    adminToken,
-    adminUser,
-    authTab,
-    restoringSession,
-    getSessionGeneration,
-    finishSessionRestore,
-    setViewMode,
-    setAuthTab,
-    signIn,
-    restoreSession,
-    resumeOfflineSession,
-    patchUser,
-    endSession,
-    signOutLocal,
-    applyRoute,
+    viewMode, adminToken, adminUser, authTab, restoringSession,
+    getSessionGeneration, finishSessionRestore, setViewMode, setAuthTab,
+    ...transitions, patchUser, applyRoute,
   };
 }

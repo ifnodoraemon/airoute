@@ -1,6 +1,61 @@
 import { useState } from 'react';
 import { ArrowRight, Plus, X, GitMerge, ChevronDown, ChevronUp } from 'lucide-react';
 
+function ModelMappingRow({ row, index, onChangeRow, onRemoveRow, isZh }) {
+  return (
+    <div className="flex items-center space-x-2">
+      <input
+        type="text" placeholder={isZh ? '原模型 (如 gpt-4o)' : 'Source Model (e.g. gpt-4o)'}
+        value={row.from} onChange={(e) => onChangeRow(index, 'from', e.target.value)}
+        className="ui-field ui-field-sm font-mono flex-1"
+      />
+      <ArrowRight className="w-3.5 h-3.5 text-secondary shrink-0" />
+      <input
+        type="text" placeholder={isZh ? '映射模型 (如 deepseek-chat)' : 'Target Model (e.g. deepseek-chat)'}
+        value={row.to} onChange={(e) => onChangeRow(index, 'to', e.target.value)}
+        className="ui-field ui-field-sm font-mono flex-1"
+      />
+      <button
+        type="button" onClick={() => onRemoveRow(index)}
+        className="p-1.5 text-secondary hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+        title={isZh ? '删除该映射' : 'Remove mapping'}
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function ModelMappingBody({ rows, onChangeRow, onRemoveRow, onAddRow, isZh }) {
+  return (
+    <div className="p-3.5 space-y-3 border-t border-light bg-surface">
+      {rows.length === 0 ? (
+        <p className="ui-meta text-center py-2">
+          {isZh ? '暂无映射规则。可将客户端请求模型名（如 gpt-4o）重定向到服务商实际模型名（如 deepseek-chat）' : 'No alias rules configured. Map incoming model names to upstream provider models.'}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((row, index) => (
+            <ModelMappingRow key={index} row={row} index={index} onChangeRow={onChangeRow} onRemoveRow={onRemoveRow} isZh={isZh} />
+          ))}
+        </div>
+      )}
+      <div className="flex items-center justify-between pt-1">
+        <button
+          type="button" onClick={onAddRow}
+          className="text-xs px-3 py-1.5 rounded-xl bg-subtle hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-primary hover:text-emerald-600 dark:hover:text-emerald-400 border border-light transition flex items-center space-x-1 cursor-pointer"
+        >
+          <Plus className="w-3 h-3" />
+          <span>{isZh ? '添加映射规则' : 'Add Mapping Rule'}</span>
+        </button>
+        <span className="ui-meta-sm">
+          {isZh ? '支持 * 通配符，如 dept/*:*' : 'Supports wildcards, e.g. dept/*:*'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' }) {
   const isZh = lang === 'zh';
   const [isOpen, setIsOpen] = useState(rows.length > 0);
@@ -9,15 +64,13 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
     setIsOpen(true);
   };
   const handleRemoveRow = (index) => onChange(rows.filter((_, i) => i !== index));
-  const handleChangeRow = (index, field, value) => onChange(rows.map((row, i) => i === index ? { ...row, [field]: value } : row));
-
-  const configuredCount = rows.filter(r => r.from.trim() && r.to.trim()).length;
+  const handleChangeRow = (index, field, value) => onChange(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  const configuredCount = rows.filter((r) => r.from.trim() && r.to.trim()).length;
 
   return (
     <div className="border border-light rounded-2xl overflow-hidden bg-surface">
       <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        type="button" onClick={() => setIsOpen(!isOpen)}
         className="w-full p-3 bg-subtle/60 flex items-center justify-between text-left hover:bg-subtle transition cursor-pointer"
       >
         <div className="flex items-center space-x-2">
@@ -40,59 +93,8 @@ export default function ModelMappingEditor({ rows = [], onChange, lang = 'zh' })
           {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </div>
       </button>
-
       {isOpen && (
-        <div className="p-3.5 space-y-3 border-t border-light bg-surface">
-          {rows.length === 0 ? (
-            <p className="ui-meta text-center py-2">
-              {isZh ? '暂无映射规则。可将客户端请求模型名（如 gpt-4o）重定向到服务商实际模型名（如 deepseek-chat）' : 'No alias rules configured. Map incoming model names to upstream provider models.'}
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {rows.map((row, index) => (
-                <div key={index} className="flex items-center space-x-2">
-                  <input
-                    type="text"
-                    placeholder={isZh ? "原模型 (如 gpt-4o)" : "Source Model (e.g. gpt-4o)"}
-                    value={row.from}
-                    onChange={(e) => handleChangeRow(index, 'from', e.target.value)}
-                    className="ui-field ui-field-sm font-mono flex-1"
-                  />
-                  <ArrowRight className="w-3.5 h-3.5 text-secondary shrink-0" />
-                  <input
-                    type="text"
-                    placeholder={isZh ? "映射模型 (如 deepseek-chat)" : "Target Model (e.g. deepseek-chat)"}
-                    value={row.to}
-                    onChange={(e) => handleChangeRow(index, 'to', e.target.value)}
-                    className="ui-field ui-field-sm font-mono flex-1"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveRow(index)}
-                    className="p-1.5 text-secondary hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
-                    title={isZh ? "删除该映射" : "Remove mapping"}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-1">
-            <button
-              type="button"
-              onClick={handleAddRow}
-              className="text-xs px-3 py-1.5 rounded-xl bg-subtle hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-primary hover:text-emerald-600 dark:hover:text-emerald-400 border border-light transition flex items-center space-x-1 cursor-pointer"
-            >
-              <Plus className="w-3 h-3" />
-              <span>{isZh ? '添加映射规则' : 'Add Mapping Rule'}</span>
-            </button>
-            <span className="ui-meta-sm">
-              {isZh ? '支持 * 通配符，如 dept/*:*' : 'Supports wildcards, e.g. dept/*:*'}
-            </span>
-          </div>
-        </div>
+        <ModelMappingBody rows={rows} onChangeRow={handleChangeRow} onRemoveRow={handleRemoveRow} onAddRow={handleAddRow} isZh={isZh} />
       )}
     </div>
   );

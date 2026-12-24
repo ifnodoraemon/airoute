@@ -52,22 +52,8 @@ export function extractProbeReply(protocol, data) {
   return data.choices?.[0]?.message?.content;
 }
 
-// Copyable samples contain only placeholders. The live probe never needs the
-// API-key secret: the server resolves the selected ID under the login session.
-export function buildOnboardingSnippets({
-  origin,
-  protocol,
-  model,
-  isZh,
-  apiKey = API_KEY_PLACEHOLDER,
-}) {
-  const snippetProbe = buildOnboardingProbe(protocol, model, isZh, apiKey);
-  const headerFlags = Object.entries(snippetProbe.headers)
-    .map(([name, value]) => `  -H "${name}: ${value}" \\`)
-    .join('\n');
-
-  return {
-    python: `from openai import OpenAI
+function buildPythonSnippet(origin, model, apiKey) {
+  return `from openai import OpenAI
 
 client = OpenAI(
     base_url="${origin}/v1",
@@ -84,8 +70,11 @@ response = client.chat.completions.create(
 
 for chunk in response:
     print(chunk.choices[0].delta.content or "", end="")
-`,
-    typescript: `import OpenAI from "openai";
+`;
+}
+
+function buildTypeScriptSnippet(origin, model, apiKey) {
+  return `import OpenAI from "openai";
 
 const client = new OpenAI({
   baseURL: "${origin}/v1",
@@ -105,12 +94,11 @@ async function main() {
 }
 
 main();
-`,
-    curl: `curl -X POST "${origin}${snippetProbe.path}" \\
-  -H "Content-Type: application/json" \\
-${headerFlags}
-  -d '${JSON.stringify(snippetProbe.body, null, 2)}'`,
-    claude: `import anthropic
+`;
+}
+
+function buildClaudeSnippet(origin, model, apiKey) {
+  return `import anthropic
 
 client = anthropic.Anthropic(
     base_url="${origin}",
@@ -125,6 +113,30 @@ message = client.messages.create(
     ]
 )
 print(message.content[0].text)
-`,
+`;
+}
+
+// Copyable samples contain only placeholders. The live probe never needs the
+// API-key secret: the server resolves the selected ID under the login session.
+export function buildOnboardingSnippets({
+  origin,
+  protocol,
+  model,
+  isZh,
+  apiKey = API_KEY_PLACEHOLDER,
+}) {
+  const snippetProbe = buildOnboardingProbe(protocol, model, isZh, apiKey);
+  const headerFlags = Object.entries(snippetProbe.headers)
+    .map(([name, value]) => `  -H "${name}: ${value}" \\`)
+    .join('\n');
+
+  return {
+    python: buildPythonSnippet(origin, model, apiKey),
+    typescript: buildTypeScriptSnippet(origin, model, apiKey),
+    curl: `curl -X POST "${origin}${snippetProbe.path}" \\
+  -H "Content-Type: application/json" \\
+${headerFlags}
+  -d '${JSON.stringify(snippetProbe.body, null, 2)}'`,
+    claude: buildClaudeSnippet(origin, model, apiKey),
   };
 }

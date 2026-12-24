@@ -2,12 +2,91 @@ import { Key, RefreshCw, Eye, EyeOff, Sparkles, X } from 'lucide-react';
 import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
-export default function UserPasswordModal({
-  discardReset, generateSecurePassword, handleResetPassword, isSelfPasswordReset, isZh, keepEditingReset,
-  lang, requestCloseReset, resetConfirming, resetModalError, resetOldPassword, resetPassword, resetTargetUser,
-  resetting, setResetOldPassword, setResetPassword, setShowResetOldPassPlain, setShowResetPassPlain,
-  showResetOldPassPlain, showResetPassPlain
+function PasswordToggleInput({ value, onChange, placeholder, autoComplete, visible, onToggle, className }) {
+  return (
+    <div className={className}>
+      <input
+        type={visible ? 'text' : 'password'}
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        className="w-full ui-field pl-3 pr-10 text-xs font-mono"
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        className="absolute right-3 top-2.5 text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
+      >
+        {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
+
+function UserPasswordForm({
+  generateSecurePassword, handleResetPassword, isSelfPasswordReset, isZh, requestCloseReset,
+  resetOldPassword, resetPassword, resetting, setResetOldPassword, setResetPassword,
+  setShowResetOldPassPlain, setShowResetPassPlain, showResetOldPassPlain, showResetPassPlain,
 }) {
+  return (
+    <form onSubmit={handleResetPassword} className="space-y-3">
+      {isSelfPasswordReset && (
+        <div>
+          <label className="text-xs font-medium text-primary">
+            {isZh ? '当前登录密码 *' : 'Current Password *'}
+          </label>
+          <PasswordToggleInput
+            className="relative mt-1"
+            value={resetOldPassword}
+            onChange={setResetOldPassword}
+            placeholder={isZh ? '请输入当前登录密码' : 'Enter your current password'}
+            autoComplete="current-password"
+            visible={showResetOldPassPlain}
+            onToggle={() => setShowResetOldPassPlain(!showResetOldPassPlain)}
+          />
+        </div>
+      )}
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs font-medium text-primary">{isZh ? '新密码 *' : 'New Password *'}</label>
+          <button
+            type="button"
+            onClick={() => setResetPassword(generateSecurePassword())}
+            className="text-xs text-brand-active hover:underline flex items-center space-x-1 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{isZh ? '随机生成' : 'Generate'}</span>
+          </button>
+        </div>
+        <PasswordToggleInput
+          className="relative"
+          value={resetPassword}
+          onChange={setResetPassword}
+          placeholder={isZh ? '至少 6 个字符' : 'At least 6 characters'}
+          visible={showResetPassPlain}
+          onToggle={() => setShowResetPassPlain(!showResetPassPlain)}
+        />
+      </div>
+
+      <div className="pt-2 flex items-center justify-end space-x-2">
+        <button type="button" onClick={() => requestCloseReset()} className="ui-btn-secondary ui-btn-sm">
+          {isZh ? '取消' : 'Cancel'}
+        </button>
+        <button type="submit" disabled={resetting} className="ui-btn-primary ui-btn-sm disabled:opacity-50">
+          {resetting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <span>{isZh ? '确认重置' : 'Reset Password'}</span>}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function UserPasswordModal(props) {
+  const {
+    discardReset, isSelfPasswordReset, isZh, keepEditingReset, lang, requestCloseReset,
+    resetConfirming, resetModalError, resetTargetUser,
+  } = props;
   useModalA11y(true, () => requestCloseReset());
   return (
     <div
@@ -20,12 +99,7 @@ export default function UserPasswordModal({
             <Key className="w-5 h-5 text-brand-active" />
             <h3 id="user-password-modal-title-1" className="font-semibold text-base text-primary">{isZh ? '重置用户密码' : 'Reset User Password'}</h3>
           </div>
-          <button
-            type="button"
-            onClick={() => requestCloseReset()}
-            aria-label={isZh ? '关闭' : 'Close'}
-            className="ui-icon-btn"
-          >
+          <button type="button" onClick={() => requestCloseReset()} aria-label={isZh ? '关闭' : 'Close'} className="ui-icon-btn">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -49,80 +123,7 @@ export default function UserPasswordModal({
           </div>
         )}
 
-        <form onSubmit={handleResetPassword} className="space-y-3">
-          {isSelfPasswordReset && (
-            <div>
-              <label className="text-xs font-medium text-primary">
-                {isZh ? '当前登录密码 *' : 'Current Password *'}
-              </label>
-              <div className="relative mt-1">
-                <input
-                  type={showResetOldPassPlain ? 'text' : 'password'}
-                  required
-                  value={resetOldPassword}
-                  onChange={(e) => setResetOldPassword(e.target.value)}
-                  placeholder={isZh ? '请输入当前登录密码' : 'Enter your current password'}
-                  autoComplete="current-password"
-                  className="w-full ui-field pl-3 pr-10 text-xs font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowResetOldPassPlain(!showResetOldPassPlain)}
-                  className="absolute right-3 top-2.5 text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
-                >
-                  {showResetOldPassPlain ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-          )}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-medium text-primary">{isZh ? '新密码 *' : 'New Password *'}</label>
-              <button
-                type="button"
-                onClick={() => setResetPassword(generateSecurePassword())}
-                className="text-xs text-brand-active hover:underline flex items-center space-x-1 cursor-pointer"
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>{isZh ? '随机生成' : 'Generate'}</span>
-              </button>
-            </div>
-            <div className="relative">
-              <input
-                type={showResetPassPlain ? 'text' : 'password'}
-                required
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-                placeholder={isZh ? '至少 6 个字符' : 'At least 6 characters'}
-                className="w-full ui-field pl-3 pr-10 text-xs font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowResetPassPlain(!showResetPassPlain)}
-                className="absolute right-3 top-2.5 text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
-              >
-                {showResetPassPlain ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-2 flex items-center justify-end space-x-2">
-            <button
-              type="button"
-              onClick={() => requestCloseReset()}
-              className="ui-btn-secondary ui-btn-sm"
-            >
-              {isZh ? '取消' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={resetting}
-              className="ui-btn-primary ui-btn-sm disabled:opacity-50"
-            >
-              {resetting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <span>{isZh ? '确认重置' : 'Reset Password'}</span>}
-            </button>
-          </div>
-        </form>
+        <UserPasswordForm {...props} />
 
         <DiscardChangesDialog
           open={resetConfirming}

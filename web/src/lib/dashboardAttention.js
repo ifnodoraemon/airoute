@@ -1,15 +1,25 @@
 import { Server, AlertTriangle, AlertCircle, Flame } from 'lucide-react';
 import { attentionScopeLabel } from './dashboardAttentionSummary';
 
-export default function buildDashboardAttention({
-  adminUser, attention, channels, isZh, onNavigateToErrors, setCurrentTab,
-  setShowChannelModal
+const ATTENTION_TONES = {
+  danger: {
+    card: 'border-rose-200/80 dark:border-rose-900/60 border-l-rose-500 bg-rose-50/50 dark:bg-rose-950/20',
+    icon: 'text-rose-500 dark:text-rose-400',
+    title: 'text-rose-900 dark:text-rose-100'
+  },
+  warn: {
+    card: 'border-amber-200/80 dark:border-amber-900/60 border-l-amber-500 bg-amber-50/50 dark:bg-amber-950/20',
+    icon: 'text-amber-500 dark:text-amber-400',
+    title: 'text-amber-900 dark:text-amber-100'
+  }
+};
+
+function buildChannelAttentionItems({
+  adminUser, attention, channels, isZh, setCurrentTab, setShowChannelModal
 }) {
-  const attentionItems = [];
-  const scope = attentionScopeLabel(attention.scope, attention.timeframe, isZh);
-  const codeScope = attentionScopeLabel(attention.codeScope, attention.timeframe, isZh);
+  const items = [];
   if (channels.length === 0) {
-    attentionItems.push({
+    items.push({
       key: 'no-channels',
       tone: 'danger',
       icon: AlertTriangle,
@@ -20,7 +30,7 @@ export default function buildDashboardAttention({
     });
   }
   if (attention.tripped > 0) {
-    attentionItems.push({
+    items.push({
       key: 'breaker',
       tone: 'danger',
       icon: Flame,
@@ -31,7 +41,7 @@ export default function buildDashboardAttention({
     });
   }
   if (attention.disabled > 0) {
-    attentionItems.push({
+    items.push({
       key: 'disabled',
       tone: 'warn',
       icon: Server,
@@ -41,6 +51,14 @@ export default function buildDashboardAttention({
       onAction: () => setCurrentTab?.('channels')
     });
   }
+  return items;
+}
+
+function buildTrafficAttentionItems({ attention, isZh, onNavigateToErrors, setCurrentTab }) {
+  const items = [];
+  const scope = attentionScopeLabel(attention.scope, attention.timeframe, isZh);
+  const codeScope = attentionScopeLabel(attention.codeScope, attention.timeframe, isZh);
+  const viewLogs = () => (onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs'));
   // Error codes, clustered. The histogram was computed and never rendered, so the
   // operator could see that requests failed but not with what status.
   const errorCodeEntries = Object.entries(attention.errorCountByCode)
@@ -48,7 +66,7 @@ export default function buildDashboardAttention({
     .sort((a, b) => b.count - a.count);
   if (errorCodeEntries.length > 0) {
     const top = errorCodeEntries.slice(0, 3);
-    attentionItems.push({
+    items.push({
       key: 'error-codes',
       tone: 'warn',
       icon: AlertTriangle,
@@ -59,12 +77,11 @@ export default function buildDashboardAttention({
         ? `覆盖${codeScope}，共 ${errorCodeEntries.length} 种失败状态码。`
         : `Covers ${codeScope} across ${errorCodeEntries.length} failure status codes.`,
       actionLabel: isZh ? '查看日志' : 'View logs',
-      onAction: () => onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs')
+      onAction: viewLogs
     });
   }
-
   if (attention.failed > 0) {
-    attentionItems.push({
+    items.push({
       key: 'failures',
       tone: 'warn',
       icon: AlertCircle,
@@ -73,34 +90,29 @@ export default function buildDashboardAttention({
         : `${attention.failed} of ${attention.recentTotal} requests failed`,
       detail: isZh ? `统计覆盖${scope}，点击查看异常记录。` : `Counts cover ${scope}. View failed requests.`,
       actionLabel: isZh ? '查看日志' : 'View logs',
-      onAction: () => onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs')
+      onAction: viewLogs
     });
   }
-
   if (attention.rateLimited > 0) {
     const rateScope = attentionScopeLabel(attention.rateLimitScope, attention.timeframe, isZh);
-    attentionItems.push({
+    items.push({
       key: 'rate-limits', tone: 'warn', icon: AlertTriangle,
       title: isZh ? `${attention.rateLimited} 条请求触发限流` : `${attention.rateLimited} requests rate limited`,
       detail: isZh ? `覆盖${rateScope}的 HTTP 429 响应。` : `HTTP 429 responses across ${rateScope}.`,
       actionLabel: isZh ? '查看日志' : 'View logs',
-      onAction: () => onNavigateToErrors ? onNavigateToErrors() : setCurrentTab?.('logs'),
+      onAction: viewLogs,
     });
   }
+  return items;
+}
 
-  const attentionTones = {
-    danger: {
-      card: 'border-rose-200/80 dark:border-rose-900/60 border-l-rose-500 bg-rose-50/50 dark:bg-rose-950/20',
-      icon: 'text-rose-500 dark:text-rose-400',
-      title: 'text-rose-900 dark:text-rose-100'
-    },
-    warn: {
-      card: 'border-amber-200/80 dark:border-amber-900/60 border-l-amber-500 bg-amber-50/50 dark:bg-amber-950/20',
-      icon: 'text-amber-500 dark:text-amber-400',
-      title: 'text-amber-900 dark:text-amber-100'
-    }
-  };
-  return {
-    attentionItems, attentionTones
-  };
+export default function buildDashboardAttention({
+  adminUser, attention, channels, isZh, onNavigateToErrors, setCurrentTab,
+  setShowChannelModal
+}) {
+  const attentionItems = [
+    ...buildChannelAttentionItems({ adminUser, attention, channels, isZh, setCurrentTab, setShowChannelModal }),
+    ...buildTrafficAttentionItems({ attention, isZh, onNavigateToErrors, setCurrentTab }),
+  ];
+  return { attentionItems, attentionTones: ATTENTION_TONES };
 }

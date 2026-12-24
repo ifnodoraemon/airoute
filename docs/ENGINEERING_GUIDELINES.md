@@ -213,7 +213,7 @@ sha256sum -c <<< "$(sha256sum file.go)"
 
 JSX 中的标识符引用由 `react/jsx-uses-vars` 识别。缺少该规则会让每个仅用于渲染的组件都被误报为未使用变量（曾产生 448 条误报）。
 
-前端函数长度与 Go 侧一样采用只收紧不放松的 ratchet：`web/eslint.config.js` 对 `src/**/*.{js,jsx}` 启用 `max-lines-per-function`（上限 60，忽略空行与注释；测试文件除外），历史存量记录在 `web/eslint.function-baseline.js`，只允许缩小或删除条目。
+前端函数长度与 Go 侧保持完全一致：`web/eslint.config.js` 对所有非测试文件 `src/**/*.{js,jsx}` 统一强制执行 `max-lines`（上限 300）与 `max-lines-per-function`（上限 60，忽略空行与注释），历史存量基线豁免文件已彻底清零并移除。
 
 ### 5.6 并发与数据竞争
 

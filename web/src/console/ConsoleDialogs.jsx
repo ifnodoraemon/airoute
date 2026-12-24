@@ -4,28 +4,21 @@ import { Suspense } from 'react';
 import { apiFetch } from '../api/client';
 import { inferClientModality } from '../lib/modelModality';
 
-export default function ConsoleDialogs() {
+function ConsoleChannelKeyDialogs({ ctx }) {
   const {
-  accountModalTab, adminUser, applyPreset, channels, copilotInitialQuery, copyToClipboard, createdKey,
-  editingAnnouncementId, editingChannelId, groupMultipliers, handleCreateChannel, handleCreateKey,
-  handleLogout, handleOpenCreateKey, handleProbeChannel, keys, lang, logs, modelRoutes, models,
-  newChannel, newKey, openCreateChannel, prices, pricingGroups, probeAlert, probing, resetOffset,
-  resetWorkspaceState, setAnnouncementRefreshKey, setCopilotInitialQuery, setCurrentTab, setLogFilters, setNewChannel, setNewKey,
-  setPlayModality, setPlayModel, setShowAccountModal, setShowAiCopilot, setShowAnnouncementModal,
-  setShowChannelModal, setShowCommandPalette, setShowKeyModal, setShowNotificationCompose,
-  setShowOnboardingModal, setShowTopologyModal, setTraceSnapshotId, setViewMode, showAccountModal,
-  showAiCopilot, showAnnouncementModal, showChannelModal, showCommandPalette, showKeyModal,
-  showNotificationCompose, showOnboardingModal, showToast, showTopologyModal, signOutLocal, stats, submittingChannel,
-  submittingKey, t, thinkingCapabilities, toggleLang, toggleProtocol, traceSnapshotId
-} = useConsoleContext();
+    adminUser, applyPreset, channels, copyToClipboard, createdKey, editingChannelId,
+    groupMultipliers, handleCreateChannel, handleCreateKey, handleProbeChannel, lang,
+    newChannel, newKey, pricingGroups, probeAlert, probing, setNewChannel, setNewKey,
+    setShowChannelModal, setShowKeyModal, showChannelModal, showKeyModal, submittingChannel,
+    submittingKey, t, toggleProtocol,
+  } = ctx;
+  const activeChannel = channels.find(channel => channel.id === editingChannelId);
   return (
     <>
-    <Suspense fallback={null}>
-      {/* Modal: New Provider with Smart Auto-Probe */}
       {showChannelModal && (
         <ChannelModal
           resolvedCapabilities={channels.find(channel => channel.id === editingChannelId && channel.type === newChannel.type)?.thinking_capabilities || {}}
-          upstreamModels={channels.find(channel => channel.id === editingChannelId)?.upstream_models || []}
+          upstreamModels={activeChannel?.upstream_models || []}
           isOpen={showChannelModal}
           onClose={() => setShowChannelModal(false)}
           editingChannelId={editingChannelId}
@@ -41,8 +34,6 @@ export default function ConsoleDialogs() {
           lang={lang}
         />
       )}
-
-      {/* Modal: New API Key */}
       {showKeyModal && (
         <KeyModal
           isOpen={showKeyModal}
@@ -60,8 +51,18 @@ export default function ConsoleDialogs() {
           t={t}
         />
       )}
+    </>
+  );
+}
 
-      {/* Account & Security Modal */}
+function ConsoleAccountOnboardingDialogs({ ctx }) {
+  const {
+    accountModalTab, adminUser, handleOpenCreateKey, keys, lang, models, resetWorkspaceState,
+    setCurrentTab, setPlayModel, setShowAccountModal, setShowOnboardingModal, setViewMode,
+    showAccountModal, showOnboardingModal, showToast, signOutLocal,
+  } = ctx;
+  return (
+    <>
       {showAccountModal && (
         <AccountManageModal
           isOpen={showAccountModal}
@@ -78,30 +79,29 @@ export default function ConsoleDialogs() {
           }}
         />
       )}
-
-      {/* The login dialog is rendered by the landing and status views only: the
-          session-expiry transition switches to the landing view before it asks
-          for credentials, so a copy here could never render and had already
-          drifted (it was missing the workspace teardown). */}
-
-      {/* 3-Step Guided Developer Onboarding Modal */}
       {showOnboardingModal && (
         <OnboardingModal
           isOpen={showOnboardingModal}
           onClose={() => setShowOnboardingModal(false)}
           keys={keys}
           models={models}
-          onNavigateToPlayground={(m) => {
-            setPlayModel(m);
-            setCurrentTab('playground');
-          }}
+          onNavigateToPlayground={(m) => { setPlayModel(m); setCurrentTab('playground'); }}
           onCreateKey={() => { setShowOnboardingModal(false); setCurrentTab('keys'); handleOpenCreateKey(); }}
           showToast={showToast}
           lang={lang}
         />
       )}
+    </>
+  );
+}
 
-      {/* Visual Routing Topology & Failover Modal */}
+function ConsoleTraceTopologyDialogs({ ctx }) {
+  const {
+    adminUser, lang, resetOffset, setCurrentTab, setLogFilters, setShowTopologyModal,
+    setTraceSnapshotId, showTopologyModal, traceSnapshotId,
+  } = ctx;
+  return (
+    <>
       {showTopologyModal && adminUser?.role === 'admin' && (
         <VisualTopologyModal
           isOpen={showTopologyModal && adminUser?.role === 'admin'}
@@ -116,8 +116,6 @@ export default function ConsoleDialogs() {
           lang={lang}
         />
       )}
-
-      {/* Redacted request/response snapshots for a trace id */}
       {traceSnapshotId && (
         <TraceSnapshotModal
           isOpen={!!traceSnapshotId}
@@ -128,8 +126,20 @@ export default function ConsoleDialogs() {
           adminFetch={apiFetch}
         />
       )}
+    </>
+  );
+}
 
-      {/* System Announcement Publish Modal */}
+function ConsoleCommsCommandDialogs({ ctx }) {
+  const {
+    adminUser, editingAnnouncementId, handleLogout, handleOpenCreateKey, lang, modelRoutes,
+    models, openCreateChannel, setAnnouncementRefreshKey, setCopilotInitialQuery, setCurrentTab,
+    setPlayModality, setPlayModel, setShowAiCopilot, setShowAnnouncementModal,
+    setShowCommandPalette, setShowNotificationCompose, setViewMode, showAnnouncementModal,
+    showCommandPalette, showNotificationCompose, showToast, toggleLang,
+  } = ctx;
+  return (
+    <>
       {showAnnouncementModal && adminUser?.role === 'admin' && (
         <AnnouncementModal
           isOpen={showAnnouncementModal}
@@ -141,7 +151,6 @@ export default function ConsoleDialogs() {
           onPublished={() => setAnnouncementRefreshKey(key => key + 1)}
         />
       )}
-
       {showNotificationCompose && adminUser?.role === 'admin' && (
         <NotificationComposeModal
           onClose={() => setShowNotificationCompose(false)}
@@ -150,8 +159,6 @@ export default function ConsoleDialogs() {
           lang={lang}
         />
       )}
-
-      {/* Global Command Palette (Cmd+K) */}
       {showCommandPalette && (
         <CommandPalette
           isOpen={showCommandPalette}
@@ -170,17 +177,21 @@ export default function ConsoleDialogs() {
           lang={lang}
           onLogout={handleLogout}
           showToast={showToast}
-          onOpenCopilotWithQuery={(q) => {
-            setCopilotInitialQuery(q || '');
-            setShowAiCopilot(true);
-          }}
+          onOpenCopilotWithQuery={(q) => { setCopilotInitialQuery(q || ''); setShowAiCopilot(true); }}
         />
       )}
-    </Suspense>
+    </>
+  );
+}
 
-    {/* Isolated Suspense boundary so Copilot chunk loading never blocks other modals */}
+function ConsoleCopilotSlot({ ctx }) {
+  const {
+    channels, copilotInitialQuery, handleOpenCreateKey, keys, lang, logs, modelRoutes, models,
+    prices, setCopilotInitialQuery, setCurrentTab, setShowAiCopilot, setViewMode, showAiCopilot,
+    showToast, stats, thinkingCapabilities,
+  } = ctx;
+  return (
     <Suspense fallback={null}>
-      {/* Airoute AI Copilot (Cmd+J / Floating Omnibar) */}
       <AiCopilot
         thinkingCapabilities={thinkingCapabilities}
         onCreateKey={handleOpenCreateKey}
@@ -197,13 +208,27 @@ export default function ConsoleDialogs() {
         prices={prices}
         stats={stats}
         lang={lang}
-
         showToast={showToast}
         adminFetch={apiFetch}
         initialQuery={copilotInitialQuery}
         onClearInitialQuery={() => setCopilotInitialQuery('')}
       />
     </Suspense>
+  );
+}
+
+export default function ConsoleDialogs() {
+  const ctx = useConsoleContext();
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ConsoleChannelKeyDialogs ctx={ctx} />
+        <ConsoleAccountOnboardingDialogs ctx={ctx} />
+        <ConsoleTraceTopologyDialogs ctx={ctx} />
+        <ConsoleCommsCommandDialogs ctx={ctx} />
+      </Suspense>
+      {/* Isolated Suspense boundary so Copilot chunk loading never blocks other modals */}
+      <ConsoleCopilotSlot ctx={ctx} />
     </>
   );
 }

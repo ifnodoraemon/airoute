@@ -3,13 +3,7 @@ import { useEffect, useRef } from 'react';
 const CONSOLE_POLL_MS = 15000;
 const REFRESH_ON_ENTER_TABS = new Set(['channels', 'routes', 'pricing', 'keys']);
 
-export default function useConsoleLogPolling({
-  adminToken, currentTab, fetchData, fetchLogs, fetchRecentLogs, goToOffset, logFilters, logPageNumber,
-  logPageSize, logs, restoringSession, setLogFilters, viewMode
-}) {
-  const currentTabRef = useRef(currentTab);
-  currentTabRef.current = currentTab;
-
+function useConsolePollEffect({ adminToken, currentTabRef, fetchData, fetchRecentLogs, restoringSession, viewMode }) {
   useEffect(() => {
     if (restoringSession || !adminToken || viewMode !== 'console') return undefined;
     fetchData();
@@ -38,8 +32,10 @@ export default function useConsoleLogPolling({
         document.removeEventListener('visibilitychange', onVisibility);
       }
     };
-  }, [adminToken, viewMode, fetchData, fetchRecentLogs, restoringSession]);
+  }, [adminToken, currentTabRef, viewMode, fetchData, fetchRecentLogs, restoringSession]);
+}
 
+function useTabEnterRefreshEffect({ adminToken, currentTab, fetchData, restoringSession, viewMode }) {
   const prevTabRef = useRef(null);
   useEffect(() => {
     if (restoringSession || !adminToken || viewMode !== 'console') {
@@ -52,14 +48,19 @@ export default function useConsoleLogPolling({
       fetchData(undefined, { background: true, tab: currentTab });
     }
   }, [adminToken, currentTab, fetchData, restoringSession, viewMode]);
+}
 
-  // One owner for filter-driven loads on the logs tab. Debouncing also prevents
-  // a click and several effects from issuing competing copies of the same query.
-  //
-  // The page cursor is URL state (`logs.page`). A filter change resets to page 1,
-  // paging itself is handled by handleLogPageChange (which fetches directly), and
-  // returning to the tab keeps the page the link points at — so the effect stays
-  // silent when only the cursor moved.
+// One owner for filter-driven loads on the logs tab. Debouncing also prevents
+// a click and several effects from issuing competing copies of the same query.
+//
+// The page cursor is URL state (`logs.page`). A filter change resets to page 1,
+// paging itself is handled by handleLogPageChange (which fetches directly), and
+// returning to the tab keeps the page the link points at — so the effect stays
+// silent when only the cursor moved.
+function useLogsFilterLoadEffect({
+  adminToken, currentTab, fetchLogs, goToOffset, logFilters, logPageNumber,
+  logPageSize, restoringSession, setLogFilters, viewMode,
+}) {
   const logFilterSignatureRef = useRef('');
   const logsTabActiveRef = useRef(false);
   useEffect(() => {
@@ -100,6 +101,21 @@ export default function useConsoleLogPolling({
     }, 350);
     return () => clearTimeout(timer);
   }, [logFilters, currentTab, viewMode, fetchLogs, goToOffset, restoringSession, adminToken, logPageNumber, logPageSize, setLogFilters]);
+}
+
+export default function useConsoleLogPolling({
+  adminToken, currentTab, fetchData, fetchLogs, fetchRecentLogs, goToOffset, logFilters, logPageNumber,
+  logPageSize, logs, restoringSession, setLogFilters, viewMode,
+}) {
+  const currentTabRef = useRef(currentTab);
+  currentTabRef.current = currentTab;
+
+  useConsolePollEffect({ adminToken, currentTabRef, fetchData, fetchRecentLogs, restoringSession, viewMode });
+  useTabEnterRefreshEffect({ adminToken, currentTab, fetchData, restoringSession, viewMode });
+  useLogsFilterLoadEffect({
+    adminToken, currentTab, fetchLogs, goToOffset, logFilters, logPageNumber,
+    logPageSize, restoringSession, setLogFilters, viewMode,
+  });
 
   // Server-side pagination for audit logs (offset-based, page size above).
   const handleLogPageChange = (newOffset) => {
@@ -110,27 +126,11 @@ export default function useConsoleLogPolling({
     if (String(nextPage) !== logFilters.page) setLogFilters({ page: String(nextPage) });
   };
 
-  // Batch Log Operations
-
-  // Batch Key Operations
-
-  // Batch Channel Operations
-
-  // `overrideIds` lets a single row act on itself (ChannelsView passes
-  // [ch.id]); without it the batch handler only looked at the checkbox
-  // selection, so a single-row toggle either did nothing or changed a
-  // different, unrelated set of channels.
-
-  // Handle Key Modal Opening. Credentials are always generated server-side
-  // with crypto/rand; the browser never invents an authentication secret.
-
-  // Handle Key Creation
-
   // The server already applied keyword/facet filters, so the page is exactly the
   // result set. Re-filtering here would be wrong (it would hide rows the server
   // matched on fields the client does not check, e.g. error_message).
   const filteredLogs = logs;
   return {
-    filteredLogs, handleLogPageChange
+    filteredLogs, handleLogPageChange,
   };
 }

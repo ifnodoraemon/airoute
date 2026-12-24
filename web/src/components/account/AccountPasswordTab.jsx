@@ -31,6 +31,19 @@ function PasswordField({ id, label, value, onChange, placeholder, minLength, vis
   );
 }
 
+function PasswordActions({ loading, onCancel, isZh }) {
+  return (
+    <div className="pt-2 flex justify-end space-x-3">
+      <button type="button" onClick={onCancel} className="ui-btn-ghost">
+        {isZh ? '取消' : 'Cancel'}
+      </button>
+      <button type="submit" disabled={loading} className="ui-btn-primary">
+        {loading ? (isZh ? '正在更新...' : 'Saving...') : (isZh ? '保存新密码' : 'Save New Password')}
+      </button>
+    </div>
+  );
+}
+
 export default function AccountPasswordTab({
   oldPassword,
   setOldPassword,
@@ -91,14 +104,7 @@ export default function AccountPasswordTab({
         visible={false}
       />
 
-      <div className="pt-2 flex justify-end space-x-3">
-        <button type="button" onClick={onCancel} className="ui-btn-ghost">
-          {isZh ? '取消' : 'Cancel'}
-        </button>
-        <button type="submit" disabled={loading} className="ui-btn-primary">
-          {loading ? (isZh ? '正在更新...' : 'Saving...') : (isZh ? '保存新密码' : 'Save New Password')}
-        </button>
-      </div>
+      <PasswordActions loading={loading} onCancel={onCancel} isZh={isZh} />
     </form>
   );
 }

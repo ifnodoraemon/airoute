@@ -8,6 +8,7 @@ import { getStoredUser } from '../api/session';
 import { inferClientModality } from '../lib/modelModality';
 
 const SKIPPED = Object.freeze({ skipped: true });
+const DEFAULT_GROUP_MULTIPLIERS = { default: 1.0, vip: 0.8, enterprise: 1.5 };
 
 export function endpointsForBackgroundTab(tab, isAdminSession) {
   switch (tab) {
@@ -50,22 +51,7 @@ function resolveChatModels(allModels, routes) {
   return allModels.filter((m) => inferClientModality(m) === 'chat');
 }
 
-export function useConsoleData({ adminUser }) {
-  const [channels, setChannels] = useState([]);
-  const [keys, setKeys] = useState([]);
-  const [stats, setStats] = useState({});
-  const [prices, setPrices] = useState([]);
-  const [pricingGroups, setPricingGroups] = useState(['default']);
-  const [groupMultipliers, setGroupMultipliers] = useState({ default: 1.0, vip: 0.8, enterprise: 1.5 });
-  const [modelRoutes, setModelRoutes] = useState([]);
-  const [models, setModels] = useState([]);
-  const [thinkingCapabilities, setThinkingCapabilities] = useState({});
-  const [playModel, setPlayModel] = useState('');
-  const [connection, setConnection] = useState({ ok: true, lastUpdated: null, offline: false });
-
-  const modelRoutesRef = useRef([]);
-  useEffect(() => { modelRoutesRef.current = modelRoutes; }, [modelRoutes]);
-
+function useOnlineConnection(setConnection) {
   useEffect(() => {
     const update = () => setConnection((prev) => ({ ...prev, offline: !navigator.onLine }));
     window.addEventListener('online', update);
@@ -74,81 +60,104 @@ export function useConsoleData({ adminUser }) {
       window.removeEventListener('online', update);
       window.removeEventListener('offline', update);
     };
-  }, []);
+  }, [setConnection]);
+}
 
+function applyConsoleResults([chRes, keyRes, statsRes, mRes, routesRes, pricingRes], setters, modelRoutesRef) {
+  if (!chRes.skipped && chRes.code === 0) setters.setChannels(chRes.data || []);
+  if (!keyRes.skipped && keyRes.code === 0) setters.setKeys(keyRes.data || []);
+  if (!statsRes.skipped && statsRes.code === 0) setters.setStats(statsRes.data || {});
+  applyPricingPayload(pricingRes, setters.setPrices, setters.setGroupMultipliers, setters.setPricingGroups);
+  const nextRoutes = !routesRes.skipped && routesRes.code === 0 ? (routesRes.data || []) : modelRoutesRef.current;
+  if (!routesRes.skipped && routesRes.code === 0) setters.setModelRoutes(nextRoutes);
+  if (!mRes.skipped && mRes.code === 0 && Array.isArray(mRes.data)) {
+    setters.setModels(mRes.data);
+    setters.setThinkingCapabilities(mRes.thinking || {});
+    const effChat = resolveChatModels(mRes.data, nextRoutes);
+    setters.setPlayModel((prev) => (prev && effChat.includes(prev) ? prev : (effChat[0] || '')));
+  }
+}
+
+async function fetchConsoleScope(scope, getJSON) {
+  return Promise.all([
+    scope.channels ? getJSON('/api/v1/admin/channels') : Promise.resolve(SKIPPED),
+    scope.keys ? getJSON('/api/v1/admin/keys') : Promise.resolve(SKIPPED),
+    scope.stats ? getJSON('/api/v1/admin/stats/overview') : Promise.resolve(SKIPPED),
+    scope.models ? getJSON('/api/v1/admin/models') : Promise.resolve(SKIPPED),
+    scope.routes ? getJSON('/api/v1/admin/models/routes') : Promise.resolve(SKIPPED),
+    scope.pricing ? getJSON('/api/v1/admin/pricing') : Promise.resolve(SKIPPED),
+  ]);
+}
+
+async function loadConsoleRefresh({ adminUserRef, generationRef, modelRoutesRef, options, overrideToken, requestSeqRef, setters }) {
+  const opts = overrideToken ? { token: overrideToken } : {};
+  const generation = generationRef.current;
+  const seq = ++requestSeqRef.current;
+  const isCurrent = () => seq === requestSeqRef.current && generation === generationRef.current;
+  let failed = false;
+  const getJSON = (url) =>
+    apiFetch(url, opts)
+      .then((r) => {
+        if (r.status >= 500) failed = true;
+        return r.json();
+      })
+      .catch(() => {
+        failed = true;
+        return { code: 1 };
+      });
+
+  try {
+    const role = adminUserRef.current?.role || getStoredUser()?.role;
+    const isAdminSession = role === 'admin';
+    const scope = options?.background
+      ? endpointsForBackgroundTab(options.tab, isAdminSession)
+      : { channels: isAdminSession, keys: true, stats: true, models: true, routes: isAdminSession, pricing: true };
+    const results = await fetchConsoleScope(scope, getJSON);
+    if (!isCurrent()) return false;
+    applyConsoleResults(results, setters, modelRoutesRef);
+  } catch (e) {
+    failed = true;
+    console.error('Fetch data failed:', e);
+  }
+  setters.setConnection({ ok: !failed, lastUpdated: Date.now(), offline: !navigator.onLine });
+  return !failed;
+}
+
+export function useConsoleData({ adminUser }) {
+  const [channels, setChannels] = useState([]);
+  const [keys, setKeys] = useState([]);
+  const [stats, setStats] = useState({});
+  const [prices, setPrices] = useState([]);
+  const [pricingGroups, setPricingGroups] = useState(['default']);
+  const [groupMultipliers, setGroupMultipliers] = useState(DEFAULT_GROUP_MULTIPLIERS);
+  const [modelRoutes, setModelRoutes] = useState([]);
+  const [models, setModels] = useState([]);
+  const [thinkingCapabilities, setThinkingCapabilities] = useState({});
+  const [playModel, setPlayModel] = useState('');
+  const [connection, setConnection] = useState({ ok: true, lastUpdated: null, offline: false });
+
+  const modelRoutesRef = useRef([]);
   const adminUserRef = useRef(adminUser);
-  useEffect(() => { adminUserRef.current = adminUser; }, [adminUser]);
-
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
+  useEffect(() => { modelRoutesRef.current = modelRoutes; }, [modelRoutes]);
+  useEffect(() => { adminUserRef.current = adminUser; }, [adminUser]);
+  useOnlineConnection(setConnection);
 
   const reset = useCallback(() => {
     generationRef.current += 1;
-    setChannels([]);
-    setKeys([]);
-    setStats({});
-    setPrices([]);
-    setPricingGroups(['default']);
-    setGroupMultipliers({ default: 1.0, vip: 0.8, enterprise: 1.5 });
-    setModelRoutes([]);
-    setModels([]);
-    setThinkingCapabilities({});
-    setPlayModel('');
+    setChannels([]); setKeys([]); setStats({}); setPrices([]);
+    setPricingGroups(['default']); setGroupMultipliers(DEFAULT_GROUP_MULTIPLIERS);
+    setModelRoutes([]); setModels([]); setThinkingCapabilities({}); setPlayModel('');
   }, []);
 
-  const refresh = useCallback(async (overrideToken, options = {}) => {
-    const opts = overrideToken ? { token: overrideToken } : {};
-    const generation = generationRef.current;
-    const seq = ++requestSeqRef.current;
-    const isCurrent = () => seq === requestSeqRef.current && generation === generationRef.current;
-    let failed = false;
-    const getJSON = (url) =>
-      apiFetch(url, opts)
-        .then((r) => {
-          if (r.status >= 500) failed = true;
-          return r.json();
-        })
-        .catch(() => {
-          failed = true;
-          return { code: 1 };
-        });
-
-    try {
-      const role = adminUserRef.current?.role || getStoredUser()?.role;
-      const isAdminSession = role === 'admin';
-      const scope = options?.background
-        ? endpointsForBackgroundTab(options.tab, isAdminSession)
-        : { channels: isAdminSession, keys: true, stats: true, models: true, routes: isAdminSession, pricing: true };
-
-      const [chRes, keyRes, statsRes, mRes, routesRes, pricingRes] = await Promise.all([
-        scope.channels ? getJSON('/api/v1/admin/channels') : Promise.resolve(SKIPPED),
-        scope.keys ? getJSON('/api/v1/admin/keys') : Promise.resolve(SKIPPED),
-        scope.stats ? getJSON('/api/v1/admin/stats/overview') : Promise.resolve(SKIPPED),
-        scope.models ? getJSON('/api/v1/admin/models') : Promise.resolve(SKIPPED),
-        scope.routes ? getJSON('/api/v1/admin/models/routes') : Promise.resolve(SKIPPED),
-        scope.pricing ? getJSON('/api/v1/admin/pricing') : Promise.resolve(SKIPPED),
-      ]);
-      if (!isCurrent()) return false;
-
-      if (!chRes.skipped && chRes.code === 0) setChannels(chRes.data || []);
-      if (!keyRes.skipped && keyRes.code === 0) setKeys(keyRes.data || []);
-      if (!statsRes.skipped && statsRes.code === 0) setStats(statsRes.data || {});
-      applyPricingPayload(pricingRes, setPrices, setGroupMultipliers, setPricingGroups);
-      const nextRoutes = !routesRes.skipped && routesRes.code === 0 ? (routesRes.data || []) : modelRoutesRef.current;
-      if (!routesRes.skipped && routesRes.code === 0) setModelRoutes(nextRoutes);
-      if (!mRes.skipped && mRes.code === 0 && Array.isArray(mRes.data)) {
-        setModels(mRes.data);
-        setThinkingCapabilities(mRes.thinking || {});
-        const effChat = resolveChatModels(mRes.data, nextRoutes);
-        setPlayModel((prev) => (prev && effChat.includes(prev) ? prev : (effChat[0] || '')));
-      }
-    } catch (e) {
-      failed = true;
-      console.error('Fetch data failed:', e);
-    }
-    setConnection({ ok: !failed, lastUpdated: Date.now(), offline: !navigator.onLine });
-    return !failed;
-  }, []);
+  const refresh = useCallback(async (overrideToken, options = {}) => loadConsoleRefresh({
+    adminUserRef, generationRef, modelRoutesRef, options, overrideToken, requestSeqRef,
+    setters: {
+      setChannels, setKeys, setStats, setPrices, setGroupMultipliers,
+      setPricingGroups, setModelRoutes, setModels, setThinkingCapabilities, setPlayModel, setConnection,
+    },
+  }), []);
 
   return {
     channels, keys, stats, prices, pricingGroups, groupMultipliers, setGroupMultipliers,

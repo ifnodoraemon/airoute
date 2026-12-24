@@ -9,9 +9,8 @@ const CHIP_TONES = {
   amber: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30',
 };
 
-export default function LogsActiveFiltersBar({
+function buildFacetChips({
   isZh,
-  totalActiveFilterCount,
   modelFilter,
   setModelFilter,
   channelFilter,
@@ -22,23 +21,8 @@ export default function LogsActiveFiltersBar({
   setCacheFilter,
   latencyFilter,
   setLatencyFilter,
-  timeRange,
-  setTimeRange,
-  logFilter,
-  setLogFilter,
-  sessionFilter,
-  correlationType = 'session_id',
-  setSessionFilter,
-  onResetFilters,
 }) {
-  const timeRangeLabels = {
-    '1h': isZh ? '近 1 小时' : 'Last 1h',
-    today: isZh ? '今天' : 'Today',
-    '7d': isZh ? '近 7 天' : 'Last 7d',
-    custom: isZh ? '自定义区间' : 'Custom range',
-  };
-
-  const chips = [
+  return [
     modelFilter !== 'all' && {
       key: 'model',
       label: `${isZh ? '模型:' : 'Model:'} ${modelFilter}`,
@@ -80,6 +64,27 @@ export default function LogsActiveFiltersBar({
       mono: true,
       onClear: () => setLatencyFilter('all'),
     },
+  ];
+}
+
+function buildContextChips({
+  isZh,
+  timeRange,
+  setTimeRange,
+  logFilter,
+  setLogFilter,
+  sessionFilter,
+  correlationType = 'session_id',
+  setSessionFilter,
+}) {
+  const timeRangeLabels = {
+    '1h': isZh ? '近 1 小时' : 'Last 1h',
+    today: isZh ? '今天' : 'Today',
+    '7d': isZh ? '近 7 天' : 'Last 7d',
+    custom: isZh ? '自定义区间' : 'Custom range',
+  };
+
+  return [
     timeRange !== 'all' && {
       key: 'time',
       label: `${isZh ? '时间:' : 'Time:'} ${timeRangeLabels[timeRange] || timeRange}`,
@@ -102,7 +107,12 @@ export default function LogsActiveFiltersBar({
       mono: true,
       onClear: () => setSessionFilter(''),
     },
-  ].filter(Boolean);
+  ];
+}
+
+export default function LogsActiveFiltersBar(props) {
+  const { isZh, totalActiveFilterCount, onResetFilters } = props;
+  const chips = [...buildFacetChips(props), ...buildContextChips(props)].filter(Boolean);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 animate-in fade-in">

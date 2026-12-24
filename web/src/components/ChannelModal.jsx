@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { X, Sparkles, RefreshCw, Search, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import ModelChipManager from './ModelChipManager';
 import ChannelAdvancedSection from './channels/ChannelAdvancedSection';
+import { getQuickPresets } from './channels/channelFormHelpers';
 import {
-  getBaseUrlPlaceholder,
-  getQuickPresets,
-  inferChannelFromBaseUrl,
-} from './channels/channelFormHelpers';
+  ChannelApiKeyField,
+  ChannelBaseUrlField,
+  ChannelModalFooter,
+  ChannelModalHeader,
+  ChannelNameField,
+} from './ChannelModalFields';
 import useModalA11y from '../hooks/useModalA11y';
 import useFormDirty from '../hooks/useFormDirty';
 import useUnsavedGuard from '../hooks/useUnsavedGuard';
@@ -52,22 +55,60 @@ function QuickPresetsPanel({ applyPreset, isZh }) {
   );
 }
 
+function ChannelModalSheet({
+  applyPreset, confirming, discard, editingChannelId, guardedClose, handleProbeChannel, isDirty, isZh,
+  keepEditing, lang, newChannel, onSubmit, probeAlert, probing, resolvedCapabilities, setNewChannel,
+  setShowApiKeyPlain, showApiKeyPlain, submitting, toggleProtocol, upstreamModels,
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-sm animate-in fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) guardedClose();
+      }}
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="channel-modal-title-1"
+        onSubmit={onSubmit}
+        aria-busy={submitting}
+        className="fixed inset-y-0 right-0 w-full max-w-xl bg-surface border-l border-light shadow-2xl flex flex-col h-full animate-in slide-in-from-right duration-200"
+      >
+        <ChannelModalHeader editingChannelId={editingChannelId} guardedClose={guardedClose} isZh={isZh} />
+        <div className="p-6 space-y-6 overflow-y-auto flex-1 text-xs">
+          <ProbeAlertBanner probeAlert={probeAlert} />
+          {!editingChannelId && <QuickPresetsPanel applyPreset={applyPreset} isZh={isZh} />}
+          <ChannelNameField isZh={isZh} newChannel={newChannel} setNewChannel={setNewChannel} />
+          <ChannelBaseUrlField {...{ handleProbeChannel, isZh, newChannel, probing, setNewChannel, submitting }} />
+          {/* Field 3: API Key. Never echoed back into the DOM. */}
+          <ChannelApiKeyField {...{ isZh, newChannel, setNewChannel, setShowApiKeyPlain, showApiKeyPlain }} />
+          <ModelChipManager
+            models={newChannel.models_str}
+            onChange={(list) => setNewChannel((prev) => ({ ...prev, models_str: list.join(', ') }))}
+            lang={lang}
+          />
+          <ChannelAdvancedSection {...{
+            editingChannelId, newChannel, resolvedCapabilities, upstreamModels, setNewChannel, toggleProtocol, lang,
+          }} />
+        </div>
+        <ChannelModalFooter {...{ editingChannelId, guardedClose, isDirty, isZh, submitting }} />
+      </form>
+      <DiscardChangesDialog
+        open={confirming}
+        onKeepEditing={keepEditing}
+        onDiscard={discard}
+        lang={lang}
+        title={editingChannelId ? (isZh ? '放弃未保存的服务商修改？' : 'Discard provider changes?') : (isZh ? '放弃未保存的服务商配置？' : 'Discard provider setup?')}
+      />
+    </div>
+  );
+}
+
 export default function ChannelModal({
-  isOpen,
-  onClose,
-  editingChannelId,
-  newChannel,
-  resolvedCapabilities = {},
-  upstreamModels = [],
-  setNewChannel,
-  probeAlert,
-  probing,
-  applyPreset,
-  handleProbeChannel,
-  toggleProtocol,
-  onSubmit,
-  submitting = false,
-  lang = 'zh',
+  isOpen, onClose, editingChannelId, newChannel, resolvedCapabilities = {}, upstreamModels = [],
+  setNewChannel, probeAlert, probing, applyPreset, handleProbeChannel, toggleProtocol, onSubmit,
+  submitting = false, lang = 'zh',
 }) {
   const [showApiKeyPlain, setShowApiKeyPlain] = useState(false);
 
@@ -87,177 +128,12 @@ export default function ChannelModal({
   useModalA11y(isOpen, guardedClose);
 
   if (!isOpen) return null;
-  const isZh = lang === 'zh';
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-sm animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) guardedClose();
-      }}
-    >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="channel-modal-title-1"
-        onSubmit={onSubmit}
-        aria-busy={submitting}
-        className="fixed inset-y-0 right-0 w-full max-w-xl bg-surface border-l border-light shadow-2xl flex flex-col h-full animate-in slide-in-from-right duration-200"
-      >
-        <div className="p-6 border-b border-light flex items-center justify-between">
-          <div>
-            <h3 id="channel-modal-title-1" className="font-semibold text-base text-primary tracking-tight">
-              {editingChannelId ? (isZh ? '编辑服务商' : 'Edit Upstream Provider') : (isZh ? '接入服务商' : 'Connect New Provider')}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={guardedClose}
-            aria-label={isZh ? '关闭' : 'Close'}
-            className="ui-icon-btn"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Scrollable Body */}
-        <div className="p-6 space-y-6 overflow-y-auto flex-1 text-xs">
-          <ProbeAlertBanner probeAlert={probeAlert} />
-
-          {!editingChannelId && <QuickPresetsPanel applyPreset={applyPreset} isZh={isZh} />}
-
-          {/* Field 1: Name */}
-          <div>
-            <label className="ui-label">
-              {isZh ? '服务商名称' : 'Provider Name'} <span className="text-rose-500">*</span>
-            </label>
-            <input
-              required
-              value={newChannel.name}
-              onChange={(e) => setNewChannel({ ...newChannel, name: e.target.value })}
-              placeholder="gpustack-primary"
-              className="ui-field"
-            />
-          </div>
-
-          {/* Field 2: Base URL + Test Ping */}
-          <div>
-            <label className="ui-label">
-              {isZh ? '服务商 Base URL' : 'Provider Base URL'} <span className="text-rose-500">*</span>
-            </label>
-            <div className="flex space-x-2">
-              <input
-                required
-                value={newChannel.base_url}
-                onChange={(e) => {
-                  const updates = inferChannelFromBaseUrl(e.target.value, newChannel.name);
-                  setNewChannel((prev) => ({ ...prev, ...updates }));
-                }}
-                placeholder={getBaseUrlPlaceholder(newChannel.type, isZh)}
-                className="ui-field flex-1 font-mono"
-              />
-              <button
-                type="button"
-                onClick={handleProbeChannel}
-                disabled={probing || submitting}
-                className="ui-btn-primary shrink-0"
-              >
-                {probing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                <span>{probing ? (isZh ? '连通中...' : 'Probing...') : (isZh ? '测试连通性' : 'Test Ping')}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Field 3: API Key. A configured credential is never loaded back into the
-              form: the input stays empty and only a value the operator types here is
-              sent on save, so the secret does not round-trip through the DOM. */}
-          <div>
-            <label className="ui-label">
-              API Key
-              {newChannel.api_key_configured && !newChannel.api_key && (
-                <span className="ml-2 text-[11px] font-normal text-emerald-600 dark:text-emerald-400">
-                  {isZh ? '已配置' : 'configured'}
-                </span>
-              )}
-            </label>
-            <div className="relative">
-              <input
-                type={showApiKeyPlain ? 'text' : 'password'}
-                value={newChannel.api_key}
-                onChange={(e) => setNewChannel({ ...newChannel, api_key: e.target.value })}
-                placeholder={
-                  newChannel.api_key_configured
-                    ? (isZh ? '已配置密钥，留空保持不变；输入新值将覆盖' : 'Key configured — leave blank to keep, type to replace')
-                    : (isZh ? '留空或填 none 表示免密' : 'Leave empty or none for no auth')
-                }
-                className="ui-field pl-3 pr-10 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowApiKeyPlain(!showApiKeyPlain)}
-                className="absolute right-3 top-2.5 text-secondary hover:text-primary transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 rounded"
-                title={showApiKeyPlain ? (isZh ? '隐藏密钥' : 'Hide Key') : (isZh ? '显示明文' : 'Show Plaintext')}
-              >
-                {showApiKeyPlain ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            {newChannel.api_key_configured && !newChannel.api_key && (
-              <p className="ui-meta-sm mt-1">
-                {isZh
-                  ? '出于安全考虑不回显已保存的密钥；保持留空即沿用原密钥。'
-                  : 'The saved key is not shown for security; leave this field blank to keep it.'}
-              </p>
-            )}
-          </div>
-
-          {/* Field 4: Models */}
-          <ModelChipManager
-            models={newChannel.models_str}
-            onChange={(list) => setNewChannel((prev) => ({ ...prev, models_str: list.join(', ') }))}
-            lang={lang}
-          />
-
-          <ChannelAdvancedSection
-            editingChannelId={editingChannelId}
-            newChannel={newChannel}
-            resolvedCapabilities={resolvedCapabilities}
-            upstreamModels={upstreamModels}
-            setNewChannel={setNewChannel}
-            toggleProtocol={toggleProtocol}
-            lang={lang}
-          />
-        </div>
-
-        {/* Sticky Footer */}
-        <div className="p-4 bg-page/90 border-t border-light flex items-center justify-between gap-3 mt-auto">
-          <span className="ui-meta-sm truncate">
-            {isDirty && !submitting ? (isZh ? '有未保存的修改' : 'Unsaved changes') : ''}
-          </span>
-          <div className="flex items-center space-x-3 shrink-0">
-            <button type="button" onClick={guardedClose} className="ui-btn-ghost">
-              {isZh ? '取消' : 'Cancel'}
-            </button>
-            <button type="submit" disabled={submitting} className="ui-btn-primary">
-              {submitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>{isZh ? '保存中…' : 'Saving…'}</span>
-                </>
-              ) : (
-                <span>{editingChannelId ? (isZh ? '保存配置' : 'Save Changes') : (isZh ? '确认接入' : 'Connect Provider')}</span>
-              )}
-            </button>
-          </div>
-        </div>
-      </form>
-
-      <DiscardChangesDialog
-        open={confirming}
-        onKeepEditing={keepEditing}
-        onDiscard={discard}
-        lang={lang}
-        title={editingChannelId ? (isZh ? '放弃未保存的服务商修改？' : 'Discard provider changes?') : (isZh ? '放弃未保存的服务商配置？' : 'Discard provider setup?')}
-      />
-    </div>
+    <ChannelModalSheet {...{
+      applyPreset, confirming, discard, editingChannelId, guardedClose, handleProbeChannel, isDirty,
+      isZh: lang === 'zh', keepEditing, lang, newChannel, onSubmit, probeAlert, probing, resolvedCapabilities,
+      setNewChannel, setShowApiKeyPlain, showApiKeyPlain, submitting, toggleProtocol, upstreamModels,
+    }} />
   );
 }

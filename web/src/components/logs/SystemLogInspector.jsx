@@ -37,6 +37,35 @@ function DiagnosticTip({ category, isZh }) {
   return null;
 }
 
+function InspectorMetadata({ log, isZh }) {
+  return (
+    <div className="space-y-2 text-xs">
+      <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
+        <span className="text-slate-400">{isZh ? '级别' : 'Level'}:</span>
+        <span className={`px-2 py-0.5 rounded font-bold border text-[11px] ${getLevelStyle(log.level)}`}>
+          {log.level}
+        </span>
+      </div>
+      <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
+        <span className="text-slate-400">{isZh ? '时间戳' : 'Time'}:</span>
+        <span className="text-slate-200 font-mono tabular-nums text-[11px]">
+          {new Date(log.timestamp).toLocaleString()}
+        </span>
+      </div>
+      <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
+        <span className="text-slate-400">{isZh ? '节点' : 'Node'}:</span>
+        <span className="text-blue-300 font-mono text-[11px]">{log.node_id || 'airoute-gateway'}</span>
+      </div>
+      {log.trace_id && (
+        <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
+          <span className="text-slate-400">Trace ID:</span>
+          <span className="text-sky-300 font-mono text-[11px] select-all">{log.trace_id}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SystemLogInspector({ log, onClose, isZh }) {
   const hasAttrs = log.attrs && Object.keys(log.attrs).length > 0;
 
@@ -57,30 +86,7 @@ export default function SystemLogInspector({ log, onClose, isZh }) {
         </button>
       </div>
 
-      <div className="space-y-2 text-xs">
-        <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
-          <span className="text-slate-400">{isZh ? '级别' : 'Level'}:</span>
-          <span className={`px-2 py-0.5 rounded font-bold border text-[11px] ${getLevelStyle(log.level)}`}>
-            {log.level}
-          </span>
-        </div>
-        <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
-          <span className="text-slate-400">{isZh ? '时间戳' : 'Time'}:</span>
-          <span className="text-slate-200 font-mono tabular-nums text-[11px]">
-            {new Date(log.timestamp).toLocaleString()}
-          </span>
-        </div>
-        <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
-          <span className="text-slate-400">{isZh ? '节点' : 'Node'}:</span>
-          <span className="text-blue-300 font-mono text-[11px]">{log.node_id || 'airoute-gateway'}</span>
-        </div>
-        {log.trace_id && (
-          <div className="flex items-center justify-between py-1 border-b border-slate-800/60">
-            <span className="text-slate-400">Trace ID:</span>
-            <span className="text-sky-300 font-mono text-[11px] select-all">{log.trace_id}</span>
-          </div>
-        )}
-      </div>
+      <InspectorMetadata log={log} isZh={isZh} />
 
       <div className="space-y-1">
         <span className="text-[11px] text-slate-400 font-semibold">{isZh ? '日志消息' : 'Message'}:</span>

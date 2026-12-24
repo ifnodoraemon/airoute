@@ -44,23 +44,89 @@ function EmptyRoutesState({ totalRoutes, searchQuery, selectedModalityLabel, isZ
   );
 }
 
-export default function ModelRoutesTable({
-  totalRoutes, filteredRoutes, selectedModels, setSelectedModels,
-  searchQuery, selectedModalityLabel, expandedModel, setExpandedModel,
+function ModelRoutesTableHeader({ filteredRoutes, selectedModels, setSelectedModels, isZh }) {
+  return (
+    <thead>
+      <tr className="border-b border-light text-secondary bg-subtle/60">
+        <th className="ui-th w-10 text-center">
+          <input
+            type="checkbox"
+            className="rounded border-light text-brand focus:ring-brand/30 cursor-pointer"
+            checked={filteredRoutes.length > 0 && selectedModels.length === filteredRoutes.length}
+            onChange={(e) => setSelectedModels(e.target.checked ? filteredRoutes.map((r) => r.model) : [])}
+          />
+        </th>
+        <th className="ui-th">{isZh ? '模型标识' : 'Model ID'}</th>
+        <th className="ui-th">{isZh ? '上游服务商 (权重)' : 'Upstream Channels (Weight)'}</th>
+        <th className="ui-th">{isZh ? '容灾降级' : 'Failover Target'}</th>
+        <th className="ui-th">{isZh ? '对外售价 (输入/输出)' : 'Retail rates (Input/Output)'}</th>
+        <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
+      </tr>
+    </thead>
+  );
+}
+
+function ModelRoutesTableBody({
+  filteredRoutes, selectedModels, setSelectedModels, expandedModel, setExpandedModel,
   copiedModel, allChannels, pricingRates, probeResults, probingModel,
   supplierQuotes, quotesAvailable, setCurrentTab, lang, isZh,
-  onOpenCreate, onResetFilters, onOpenEdit, onDeleteRoute, onProbeRoute, onCopy,
+  onOpenEdit, onDeleteRoute, onProbeRoute, onCopy,
 }) {
-  if (filteredRoutes.length === 0) {
+  return (
+    <tbody className="divide-y divide-light/60">
+      {filteredRoutes.map((route) => {
+        const isExpanded = expandedModel === route.model;
+        const price = defaultRetailPrice(pricingRates, route.model) || route.retail_price;
+        return (
+          <Fragment key={route.model}>
+            <ModelRouteRow
+              route={route}
+              isSelected={selectedModels.includes(route.model)}
+              isExpanded={isExpanded}
+              copiedModel={copiedModel}
+              allChannels={allChannels}
+              price={price}
+              isZh={isZh}
+              onToggleSelect={(checked) => setSelectedModels((prev) => (
+                checked ? [...prev, route.model] : prev.filter((m) => m !== route.model)
+              ))}
+              onCopy={onCopy}
+              onOpenPricing={() => { if (setCurrentTab) setCurrentTab('pricing'); }}
+              onOpenEdit={onOpenEdit}
+              onToggleExpand={() => setExpandedModel(isExpanded ? null : route.model)}
+              onDelete={onDeleteRoute}
+            />
+            {isExpanded && (
+              <ModelRouteExpandedRow
+                route={route}
+                probes={probeResults[route.model] || []}
+                probingModel={probingModel}
+                supplierQuotes={supplierQuotes}
+                quotesAvailable={quotesAvailable}
+                setCurrentTab={setCurrentTab}
+                lang={lang}
+                isZh={isZh}
+                onProbeRoute={onProbeRoute}
+              />
+            )}
+          </Fragment>
+        );
+      })}
+    </tbody>
+  );
+}
+
+export default function ModelRoutesTable(props) {
+  if (props.filteredRoutes.length === 0) {
     return (
       <div className="ui-card overflow-hidden">
         <EmptyRoutesState
-          totalRoutes={totalRoutes}
-          searchQuery={searchQuery}
-          selectedModalityLabel={selectedModalityLabel}
-          isZh={isZh}
-          onOpenCreate={onOpenCreate}
-          onResetFilters={onResetFilters}
+          totalRoutes={props.totalRoutes}
+          searchQuery={props.searchQuery}
+          selectedModalityLabel={props.selectedModalityLabel}
+          isZh={props.isZh}
+          onOpenCreate={props.onOpenCreate}
+          onResetFilters={props.onResetFilters}
         />
       </div>
     );
@@ -70,63 +136,13 @@ export default function ModelRoutesTable({
     <div className="ui-card overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-light text-secondary bg-subtle/60">
-              <th className="ui-th w-10 text-center">
-                <input
-                  type="checkbox"
-                  className="rounded border-light text-brand focus:ring-brand/30 cursor-pointer"
-                  checked={filteredRoutes.length > 0 && selectedModels.length === filteredRoutes.length}
-                  onChange={(e) => setSelectedModels(e.target.checked ? filteredRoutes.map((r) => r.model) : [])}
-                />
-              </th>
-              <th className="ui-th">{isZh ? '模型标识' : 'Model ID'}</th>
-              <th className="ui-th">{isZh ? '上游服务商 (权重)' : 'Upstream Channels (Weight)'}</th>
-              <th className="ui-th">{isZh ? '容灾降级' : 'Failover Target'}</th>
-              <th className="ui-th">{isZh ? '对外售价 (输入/输出)' : 'Retail rates (Input/Output)'}</th>
-              <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-light/60">
-            {filteredRoutes.map((route) => {
-              const isExpanded = expandedModel === route.model;
-              const price = defaultRetailPrice(pricingRates, route.model) || route.retail_price;
-              return (
-                <Fragment key={route.model}>
-                  <ModelRouteRow
-                    route={route}
-                    isSelected={selectedModels.includes(route.model)}
-                    isExpanded={isExpanded}
-                    copiedModel={copiedModel}
-                    allChannels={allChannels}
-                    price={price}
-                    isZh={isZh}
-                    onToggleSelect={(checked) => setSelectedModels((prev) => (
-                      checked ? [...prev, route.model] : prev.filter((m) => m !== route.model)
-                    ))}
-                    onCopy={onCopy}
-                    onOpenPricing={() => { if (setCurrentTab) setCurrentTab('pricing'); }}
-                    onOpenEdit={onOpenEdit}
-                    onToggleExpand={() => setExpandedModel(isExpanded ? null : route.model)}
-                    onDelete={onDeleteRoute}
-                  />
-                  {isExpanded && (
-                    <ModelRouteExpandedRow
-                      route={route}
-                      probes={probeResults[route.model] || []}
-                      probingModel={probingModel}
-                      supplierQuotes={supplierQuotes}
-                      quotesAvailable={quotesAvailable}
-                      setCurrentTab={setCurrentTab}
-                      lang={lang}
-                      isZh={isZh}
-                      onProbeRoute={onProbeRoute}
-                    />
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
+          <ModelRoutesTableHeader
+            filteredRoutes={props.filteredRoutes}
+            selectedModels={props.selectedModels}
+            setSelectedModels={props.setSelectedModels}
+            isZh={props.isZh}
+          />
+          <ModelRoutesTableBody {...props} />
         </table>
       </div>
     </div>

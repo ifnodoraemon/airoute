@@ -48,6 +48,32 @@ function SystemLogStatusBar({
   );
 }
 
+function SystemLogMainArea({ stream, isZh }) {
+  return (
+    <div className="flex-1 flex overflow-hidden">
+      <SystemLogStream
+        containerRef={stream.consoleContainerRef}
+        onScroll={stream.handleConsoleScroll}
+        loading={stream.loading}
+        totalCount={stream.logs.length}
+        filteredCount={stream.filteredLogs.length}
+        visibleLogs={stream.visibleLogs}
+        selectedLog={stream.selectedLog}
+        onSelectLog={stream.setSelectedLog}
+        isZh={isZh}
+      />
+
+      {stream.selectedLog && (
+        <SystemLogInspector
+          log={stream.selectedLog}
+          onClose={() => stream.setSelectedLog(null)}
+          isZh={isZh}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function SystemLogConsole({
   adminFetch, initialTraceId = '',
   onClose,
@@ -80,27 +106,7 @@ export default function SystemLogConsole({
         isZh={isZh}
       />
 
-      <div className="flex-1 flex overflow-hidden">
-        <SystemLogStream
-          containerRef={stream.consoleContainerRef}
-          onScroll={stream.handleConsoleScroll}
-          loading={stream.loading}
-          totalCount={stream.logs.length}
-          filteredCount={stream.filteredLogs.length}
-          visibleLogs={stream.visibleLogs}
-          selectedLog={stream.selectedLog}
-          onSelectLog={stream.setSelectedLog}
-          isZh={isZh}
-        />
-
-        {stream.selectedLog && (
-          <SystemLogInspector
-            log={stream.selectedLog}
-            onClose={() => stream.setSelectedLog(null)}
-            isZh={isZh}
-          />
-        )}
-      </div>
+      <SystemLogMainArea stream={stream} isZh={isZh} />
 
       <SystemLogStatusBar
         filteredCount={stream.filteredLogs.length}

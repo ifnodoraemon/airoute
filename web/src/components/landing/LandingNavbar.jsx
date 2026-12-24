@@ -1,5 +1,31 @@
 import { Globe, Moon, Server, Sun, Zap } from 'lucide-react';
 
+function NavbarActions({ isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewStatus, theme, toggleTheme, toggleLang }) {
+  return (
+    <div className="flex items-center gap-2">
+      {toggleTheme && (
+        <button type="button" onClick={toggleTheme} className="ui-icon-btn" aria-label={isZh ? '切换主题' : 'Toggle theme'}>
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+        </button>
+      )}
+      {toggleLang && (
+        <button type="button" onClick={toggleLang} className="ui-btn-secondary ui-btn-sm">
+          <Globe className="w-3.5 h-3.5 text-brand-active" />
+          <span>{isZh ? 'EN' : '中'}</span>
+        </button>
+      )}
+      <button type="button" onClick={onViewStatus} className="ui-btn-secondary ui-btn-sm hidden sm:inline-flex">
+        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+        <span>{isZh ? '服务状态' : 'Status'}</span>
+      </button>
+      <button type="button" onClick={isLoggedIn ? onEnterConsole : onOpenLogin} className="ui-btn-primary ui-btn-sm">
+        <Server className="w-3.5 h-3.5" />
+        <span>{isLoggedIn ? (isZh ? '进入工作台 →' : 'Console →') : (isZh ? '登录 / 注册' : 'Sign In / Register')}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function LandingNavbar({
   isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewStatus, scrollToSection, theme, toggleTheme, toggleLang,
 }) {
@@ -37,27 +63,7 @@ export default function LandingNavbar({
             </a>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          {toggleTheme && (
-            <button type="button" onClick={toggleTheme} className="ui-icon-btn" aria-label={isZh ? '切换主题' : 'Toggle theme'}>
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </button>
-          )}
-          {toggleLang && (
-            <button type="button" onClick={toggleLang} className="ui-btn-secondary ui-btn-sm">
-              <Globe className="w-3.5 h-3.5 text-brand-active" />
-              <span>{isZh ? 'EN' : '中'}</span>
-            </button>
-          )}
-          <button type="button" onClick={onViewStatus} className="ui-btn-secondary ui-btn-sm hidden sm:inline-flex">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span>{isZh ? '服务状态' : 'Status'}</span>
-          </button>
-          <button type="button" onClick={isLoggedIn ? onEnterConsole : onOpenLogin} className="ui-btn-primary ui-btn-sm">
-            <Server className="w-3.5 h-3.5" />
-            <span>{isLoggedIn ? (isZh ? '进入工作台 →' : 'Console →') : (isZh ? '登录 / 注册' : 'Sign In / Register')}</span>
-          </button>
-        </div>
+        <NavbarActions {...{ isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewStatus, theme, toggleTheme, toggleLang }} />
       </div>
     </header>
   );

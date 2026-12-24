@@ -4,6 +4,29 @@ import { Upload } from 'lucide-react';
 import useModalA11y from '../hooks/useModalA11y';
 import { extractErrorMessage } from '../api/client';
 
+function SupplierCSVPreviewModal({ preview, busy, isZh, lang, close, commit }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="supplier-import-title" className="ui-card bg-surface w-full max-w-2xl p-5 space-y-4">
+        <h3 id="supplier-import-title" className="font-semibold">{isZh ? '采购报价导入预览' : 'Supplier price import preview'}</h3>
+        {preview.errors.length ? <div role="alert" className="max-h-72 overflow-auto text-xs text-rose-600 space-y-1">
+          {preview.errors.map((err, index) => <p key={index}>{isZh ? `第 ${err.row} 行：${err.error}` : `Row ${err.row}: ${err.error}`}</p>)}
+        </div> : <>
+          <p className="text-xs">{isZh ? `共 ${preview.items.length} 行，通过校验后确认写入；相同渠道和模型将覆盖原价。` : `${preview.items.length} valid rows. Confirm to import; matching channel/model prices will be overwritten.`}</p>
+          <div className="max-h-72 overflow-auto text-xs">
+            {preview.items.slice(0, 20).map((item, index) => <div key={index} className="py-2 border-b border-light"><p className="font-mono mb-1">{item.channel} / {item.model}</p><SupplierQuoteSummary quote={item} lang={lang} /></div>)}
+            {preview.items.length > 20 && <p>{isZh ? '预览仅展示前 20 行' : 'Preview shows the first 20 rows'}</p>}
+          </div>
+        </>}
+        <div className="flex justify-end gap-2">
+          <button className="ui-btn-secondary" onClick={close} disabled={busy}>{isZh ? '取消' : 'Cancel'}</button>
+          <button className="ui-btn-primary" onClick={commit} disabled={busy || !preview.valid}>{isZh ? '确认导入' : 'Confirm import'}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function SupplierCSVImport({ adminFetch, onImported, showToast, lang = 'zh' }) {
   const isZh = lang === 'zh';
   const [preview, setPreview] = useState(null);
@@ -57,23 +80,6 @@ export default function SupplierCSVImport({ adminFetch, onImported, showToast, l
       <span>{busy ? (isZh ? '处理中...' : 'Processing...') : (isZh ? '导入 CSV' : 'Import CSV')}</span>
       <input type="file" accept=".csv,text/csv" onChange={upload} disabled={busy} className="hidden" aria-label={isZh ? '导入 CSV' : 'Import CSV'} />
     </label>
-    {preview && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-      <section role="dialog" aria-modal="true" aria-labelledby="supplier-import-title" className="ui-card bg-surface w-full max-w-2xl p-5 space-y-4">
-        <h3 id="supplier-import-title" className="font-semibold">{isZh ? '采购报价导入预览' : 'Supplier price import preview'}</h3>
-        {preview.errors.length ? <div role="alert" className="max-h-72 overflow-auto text-xs text-rose-600 space-y-1">
-          {preview.errors.map((err, index) => <p key={index}>{isZh ? `第 ${err.row} 行：${err.error}` : `Row ${err.row}: ${err.error}`}</p>)}
-        </div> : <>
-          <p className="text-xs">{isZh ? `共 ${preview.items.length} 行，通过校验后确认写入；相同渠道和模型将覆盖原价。` : `${preview.items.length} valid rows. Confirm to import; matching channel/model prices will be overwritten.`}</p>
-          <div className="max-h-72 overflow-auto text-xs">
-            {preview.items.slice(0, 20).map((item, index) => <div key={index} className="py-2 border-b border-light"><p className="font-mono mb-1">{item.channel} / {item.model}</p><SupplierQuoteSummary quote={item} lang={lang} /></div>)}
-            {preview.items.length > 20 && <p>{isZh ? '预览仅展示前 20 行' : 'Preview shows the first 20 rows'}</p>}
-          </div>
-        </>}
-        <div className="flex justify-end gap-2">
-          <button className="ui-btn-secondary" onClick={close} disabled={busy}>{isZh ? '取消' : 'Cancel'}</button>
-          <button className="ui-btn-primary" onClick={commit} disabled={busy || !preview.valid}>{isZh ? '确认导入' : 'Confirm import'}</button>
-        </div>
-      </section>
-    </div>}
+    {preview && <SupplierCSVPreviewModal preview={preview} busy={busy} isZh={isZh} lang={lang} close={close} commit={commit} />}
   </>;
 }

@@ -1,6 +1,30 @@
 import { ArrowRight, Code, Server } from 'lucide-react';
 import LandingTopologyCard from './LandingTopologyCard';
 
+function HeroActions({ isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewDocs, scrollToSection }) {
+  return (
+    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+      <button
+        type="button"
+        onClick={isLoggedIn ? onEnterConsole : onOpenLogin}
+        className="ui-btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
+      >
+        <Server className="w-4 h-4" />
+        <span>{isLoggedIn ? (isZh ? '进入工作台' : 'Enter Console') : (isZh ? '进入企业控制台' : 'Enter Admin Console')}</span>
+        <ArrowRight className="w-4 h-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => (onViewDocs ? onViewDocs() : scrollToSection('docs'))}
+        className="ui-btn-secondary w-full sm:w-auto px-6 py-2.5 text-sm"
+      >
+        <Code className="w-4 h-4 text-brand-active" />
+        <span>{isZh ? '查阅接入指南' : 'View Documentation'}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function LandingHero({
   isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewStatus, onViewDocs, scrollToSection,
 }) {
@@ -41,25 +65,7 @@ export default function LandingHero({
               : 'Route OpenAI, Claude, Gemini, DeepSeek, and multimodal pipelines through one resilient endpoint with pre-token failover, prefix-cache affinity, and granular FinOps auditing.'}
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={isLoggedIn ? onEnterConsole : onOpenLogin}
-              className="ui-btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
-            >
-              <Server className="w-4 h-4" />
-              <span>{isLoggedIn ? (isZh ? '进入工作台' : 'Enter Console') : (isZh ? '进入企业控制台' : 'Enter Admin Console')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => (onViewDocs ? onViewDocs() : scrollToSection('docs'))}
-              className="ui-btn-secondary w-full sm:w-auto px-6 py-2.5 text-sm"
-            >
-              <Code className="w-4 h-4 text-brand-active" />
-              <span>{isZh ? '查阅接入指南' : 'View Documentation'}</span>
-            </button>
-          </div>
+          <HeroActions {...{ isZh, isLoggedIn, onEnterConsole, onOpenLogin, onViewDocs, scrollToSection }} />
         </div>
 
         <LandingTopologyCard isZh={isZh} />

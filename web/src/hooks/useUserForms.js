@@ -3,15 +3,7 @@ import useFormDirty from './useFormDirty';
 import useUnsavedGuard from './useUnsavedGuard';
 import useModalA11y from './useModalA11y';
 
-export default function useUserForms({
-  adminUser
-}) {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
-
-  // Add User Modal State
+function useAddUserModalState() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -23,64 +15,53 @@ export default function useUserForms({
   const [creating, setCreating] = useState(false);
   const [addModalError, setAddModalError] = useState('');
   const [createdAccount, setCreatedAccount] = useState(null);
+  const [showNewPassPlain, setShowNewPassPlain] = useState(false);
+  const addUserDirty = useFormDirty(showAddModal, {
+    username: newUsername, email: newEmail, password: newPassword,
+    role: newRole, status: newStatus, balance: newBalance, groupName: newGroupName,
+  });
+  const guard = useUnsavedGuard({ isOpen: showAddModal, isDirty: addUserDirty, onClose: () => setShowAddModal(false) });
+  useModalA11y(showAddModal, guard.requestClose);
+  return {
+    showAddModal, setShowAddModal, newUsername, setNewUsername, newEmail, setNewEmail,
+    newPassword, setNewPassword, newRole, setNewRole, newStatus, setNewStatus,
+    newBalance, setNewBalance, newGroupName, setNewGroupName, creating, setCreating,
+    addModalError, setAddModalError, createdAccount, setCreatedAccount,
+    showNewPassPlain, setShowNewPassPlain,
+    addUserConfirming: guard.confirming, requestCloseAddUser: guard.requestClose,
+    keepEditingAddUser: guard.keepEditing, discardAddUser: guard.discard,
+  };
+}
 
-  // Quota Adjustment Modal State
+function useQuotaModalState() {
   const [quotaTargetUser, setQuotaTargetUser] = useState(null);
-  const [quotaMode, setQuotaMode] = useState('delta'); // 'delta' or 'exact'
+  const [quotaMode, setQuotaMode] = useState('delta');
   const [quotaValue, setQuotaValue] = useState('50');
   const [adjustingQuota, setAdjustingQuota] = useState(false);
   const [quotaModalError, setQuotaModalError] = useState('');
+  const quotaDirty = useFormDirty(!!quotaTargetUser, { mode: quotaMode, value: quotaValue });
+  const guard = useUnsavedGuard({ isOpen: !!quotaTargetUser, isDirty: quotaDirty, onClose: () => setQuotaTargetUser(null) });
+  useModalA11y(!!quotaTargetUser, guard.requestClose);
+  return {
+    quotaTargetUser, setQuotaTargetUser, quotaMode, setQuotaMode, quotaValue, setQuotaValue,
+    adjustingQuota, setAdjustingQuota, quotaModalError, setQuotaModalError,
+    quotaConfirming: guard.confirming, requestCloseQuota: guard.requestClose,
+    keepEditingQuota: guard.keepEditing, discardQuota: guard.discard,
+  };
+}
 
-  // Reset Password Modal
+function useResetPasswordModalState(adminUser) {
   const [resetTargetUser, setResetTargetUser] = useState(null);
   const [resetPassword, setResetPassword] = useState('');
-  // When an administrator resets their *own* password the gateway treats it as a
-  // credential rotation, not an administrative override: it requires the current
-  // password so a hijacked session cannot rotate the credential it stole. The
-  // dialog therefore collects it for the self-reset case only.
+  // Self password rotation requires the current password so a hijacked session cannot rotate it.
   const [resetOldPassword, setResetOldPassword] = useState('');
   const [resetting, setResetting] = useState(false);
   const [resetModalError, setResetModalError] = useState('');
-  const isSelfPasswordReset = !!resetTargetUser && !!adminUser && resetTargetUser.username === adminUser.username;
-
-  // Dismissing a form modal (backdrop / X / Cancel / Esc) must never silently
-  // drop typed input, so every dismissal is routed through a per-modal guard.
-  // Drafts contain only the fields the user can edit in that modal.
-  const addUserDraft = {
-    username: newUsername,
-    email: newEmail,
-    password: newPassword,
-    role: newRole,
-    status: newStatus,
-    balance: newBalance,
-    groupName: newGroupName
-  };
-  const addUserDirty = useFormDirty(showAddModal, addUserDraft);
-  const {
-    confirming: addUserConfirming,
-    requestClose: requestCloseAddUser,
-    keepEditing: keepEditingAddUser,
-    discard: discardAddUser
-  } = useUnsavedGuard({ isOpen: showAddModal, isDirty: addUserDirty, onClose: () => setShowAddModal(false) });
-
-  const quotaDraft = { mode: quotaMode, value: quotaValue };
-  const quotaDirty = useFormDirty(!!quotaTargetUser, quotaDraft);
-  const {
-    confirming: quotaConfirming,
-    requestClose: requestCloseQuota,
-    keepEditing: keepEditingQuota,
-    discard: discardQuota
-  } = useUnsavedGuard({ isOpen: !!quotaTargetUser, isDirty: quotaDirty, onClose: () => setQuotaTargetUser(null) });
-
-  // Password visibility
-  const [showNewPassPlain, setShowNewPassPlain] = useState(false);
   const [showResetPassPlain, setShowResetPassPlain] = useState(false);
   const [showResetOldPassPlain, setShowResetOldPassPlain] = useState(false);
-
-  const resetPasswordDraft = { oldPassword: resetOldPassword, password: resetPassword };
-  const resetPasswordDirty = useFormDirty(!!resetTargetUser, resetPasswordDraft);
-  // Closing the dialog is also what drops the typed credentials; the guard's
-  // onClose must clear them so a reopened dialog never shows a stale password.
+  const isSelfPasswordReset = !!resetTargetUser && !!adminUser && resetTargetUser.username === adminUser.username;
+  const resetPasswordDirty = useFormDirty(!!resetTargetUser, { oldPassword: resetOldPassword, password: resetPassword });
+  // Closing drops typed credentials so a reopened dialog never shows a stale password.
   const closeResetModal = useCallback(() => {
     setResetTargetUser(null);
     setResetPassword('');
@@ -89,27 +70,29 @@ export default function useUserForms({
     setShowResetPassPlain(false);
     setShowResetOldPassPlain(false);
   }, []);
-  const {
-    confirming: resetConfirming,
-    requestClose: requestCloseReset,
-    keepEditing: keepEditingReset,
-    discard: discardReset
-  } = useUnsavedGuard({ isOpen: !!resetTargetUser, isDirty: resetPasswordDirty, onClose: closeResetModal });
-
-  useModalA11y(showAddModal, requestCloseAddUser);
-  useModalA11y(!!quotaTargetUser, requestCloseQuota);
-  useModalA11y(!!resetTargetUser, requestCloseReset);
+  const guard = useUnsavedGuard({ isOpen: !!resetTargetUser, isDirty: resetPasswordDirty, onClose: closeResetModal });
+  useModalA11y(!!resetTargetUser, guard.requestClose);
   return {
-    addModalError, addUserConfirming, adjustingQuota, createdAccount, creating, discardAddUser, discardQuota,
-    discardReset, isSelfPasswordReset, keepEditingAddUser, keepEditingQuota, keepEditingReset, loading,
-    newBalance, newEmail, newGroupName, newPassword, newRole, newStatus, newUsername, quotaConfirming,
-    quotaModalError, quotaMode, quotaTargetUser, quotaValue, requestCloseAddUser, requestCloseQuota,
-    requestCloseReset, resetConfirming, resetModalError, resetOldPassword, resetPassword, resetTargetUser,
-    resetting, roleFilter, searchFilter, setAddModalError, setAdjustingQuota, setCreatedAccount, setCreating,
-    setLoading, setNewBalance, setNewEmail, setNewGroupName, setNewPassword, setNewRole, setNewStatus,
-    setNewUsername, setQuotaModalError, setQuotaMode, setQuotaTargetUser, setQuotaValue, setResetModalError,
-    setResetOldPassword, setResetPassword, setResetTargetUser, setResetting, setRoleFilter, setSearchFilter,
-    setShowAddModal, setShowNewPassPlain, setShowResetOldPassPlain, setShowResetPassPlain, setUsers,
-    showAddModal, showNewPassPlain, showResetOldPassPlain, showResetPassPlain, users
+    resetTargetUser, setResetTargetUser, resetPassword, setResetPassword,
+    resetOldPassword, setResetOldPassword, resetting, setResetting,
+    resetModalError, setResetModalError, showResetPassPlain, setShowResetPassPlain,
+    showResetOldPassPlain, setShowResetOldPassPlain, isSelfPasswordReset,
+    resetConfirming: guard.confirming, requestCloseReset: guard.requestClose,
+    keepEditingReset: guard.keepEditing, discardReset: guard.discard,
+  };
+}
+
+export default function useUserForms({ adminUser }) {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [searchFilter, setSearchFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const addUser = useAddUserModalState();
+  const quota = useQuotaModalState();
+  const reset = useResetPasswordModalState(adminUser);
+
+  return {
+    users, setUsers, loading, setLoading, searchFilter, setSearchFilter, roleFilter, setRoleFilter,
+    ...addUser, ...quota, ...reset,
   };
 }

@@ -1,5 +1,28 @@
 import { RefreshCw, Search } from 'lucide-react';
 
+function RoleFilterButtons({ roleFilter, setRoleFilter, isZh }) {
+  const options = [
+    ['all', isZh ? '全部' : 'All', 'bg-surface text-brand-active shadow-xs font-semibold'],
+    ['admin', isZh ? '管理员' : 'Admins', 'bg-surface text-purple-600 dark:text-purple-400 shadow-xs font-semibold'],
+    ['user', isZh ? '普通用户' : 'Users', 'bg-surface text-emerald-600 dark:text-emerald-400 shadow-xs font-semibold'],
+  ];
+  return (
+    <div className="flex items-center space-x-0.5 bg-subtle p-0.5 rounded-lg border border-light text-xs font-medium">
+      {options.map(([role, label, activeClass]) => (
+        <button
+          key={role}
+          onClick={() => setRoleFilter(role)}
+          className={`px-3 py-1 rounded-md transition cursor-pointer ${
+            roleFilter === role ? activeClass : 'text-secondary hover:text-primary'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function UserFilters({
   fetchUsers, isZh, loading, roleFilter, searchFilter, setRoleFilter, setSearchFilter
 }) {
@@ -19,38 +42,7 @@ export default function UserFilters({
       </div>
 
       <div className="flex items-center space-x-2">
-        <div className="flex items-center space-x-0.5 bg-subtle p-0.5 rounded-lg border border-light text-xs font-medium">
-          <button
-            onClick={() => setRoleFilter('all')}
-            className={`px-3 py-1 rounded-md transition cursor-pointer ${
-              roleFilter === 'all'
-                ? 'bg-surface text-brand-active shadow-xs font-semibold'
-                : 'text-secondary hover:text-primary'
-            }`}
-          >
-            {isZh ? '全部' : 'All'}
-          </button>
-          <button
-            onClick={() => setRoleFilter('admin')}
-            className={`px-3 py-1 rounded-md transition cursor-pointer ${
-              roleFilter === 'admin'
-                ? 'bg-surface text-purple-600 dark:text-purple-400 shadow-xs font-semibold'
-                : 'text-secondary hover:text-primary'
-            }`}
-          >
-            {isZh ? '管理员' : 'Admins'}
-          </button>
-          <button
-            onClick={() => setRoleFilter('user')}
-            className={`px-3 py-1 rounded-md transition cursor-pointer ${
-              roleFilter === 'user'
-                ? 'bg-surface text-emerald-600 dark:text-emerald-400 shadow-xs font-semibold'
-                : 'text-secondary hover:text-primary'
-            }`}
-          >
-            {isZh ? '普通用户' : 'Users'}
-          </button>
-        </div>
+        <RoleFilterButtons roleFilter={roleFilter} setRoleFilter={setRoleFilter} isZh={isZh} />
 
         <button
           onClick={fetchUsers}

@@ -1,5 +1,66 @@
 import { Gift, Plus, RefreshCw, Copy, Trash2 } from 'lucide-react';
 
+function RedemptionsTable({ redemptions, copyText, handleDeleteRedemption, isZh }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-xs text-primary">
+        <thead className="bg-subtle/60 text-secondary text-xs font-semibold border-b border-light">
+          <tr>
+            <th className="ui-th">{isZh ? '兑换卡密 (Code)' : 'Card Code'}</th>
+            <th className="ui-th">{isZh ? '名称' : 'Name'}</th>
+            <th className="ui-th">{isZh ? '面额' : 'Amount'}</th>
+            <th className="ui-th">{isZh ? '状态' : 'Status'}</th>
+            <th className="ui-th">{isZh ? '使用用户' : 'Redeemed By'}</th>
+            <th className="ui-th">{isZh ? '使用时间' : 'Redeemed At'}</th>
+            <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-light">
+          {redemptions.map((r) => (
+            <tr key={r.id} className="ui-tr-hover">
+              <td className="ui-td font-mono font-semibold text-brand-active flex items-center space-x-2">
+                <span>{r.code}</span>
+                <button
+                  onClick={() => copyText(r.code, isZh ? '卡密' : 'Card Code')}
+                  className="ui-icon-btn"
+                  title={isZh ? '复制卡密' : 'Copy code'}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </td>
+              <td className="ui-td text-primary font-medium">{r.name || (isZh ? '额度兑换卡' : 'Gift Card')}</td>
+              <td className="ui-td font-semibold font-mono tabular-nums text-primary">¥ {Number(r.amount).toFixed(2)}</td>
+              <td className="ui-td">
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
+                  r.status === 'active'
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                    : 'bg-subtle text-secondary border border-light'
+                }`}>
+                  {r.status === 'active' ? (isZh ? '未使用 (可用)' : 'Unused (Available)') : (isZh ? '已兑换使用' : 'Redeemed')}
+                </span>
+              </td>
+              <td className="ui-td font-medium text-primary">{r.used_by || '-'}</td>
+              <td className="ui-td text-secondary font-mono text-xs">
+                {r.used_at ? new Date(r.used_at).toLocaleString(isZh ? 'zh-CN' : 'en-US') : '-'}
+              </td>
+              <td className="ui-td text-right">
+                <button
+                  onClick={() => handleDeleteRedemption(r.id)}
+                  disabled={r.status !== 'active'}
+                  className="p-1.5 hover:bg-rose-500/10 rounded-lg text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={r.status === 'active' ? (isZh ? '删除兑换卡' : 'Delete card') : (isZh ? '已兑换记录保留用于核账' : 'Redeemed records are retained for reconciliation')}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function WalletRedemptionCards({
   copyText, fetchRedemptions, handleDeleteRedemption, isZh, redemptions, redemptionsError, setShowGenModal
 }) {
@@ -12,84 +73,19 @@ export default function WalletRedemptionCards({
             <p className="ui-meta mt-0.5">{isZh ? '生成、分发及注销平台额度礼品卡密' : 'Generate, distribute and manage platform gift card codes'}</p>
           </div>
           <div className="flex items-center space-x-2">
-            <button
-              onClick={fetchRedemptions}
-              className="ui-btn-secondary ui-btn-sm"
-              title={isZh ? '刷新列表' : 'Refresh list'}
-            >
+            <button onClick={fetchRedemptions} className="ui-btn-secondary ui-btn-sm" title={isZh ? '刷新列表' : 'Refresh list'}>
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => setShowGenModal(true)}
-              className="ui-btn-primary ui-btn-sm"
-            >
+            <button onClick={() => setShowGenModal(true)} className="ui-btn-primary ui-btn-sm">
               <Plus className="w-3.5 h-3.5" />
               <span>{isZh ? '批量生成兑换卡' : 'Generate Gift Cards'}</span>
             </button>
           </div>
         </div>
 
-        {/* Redemptions Table */}
         {redemptionsError && <div role="alert" className="ui-panel p-4 text-sm">{redemptionsError}</div>}
         {redemptions.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-primary">
-              <thead className="bg-subtle/60 text-secondary text-xs font-semibold border-b border-light">
-                <tr>
-                  <th className="ui-th">{isZh ? '兑换卡密 (Code)' : 'Card Code'}</th>
-                  <th className="ui-th">{isZh ? '名称' : 'Name'}</th>
-                  <th className="ui-th">{isZh ? '面额' : 'Amount'}</th>
-                  <th className="ui-th">{isZh ? '状态' : 'Status'}</th>
-                  <th className="ui-th">{isZh ? '使用用户' : 'Redeemed By'}</th>
-                  <th className="ui-th">{isZh ? '使用时间' : 'Redeemed At'}</th>
-                  <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light">
-                {redemptions.map((r) => (
-                  <tr key={r.id} className="ui-tr-hover">
-                    <td className="ui-td font-mono font-semibold text-brand-active flex items-center space-x-2">
-                      <span>{r.code}</span>
-                      <button
-                        onClick={() => copyText(r.code, isZh ? '卡密' : 'Card Code')}
-                        className="ui-icon-btn"
-                        title={isZh ? '复制卡密' : 'Copy code'}
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                    <td className="ui-td text-primary font-medium">{r.name || (isZh ? '额度兑换卡' : 'Gift Card')}</td>
-                    <td className="ui-td font-semibold font-mono tabular-nums text-primary">¥ {Number(r.amount).toFixed(2)}</td>
-                    <td className="ui-td">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
-                          r.status === 'active'
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                            : 'bg-subtle text-secondary border border-light'
-                        }`}
-                      >
-                        {r.status === 'active' ? (isZh ? '未使用 (可用)' : 'Unused (Available)') : (isZh ? '已兑换使用' : 'Redeemed')}
-                      </span>
-                    </td>
-                    <td className="ui-td font-medium text-primary">{r.used_by || '-'}</td>
-                    <td className="ui-td text-secondary font-mono text-xs">
-                      {r.used_at ? new Date(r.used_at).toLocaleString(isZh ? 'zh-CN' : 'en-US') : '-'}
-                    </td>
-                    <td className="ui-td text-right">
-                      <button
-                        onClick={() => handleDeleteRedemption(r.id)}
-                        disabled={r.status !== 'active'}
-                        className="p-1.5 hover:bg-rose-500/10 rounded-lg text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        title={r.status === 'active' ? (isZh ? '删除兑换卡' : 'Delete card') : (isZh ? '已兑换记录保留用于核账' : 'Redeemed records are retained for reconciliation')}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <RedemptionsTable {...{ redemptions, copyText, handleDeleteRedemption, isZh }} />
         ) : !redemptionsError && (
           <div className="py-12 text-center ui-meta space-y-3">
             <Gift className="w-8 h-8 text-[#656B75]/40 mx-auto" />

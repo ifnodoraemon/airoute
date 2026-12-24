@@ -1,57 +1,35 @@
-import { copyToClipboard } from '../config';
 import { Server, Globe, Layers, Database, Code2, Sparkles, Boxes } from 'lucide-react';
+import { copyToClipboard } from '../config';
 import { buildMCPClientConfig } from '../lib/mcpClientConfig';
 
-export default function useMcpPresentation({
-  configToken, isZh, messagesUrl, onCopy, searchQuery, selectedCategory, selectedServerForConfig, servers,
-  setCopiedKey, showToast, sseUrl
-}) {
-  const handleCopyText = async (text, key) => {
-    if (onCopy) {
-      onCopy(text);
-    } else {
-      await copyToClipboard(text);
-    }
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(''), 2000);
-    if (showToast) showToast(isZh ? '内容已复制到剪贴板' : 'Copied to clipboard', 'success');
-  };
-
-  const categories = [
+function getMcpCategories(isZh) {
+  return [
     { id: 'all', name: isZh ? '全部服务' : 'All Services', icon: Boxes },
     { id: 'ops', name: isZh ? '网关原生' : 'Gateway Native', icon: Server },
     { id: 'dev', name: isZh ? '研发协作' : 'Dev Collab', icon: Code2 },
     { id: 'search', name: isZh ? '搜索抓取' : 'Search & Scrape', icon: Globe },
     { id: 'db', name: isZh ? '数据存储' : 'Data & Storage', icon: Database },
     { id: 'ai', name: isZh ? '深度推理' : 'Deep Reasoning', icon: Sparkles },
-    { id: 'productivity', name: isZh ? '企业协同' : 'Productivity', icon: Layers }
+    { id: 'productivity', name: isZh ? '企业协同' : 'Productivity', icon: Layers },
   ];
+}
 
-  const filteredServers = servers.filter(srv => {
+function filterMcpServers(servers, selectedCategory, searchQuery) {
+  const query = searchQuery?.toLowerCase();
+  return servers.filter((srv) => {
     const matchCategory = selectedCategory === 'all' || srv.category === selectedCategory;
-    const matchSearch = !searchQuery ||
-      srv.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      srv.id?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      srv.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (srv.tools && srv.tools.some(t => t.toLowerCase().includes(searchQuery.toLowerCase())));
+    const matchSearch = !query ||
+      srv.name?.toLowerCase().includes(query) ||
+      srv.id?.toLowerCase().includes(query) ||
+      srv.description?.toLowerCase().includes(query) ||
+      (srv.tools && srv.tools.some((t) => t.toLowerCase().includes(query)));
     return matchCategory && matchSearch;
   });
+}
 
-  const totalToolsCount = servers.reduce((acc, s) => acc + (s.tools ? s.tools.length : 0), 0);
-  const onlineServersCount = servers.filter(s => s.enabled).length;
-
-  // Code Generation for Clients with Token Support
-  const clientConfig = (client) => {
-    try { return buildMCPClientConfig({ client, gatewayUrl: sseUrl, token: configToken, server: selectedServerForConfig }); }
-    catch (err) { return JSON.stringify({ error: err.message }, null, 2); }
-  };
-  const getCursorConfig = () => clientConfig('cursor');
-  const getClaudeConfig = () => clientConfig('claude');
-  const getClineConfig = () => clientConfig('cline');
-
-  const getPythonSnippet = () => {
-    const token = configToken?.trim() || 'YOUR_AIROUTE_KEY';
-    return `from mcp import ClientSession, StdioServerParameters
+function buildMcpPythonSnippet(sseUrl, configToken) {
+  const token = configToken?.trim() || 'YOUR_AIROUTE_KEY';
+  return `from mcp import ClientSession, StdioServerParameters
 from mcp.client.sse import sse_client
 import asyncio
 
@@ -79,11 +57,11 @@ async def run_mcp_client():
 
 if __name__ == "__main__":
     asyncio.run(run_mcp_client())`;
-  };
+}
 
-  const getCurlSnippet = () => {
-    const token = configToken?.trim() || 'YOUR_AIROUTE_KEY';
-    return `# 1. 建立 MCP SSE 事件流长连接 (监听工具通知与端点握手)
+function buildMcpCurlSnippet(sseUrl, messagesUrl, configToken) {
+  const token = configToken?.trim() || 'YOUR_AIROUTE_KEY';
+  return `# 1. 建立 MCP SSE 事件流长连接 (监听工具通知与端点握手)
 curl -N -H "Authorization: Bearer ${token}" \\
   "${sseUrl}"
 
@@ -102,9 +80,38 @@ curl -X POST "${messagesUrl}" \\
       }
     }
   }'`;
+}
+
+export default function useMcpPresentation({
+  configToken, isZh, messagesUrl, onCopy, searchQuery, selectedCategory, selectedServerForConfig, servers,
+  setCopiedKey, showToast, sseUrl,
+}) {
+  const handleCopyText = async (text, key) => {
+    if (onCopy) onCopy(text);
+    else await copyToClipboard(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 2000);
+    if (showToast) showToast(isZh ? '内容已复制到剪贴板' : 'Copied to clipboard', 'success');
   };
+
+  const categories = getMcpCategories(isZh);
+  const filteredServers = filterMcpServers(servers, selectedCategory, searchQuery);
+  const totalToolsCount = servers.reduce((acc, s) => acc + (s.tools ? s.tools.length : 0), 0);
+  const onlineServersCount = servers.filter((s) => s.enabled).length;
+
+  // Code Generation for Clients with Token Support
+  const clientConfig = (client) => {
+    try { return buildMCPClientConfig({ client, gatewayUrl: sseUrl, token: configToken, server: selectedServerForConfig }); }
+    catch (err) { return JSON.stringify({ error: err.message }, null, 2); }
+  };
+  const getCursorConfig = () => clientConfig('cursor');
+  const getClaudeConfig = () => clientConfig('claude');
+  const getClineConfig = () => clientConfig('cline');
+  const getPythonSnippet = () => buildMcpPythonSnippet(sseUrl, configToken);
+  const getCurlSnippet = () => buildMcpCurlSnippet(sseUrl, messagesUrl, configToken);
+
   return {
     categories, filteredServers, getClaudeConfig, getClineConfig, getCurlSnippet, getCursorConfig,
-    getPythonSnippet, handleCopyText, onlineServersCount, totalToolsCount
+    getPythonSnippet, handleCopyText, onlineServersCount, totalToolsCount,
   };
 }

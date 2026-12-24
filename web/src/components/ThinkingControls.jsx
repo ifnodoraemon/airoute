@@ -8,6 +8,27 @@ import {
   thinkingOptionLabel,
 } from '../lib/thinking';
 
+function ThinkingAlerts({ unavailable, maxTokens, minimum, isZh }) {
+  return (
+    <>
+      {unavailable && (
+        <p role="alert" className="text-amber-700 dark:text-amber-300">
+          {isZh
+            ? '原设置已不可用，请重新选择。'
+            : 'The previous setting is unavailable. Choose another.'}
+        </p>
+      )}
+      {Number(maxTokens) > 0 && minimum > Number(maxTokens) && (
+        <p role="alert" className="text-amber-700 dark:text-amber-300">
+          {isZh
+            ? `输出上限至少需要 ${minimum} token。`
+            : `The output limit must be at least ${minimum} tokens.`}
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function ThinkingControls({
   capability,
   value,
@@ -53,20 +74,7 @@ export default function ThinkingControls({
           ))}
         </select>
       </label>
-      {unavailable && (
-        <p role="alert" className="text-amber-700 dark:text-amber-300">
-          {isZh
-            ? '原设置已不可用，请重新选择。'
-            : 'The previous setting is unavailable. Choose another.'}
-        </p>
-      )}
-      {Number(maxTokens) > 0 && minimum > Number(maxTokens) && (
-        <p role="alert" className="text-amber-700 dark:text-amber-300">
-          {isZh
-            ? `输出上限至少需要 ${minimum} token。`
-            : `The output limit must be at least ${minimum} tokens.`}
-        </p>
-      )}
+      <ThinkingAlerts unavailable={unavailable} maxTokens={maxTokens} minimum={minimum} isZh={isZh} />
     </div>
   );
 }

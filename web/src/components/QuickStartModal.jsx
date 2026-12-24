@@ -91,36 +91,7 @@ function QuickStartTabBar({ activeTab, onSelectTab, copied, onCopy, isZh }) {
   );
 }
 
-export default function QuickStartModal({ apiKey, models = [], onClose, onCopy, lang = 'zh' }) {
-  useModalA11y(!!apiKey, onClose);
-
-  const isZh = lang === 'zh';
-  const [activeTab, setActiveTab] = useState('cursor');
-  const [copiedTab, setCopiedTab] = useState('');
-
-  if (!apiKey) return null;
-
-  const origin = getGatewayOrigin();
-  const baseUrl = origin ? `${origin}/v1` : '/v1';
-  // A stored credential is never rendered: the console shows the plaintext exactly
-  // once, in the creation dialog. The snippets therefore carry a placeholder and the
-  // header identifies the key by its key ID.
-  const chatModels = availableKeyModels(apiKey, models).filter(name => inferClientModality(name) === 'chat');
-  const model = chatModels[0] || 'YOUR_AVAILABLE_CHAT_MODEL';
-  const code = getQuickStartSnippet(activeTab, {
-    origin,
-    baseUrl,
-    keyStr: API_KEY_PLACEHOLDER,
-    model,
-    chatModels,
-  });
-
-  const handleCopy = () => {
-    onCopy(code);
-    setCopiedTab(activeTab);
-    setTimeout(() => setCopiedTab(''), 2000);
-  };
-
+function QuickStartDialog({ apiKey, chatModels, activeTab, setActiveTab, copiedTab, handleCopy, code, isZh, onClose }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm animate-in fade-in"
@@ -143,13 +114,7 @@ export default function QuickStartModal({ apiKey, models = [], onClose, onCopy, 
         )}
 
         <QuickStartHeader keyId={apiKey?.key_id || ''} tenantId={apiKey.tenant_id} isZh={isZh} onClose={onClose} />
-        <QuickStartTabBar
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          copied={copiedTab === activeTab}
-          onCopy={handleCopy}
-          isZh={isZh}
-        />
+        <QuickStartTabBar activeTab={activeTab} onSelectTab={setActiveTab} copied={copiedTab === activeTab} onCopy={handleCopy} isZh={isZh} />
 
         <div className="p-6 overflow-y-auto flex-1 bg-code-bg font-mono text-xs text-code-text leading-relaxed">
           <pre className="whitespace-pre overflow-x-auto">{code}</pre>
@@ -162,5 +127,47 @@ export default function QuickStartModal({ apiKey, models = [], onClose, onCopy, 
         </div>
       </div>
     </div>
+  );
+}
+
+export default function QuickStartModal({ apiKey, models = [], onClose, onCopy, lang = 'zh' }) {
+  useModalA11y(!!apiKey, onClose);
+
+  const isZh = lang === 'zh';
+  const [activeTab, setActiveTab] = useState('cursor');
+  const [copiedTab, setCopiedTab] = useState('');
+
+  if (!apiKey) return null;
+
+  const origin = getGatewayOrigin();
+  const baseUrl = origin ? `${origin}/v1` : '/v1';
+  const chatModels = availableKeyModels(apiKey, models).filter(name => inferClientModality(name) === 'chat');
+  const model = chatModels[0] || 'YOUR_AVAILABLE_CHAT_MODEL';
+  const code = getQuickStartSnippet(activeTab, {
+    origin,
+    baseUrl,
+    keyStr: API_KEY_PLACEHOLDER,
+    model,
+    chatModels,
+  });
+
+  const handleCopy = () => {
+    onCopy(code);
+    setCopiedTab(activeTab);
+    setTimeout(() => setCopiedTab(''), 2000);
+  };
+
+  return (
+    <QuickStartDialog
+      apiKey={apiKey}
+      chatModels={chatModels}
+      activeTab={activeTab}
+      setActiveTab={setActiveTab}
+      copiedTab={copiedTab}
+      handleCopy={handleCopy}
+      code={code}
+      isZh={isZh}
+      onClose={onClose}
+    />
   );
 }

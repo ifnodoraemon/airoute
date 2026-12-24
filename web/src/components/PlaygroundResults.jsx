@@ -3,6 +3,141 @@ import PlaygroundResultHeader from './PlaygroundResultHeader';
 import PlaygroundChatBody from './PlaygroundChatBody';
 import { Image as ImageIcon, Volume2, Mic, Cpu, Sliders, Download, FileAudio } from 'lucide-react';
 
+function ImageResultPanel({ imgResult, isZh }) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-4">
+      {imgResult ? (
+        <div className="flex flex-col items-center space-y-3">
+          <div className="relative group max-h-[min(460px,50vh)] overflow-hidden rounded-2xl border border-light shadow-md">
+            <img
+              src={imgResult.url || `data:image/png;base64,${imgResult.b64_json}`}
+              alt="Generated"
+              className="max-h-[min(440px,46vh)] w-auto object-contain mx-auto"
+            />
+          </div>
+          <a
+            href={imgResult.url || `data:image/png;base64,${imgResult.b64_json}`}
+            download="airoute-image.png"
+            target="_blank"
+            rel="noreferrer"
+            className="ui-btn ui-btn-primary shadow-sm"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{isZh ? '下载高清原图' : 'Download High-Res'}</span>
+          </a>
+        </div>
+      ) : (
+        <div className="text-center ui-meta space-y-2">
+          <ImageIcon className="w-12 h-12 stroke-1 mx-auto text-secondary/60" />
+          <p>{isZh ? '点击左侧【生成图像】开始 AI 视觉渲染' : 'Click [Generate Image] on the left to start AI rendering'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SpeechResultPanel({ ttsAudioUrl, isZh }) {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-4 space-y-4">
+      {ttsAudioUrl ? (
+        <div className="w-full max-w-md p-6 bg-subtle border border-light rounded-2xl flex flex-col items-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-brand-selected text-brand-active flex items-center justify-center shadow-sm">
+            <Volume2 className="w-6 h-6" />
+          </div>
+          <span className="font-bold text-xs text-primary">
+            {isZh ? '语音合成渲染完成 (MP3 直通流)' : 'Audio Synthesis Completed (Direct MP3 Stream)'}
+          </span>
+          <audio controls src={ttsAudioUrl} className="w-full" autoPlay />
+        </div>
+      ) : (
+        <div className="text-center ui-meta space-y-2">
+          <FileAudio className="w-12 h-12 stroke-1 mx-auto text-secondary/60" />
+          <p>{isZh ? '点击左侧【生成语音】开始流式音频合成' : 'Click [Synthesize Speech] on the left to start streaming audio'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SttResultPanel({ sttResult, isZh }) {
+  return (
+    <div className="flex-1 flex flex-col p-4 overflow-y-auto">
+      {sttResult !== null ? (
+        <div className="w-full space-y-2">
+          <span className="ui-meta font-semibold">{isZh ? '转写文本' : 'Transcript'}</span>
+          <pre className="p-4 rounded-2xl bg-subtle border border-light text-xs whitespace-pre-wrap break-words font-mono">{sttResult}</pre>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
+          <Mic className="w-12 h-12 stroke-1 text-secondary/60" />
+          <p>{isZh ? '选择音频文件后点击【开始转写】' : 'Choose an audio file, then click Transcribe'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EmbeddingsResultPanel({ embedResult, isZh }) {
+  return (
+    <div className="flex-1 flex flex-col p-4 overflow-y-auto">
+      {embedResult ? (
+        <div className="w-full space-y-3">
+          <div className="flex flex-wrap gap-3 ui-meta font-mono">
+            <span>{isZh ? '向量条数: ' : 'Vectors: '}{(embedResult.data || []).length}</span>
+            <span>{isZh ? '维度: ' : 'Dimensions: '}{(embedResult.data?.[0]?.embedding || []).length}</span>
+            {embedResult.usage?.prompt_tokens != null && <span>{isZh ? '消耗 Token: ' : 'Tokens: '}{embedResult.usage.prompt_tokens}</span>}
+          </div>
+          {(embedResult.data || []).map((item, idx) => (
+            <div key={idx} className="rounded-xl border border-light p-3">
+              <span className="ui-meta font-semibold block mb-1">#{item.index ?? idx}</span>
+              <pre className="text-[10px] font-mono whitespace-pre-wrap break-all max-h-28 overflow-y-auto">
+                {JSON.stringify((item.embedding || []).slice(0, 24))}{(item.embedding || []).length > 24 ? ' …' : ''}
+              </pre>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
+          <Cpu className="w-12 h-12 stroke-1 text-secondary/60" />
+          <p>{isZh ? '输入文本后点击【生成向量】' : 'Enter text, then click Generate Embeddings'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RerankResultPanel({ rerankResult, rerankDocs, isZh }) {
+  return (
+    <div className="flex-1 flex flex-col p-4 overflow-y-auto">
+      {rerankResult ? (
+        <div className="w-full space-y-2">
+          {(rerankResult.results || []).map((r, idx) => (
+            <div key={idx} className="rounded-xl border border-light p-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="ui-meta font-mono block mb-1">#{idx + 1} · index {r.index}</span>
+                <p className="text-xs break-words">
+                  {r.document?.text || r.document || (rerankDocs.split('\n').filter(Boolean)[r.index] ?? '')}
+                </p>
+              </div>
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-[11px] font-mono font-semibold">
+                {(r.relevance_score ?? 0).toFixed(4)}
+              </span>
+            </div>
+          ))}
+          {(rerankResult.results || []).length === 0 && (
+            <pre className="text-[11px] font-mono">{JSON.stringify(rerankResult, null, 2)}</pre>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
+          <Sliders className="w-12 h-12 stroke-1 text-secondary/60" />
+          <p>{isZh ? '填写查询与候选文档后点击【执行重排】' : 'Fill in a query and documents, then click Run Rerank'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PlaygroundResults({
   activeChatModel, arenaDurationB, arenaModelB, arenaOutputB, arenaReasoningB, arenaTTFTB, arenaThinkingB,
   arenaTokensPerSecB, chatInput, chatInputRef, curlUnsupportedReason, embedResult, handleCopyCurl,
@@ -14,14 +149,11 @@ export default function PlaygroundResults({
 }) {
   return (
     <div className="lg:col-span-2 bg-surface border border-light rounded-2xl p-6 flex flex-col h-[min(700px,calc(100vh-16rem))] min-h-[360px] shadow-sm">
-      {/* Header Action Bar */}
       <PlaygroundResultHeader {...{
         curlUnsupportedReason, handleCopyCurl, handleStopGeneration, isZh, playLoading, playModality, playMode,
         playStopped, setArenaOutputB, setImgResult, setMessages, setPlayOutput, setPlayReasoningOutput,
         setPlayStopped, setTtsAudioUrl
       }} />
-
-      {/* Chat Body */}
       {playModality === 'chat' && (
         <PlaygroundChatBody {...{
           activeChatModel, arenaDurationB, arenaModelB, arenaOutputB, arenaReasoningB, arenaTTFTB, arenaThinkingB,
@@ -30,141 +162,19 @@ export default function PlaygroundResults({
           playTokensPerSec, setChatInput, showSystemPrompt, systemPrompt
         }} />
       )}
-
-      {/* Image Result */}
-      {playModality === 'images' && (
-        <div className="flex-1 flex flex-col items-center justify-center p-4">
-          {imgResult ? (
-            <div className="flex flex-col items-center space-y-3">
-              <div className="relative group max-h-[min(460px,50vh)] overflow-hidden rounded-2xl border border-light shadow-md">
-                <img
-                  src={imgResult.url || `data:image/png;base64,${imgResult.b64_json}`}
-                  alt="Generated"
-                  className="max-h-[min(440px,46vh)] w-auto object-contain mx-auto"
-                />
-              </div>
-              <a
-                href={imgResult.url || `data:image/png;base64,${imgResult.b64_json}`}
-                download="airoute-image.png"
-                target="_blank"
-                rel="noreferrer"
-                className="ui-btn ui-btn-primary shadow-sm"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{isZh ? '下载高清原图' : 'Download High-Res'}</span>
-              </a>
-            </div>
-          ) : (
-            <div className="text-center ui-meta space-y-2">
-              <ImageIcon className="w-12 h-12 stroke-1 mx-auto text-secondary/60" />
-              <p>{isZh ? '点击左侧【生成图像】开始 AI 视觉渲染' : 'Click [Generate Image] on the left to start AI rendering'}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TTS Audio Player Result */}
-      {playModality === 'audio_speech' && (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 space-y-4">
-          {ttsAudioUrl ? (
-            <div className="w-full max-w-md p-6 bg-subtle border border-light rounded-2xl flex flex-col items-center space-y-4 shadow-sm">
-              <div className="w-12 h-12 rounded-2xl bg-brand-selected text-brand-active flex items-center justify-center shadow-sm">
-                <Volume2 className="w-6 h-6" />
-              </div>
-              <span className="font-bold text-xs text-primary">
-                {isZh ? '语音合成渲染完成 (MP3 直通流)' : 'Audio Synthesis Completed (Direct MP3 Stream)'}
-              </span>
-              <audio controls src={ttsAudioUrl} className="w-full" autoPlay />
-            </div>
-          ) : (
-            <div className="text-center ui-meta space-y-2">
-              <FileAudio className="w-12 h-12 stroke-1 mx-auto text-secondary/60" />
-              <p>{isZh ? '点击左侧【生成语音】开始流式音频合成' : 'Click [Synthesize Speech] on the left to start streaming audio'}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* STT Result */}
-      {playModality === 'audio_transcription' && (
-        <div className="flex-1 flex flex-col p-4 overflow-y-auto">
-          {sttResult !== null ? (
-            <div className="w-full space-y-2">
-              <span className="ui-meta font-semibold">{isZh ? '转写文本' : 'Transcript'}</span>
-              <pre className="p-4 rounded-2xl bg-subtle border border-light text-xs whitespace-pre-wrap break-words font-mono">{sttResult}</pre>
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
-              <Mic className="w-12 h-12 stroke-1 text-secondary/60" />
-              <p>{isZh ? '选择音频文件后点击【开始转写】' : 'Choose an audio file, then click Transcribe'}</p>
-            </div>
-          )}
-        </div>
-      )}
-
+      {playModality === 'images' && <ImageResultPanel imgResult={imgResult} isZh={isZh} />}
+      {playModality === 'audio_speech' && <SpeechResultPanel ttsAudioUrl={ttsAudioUrl} isZh={isZh} />}
+      {playModality === 'audio_transcription' && <SttResultPanel sttResult={sttResult} isZh={isZh} />}
       {playModality === 'videos' && (
-        <VideoTasks key={`${selectedKeyId}-${videoResult?.submitting || videoResult?.start}`} keyId={selectedKeyId}
-          submission={videoResult?.keyId === selectedKeyId ? videoResult : null} isZh={isZh} />
+        <VideoTasks
+          key={`${selectedKeyId}-${videoResult?.submitting || videoResult?.start}`}
+          keyId={selectedKeyId}
+          submission={videoResult?.keyId === selectedKeyId ? videoResult : null}
+          isZh={isZh}
+        />
       )}
-
-      {/* Embeddings Result */}
-      {playModality === 'embeddings' && (
-        <div className="flex-1 flex flex-col p-4 overflow-y-auto">
-          {embedResult ? (
-            <div className="w-full space-y-3">
-              <div className="flex flex-wrap gap-3 ui-meta font-mono">
-                <span>{isZh ? '向量条数: ' : 'Vectors: '}{(embedResult.data || []).length}</span>
-                <span>{isZh ? '维度: ' : 'Dimensions: '}{(embedResult.data?.[0]?.embedding || []).length}</span>
-                {embedResult.usage?.prompt_tokens != null && <span>{isZh ? '消耗 Token: ' : 'Tokens: '}{embedResult.usage.prompt_tokens}</span>}
-              </div>
-              {(embedResult.data || []).map((item, idx) => (
-                <div key={idx} className="rounded-xl border border-light p-3">
-                  <span className="ui-meta font-semibold block mb-1">#{item.index ?? idx}</span>
-                  <pre className="text-[10px] font-mono whitespace-pre-wrap break-all max-h-28 overflow-y-auto">
-                    {JSON.stringify((item.embedding || []).slice(0, 24))}{(item.embedding || []).length > 24 ? ' …' : ''}
-                  </pre>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
-              <Cpu className="w-12 h-12 stroke-1 text-secondary/60" />
-              <p>{isZh ? '输入文本后点击【生成向量】' : 'Enter text, then click Generate Embeddings'}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Rerank Result */}
-      {playModality === 'rerank' && (
-        <div className="flex-1 flex flex-col p-4 overflow-y-auto">
-          {rerankResult ? (
-            <div className="w-full space-y-2">
-              {(rerankResult.results || []).map((r, idx) => (
-                <div key={idx} className="rounded-xl border border-light p-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="ui-meta font-mono block mb-1">#{idx + 1} · index {r.index}</span>
-                    <p className="text-xs break-words">
-                      {r.document?.text || r.document || (rerankDocs.split('\n').filter(Boolean)[r.index] ?? '')}
-                    </p>
-                  </div>
-                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-[11px] font-mono font-semibold">
-                    {(r.relevance_score ?? 0).toFixed(4)}
-                  </span>
-                </div>
-              ))}
-              {(rerankResult.results || []).length === 0 && (
-                <pre className="text-[11px] font-mono">{JSON.stringify(rerankResult, null, 2)}</pre>
-              )}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center ui-meta space-y-2">
-              <Sliders className="w-12 h-12 stroke-1 text-secondary/60" />
-              <p>{isZh ? '填写查询与候选文档后点击【执行重排】' : 'Fill in a query and documents, then click Run Rerank'}</p>
-            </div>
-          )}
-        </div>
-      )}
+      {playModality === 'embeddings' && <EmbeddingsResultPanel embedResult={embedResult} isZh={isZh} />}
+      {playModality === 'rerank' && <RerankResultPanel rerankResult={rerankResult} rerankDocs={rerankDocs} isZh={isZh} />}
     </div>
   );
 }

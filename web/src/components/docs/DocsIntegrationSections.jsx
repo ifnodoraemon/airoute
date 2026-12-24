@@ -163,56 +163,58 @@ export function DocsMultimodalSection({ isZh }) {
   );
 }
 
-export function DocsAdvancedSection({ section, docOrigin, copiedKey, onCopy, isZh }) {
-  if (section === 'cascading') {
-    const rules = [
-      [isZh ? '精确别名重写' : 'Exact Alias Rewrite', 'yy/xxx/xx:xxx/xx', isZh ? '将客户端请求的别名精准重写为上游实际模型标识。' : 'Rewrites client alias verbatim to the upstream model ID.'],
-      [isZh ? '前缀通配映射' : 'Prefix Wildcard Mapping', 'org/dept/*:*', isZh ? '自动剥离组织或部门层级前缀后再发往目标集群。' : 'Strips organization or department prefix before dispatching.'],
-      [isZh ? '服务商定向路由' : 'Provider Auto-Prefix', '<ProviderName>/<Model>', isZh ? '当多家上游提供同名模型时，直接指定渠道名定向调用。' : 'Pin a specific provider channel when multiple expose the same model.'],
-    ];
-    return (
-      <div className="space-y-4">
-        <SectionHeading
-          title={isZh ? '级联模型别名与通配映射' : 'Cascading Model Aliases & Wildcard Rewriting'}
-          subtitle={isZh ? '不设斜杠深度限制，支持多组织层级命名与任意前缀重写。' : 'Unlimited slash depth for multi-org hierarchies and prefix rewriting.'}
-        />
-        <div className="divide-y divide-light rounded-xl border border-light overflow-hidden">
-          {rules.map(([title, syntax, desc]) => (
-            <div key={syntax} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-              <div className="space-y-0.5">
-                <div className="font-semibold text-primary">{title}</div>
-                <p className="text-secondary">{desc}</p>
-              </div>
-              <code className="font-mono text-[11px] px-2.5 py-1 rounded-md bg-brand-selected text-brand-active border border-brand/20 shrink-0">
-                {syntax}
-              </code>
+function DocsCascadingSection({ isZh }) {
+  const rules = [
+    [isZh ? '精确别名重写' : 'Exact Alias Rewrite', 'yy/xxx/xx:xxx/xx', isZh ? '将客户端请求的别名精准重写为上游实际模型标识。' : 'Rewrites client alias verbatim to the upstream model ID.'],
+    [isZh ? '前缀通配映射' : 'Prefix Wildcard Mapping', 'org/dept/*:*', isZh ? '自动剥离组织或部门层级前缀后再发往目标集群。' : 'Strips organization or department prefix before dispatching.'],
+    [isZh ? '服务商定向路由' : 'Provider Auto-Prefix', '<ProviderName>/<Model>', isZh ? '当多家上游提供同名模型时，直接指定渠道名定向调用。' : 'Pin a specific provider channel when multiple expose the same model.'],
+  ];
+  return (
+    <div className="space-y-4">
+      <SectionHeading
+        title={isZh ? '级联模型别名与通配映射' : 'Cascading Model Aliases & Wildcard Rewriting'}
+        subtitle={isZh ? '不设斜杠深度限制，支持多组织层级命名与任意前缀重写。' : 'Unlimited slash depth for multi-org hierarchies and prefix rewriting.'}
+      />
+      <div className="divide-y divide-light rounded-xl border border-light overflow-hidden">
+        {rules.map(([title, syntax, desc]) => (
+          <div key={syntax} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-primary">{title}</div>
+              <p className="text-secondary">{desc}</p>
             </div>
-          ))}
-        </div>
+            <code className="font-mono text-[11px] px-2.5 py-1 rounded-md bg-brand-selected text-brand-active border border-brand/20 shrink-0">
+              {syntax}
+            </code>
+          </div>
+        ))}
       </div>
-    );
-  }
-  if (section === 'rerank') {
-    const rerankCode = `curl -X POST "${docOrigin}/v1/rerank" \\
+    </div>
+  );
+}
+
+function DocsRerankSection({ docOrigin, copiedKey, onCopy, isZh }) {
+  const rerankCode = `curl -X POST "${docOrigin}/v1/rerank" \\
   -H "Authorization: Bearer sk-airoute-xxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"model":"bge-reranker-large","query":"AI gateway HA","documents":["Pre-token failover","Sunny weather"],"top_n":2}'`;
-    return (
-      <div className="space-y-4">
-        <SectionHeading
-          title={isZh ? 'Rerank 检索重排 API 规范' : 'Rerank Retrieval API Spec (/v1/rerank)'}
-          subtitle={isZh ? '兼容 Cohere、Hugging Face TEI、Xinference 与 Infinity 重排协议。' : 'Compatible with Cohere, Hugging Face TEI, Xinference, and Infinity.'}
-        />
-        <DocCodeBlock code={rerankCode} copyId="rerank" copiedKey={copiedKey} onCopy={onCopy} isZh={isZh} label="POST /v1/rerank" />
-        <div className="p-4 rounded-xl bg-subtle/70 border border-light text-xs text-secondary flex items-start gap-2.5">
-          <Shield className="w-4 h-4 text-brand-active shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            {isZh ? '首选重排渠道异常时自动尝试已配置的备用渠道，结合断路器防止级联超时。' : 'Automatically tries configured backup reranker channels on primary errors.'}
-          </p>
-        </div>
+  return (
+    <div className="space-y-4">
+      <SectionHeading
+        title={isZh ? 'Rerank 检索重排 API 规范' : 'Rerank Retrieval API Spec (/v1/rerank)'}
+        subtitle={isZh ? '兼容 Cohere、Hugging Face TEI、Xinference 与 Infinity 重排协议。' : 'Compatible with Cohere, Hugging Face TEI, Xinference, and Infinity.'}
+      />
+      <DocCodeBlock code={rerankCode} copyId="rerank" copiedKey={copiedKey} onCopy={onCopy} isZh={isZh} label="POST /v1/rerank" />
+      <div className="p-4 rounded-xl bg-subtle/70 border border-light text-xs text-secondary flex items-start gap-2.5">
+        <Shield className="w-4 h-4 text-brand-active shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          {isZh ? '首选重排渠道异常时自动尝试已配置的备用渠道，结合断路器防止级联超时。' : 'Automatically tries configured backup reranker channels on primary errors.'}
+        </p>
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+function DocsDeploySection({ copiedKey, onCopy, isZh }) {
   return (
     <div className="space-y-5">
       <SectionHeading
@@ -229,4 +231,10 @@ export function DocsAdvancedSection({ section, docOrigin, copiedKey, onCopy, isZ
       </div>
     </div>
   );
+}
+
+export function DocsAdvancedSection({ section, docOrigin, copiedKey, onCopy, isZh }) {
+  if (section === 'cascading') return <DocsCascadingSection isZh={isZh} />;
+  if (section === 'rerank') return <DocsRerankSection docOrigin={docOrigin} copiedKey={copiedKey} onCopy={onCopy} isZh={isZh} />;
+  return <DocsDeploySection copiedKey={copiedKey} onCopy={onCopy} isZh={isZh} />;
 }

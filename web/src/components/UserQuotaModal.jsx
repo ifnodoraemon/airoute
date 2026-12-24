@@ -2,10 +2,99 @@ import { RefreshCw, Coins, X } from 'lucide-react';
 import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
-export default function UserQuotaModal({
-  adjustingQuota, discardQuota, handleAdjustQuota, isZh, keepEditingQuota, lang, quotaConfirming,
-  quotaModalError, quotaMode, quotaTargetUser, quotaValue, requestCloseQuota, setQuotaMode, setQuotaValue
+function QuotaModeToggle({ quotaMode, setQuotaMode, isZh }) {
+  return (
+    <div className="grid grid-cols-2 gap-1 bg-subtle p-1 rounded-lg border border-light text-xs font-medium">
+      <button
+        type="button"
+        onClick={() => setQuotaMode('delta')}
+        className={`py-1.5 rounded-md transition cursor-pointer ${
+          quotaMode === 'delta' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
+        }`}
+      >
+        {isZh ? '增减额度 (+/-)' : 'Add/Deduct (+/-)'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setQuotaMode('exact')}
+        className={`py-1.5 rounded-md transition cursor-pointer ${
+          quotaMode === 'exact' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
+        }`}
+      >
+        {isZh ? '设定确切余额' : 'Set Exact Balance'}
+      </button>
+    </div>
+  );
+}
+
+function QuotaPresetButtons({ setQuotaMode, setQuotaValue, isZh }) {
+  return (
+    <div className="flex items-center space-x-1.5 pt-1">
+      {[10, 50, 100, 500].map((num) => (
+        <button
+          key={num}
+          type="button"
+          onClick={() => {
+            setQuotaMode('delta');
+            setQuotaValue(String(num));
+          }}
+          className="px-2 py-1 bg-subtle hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] rounded-md text-xs font-medium text-primary cursor-pointer"
+        >
+          +{num}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => {
+          setQuotaMode('exact');
+          setQuotaValue('0');
+        }}
+        className="px-2 py-1 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-md text-xs font-medium text-rose-700 dark:text-rose-300 cursor-pointer"
+      >
+        {isZh ? '归零' : 'Zero'}
+      </button>
+    </div>
+  );
+}
+
+function UserQuotaForm({
+  adjustingQuota, handleAdjustQuota, isZh, quotaMode, quotaValue, requestCloseQuota, setQuotaMode, setQuotaValue,
 }) {
+  return (
+    <form onSubmit={handleAdjustQuota} className="space-y-3">
+      <input name="reason" className="ui-field" maxLength={180} aria-label={isZh ? '调整原因' : 'Reason'}
+        placeholder={isZh ? '调整原因（用户可见）' : 'Reason visible to user'} />
+      <QuotaModeToggle quotaMode={quotaMode} setQuotaMode={setQuotaMode} isZh={isZh} />
+      <div>
+        <label className="block text-xs font-medium text-primary mb-1">
+          {quotaMode === 'delta' ? (isZh ? '调整额度数值 (可输入负数扣除)' : 'Adjustment Amount (negative to deduct)') : (isZh ? '设定新的账户余额' : 'New Account Balance')}
+        </label>
+        <input
+          type="number"
+          step="0.01"
+          required
+          value={quotaValue}
+          onChange={(e) => setQuotaValue(e.target.value)}
+          className="w-full ui-field font-mono text-base font-semibold"
+        />
+      </div>
+      <QuotaPresetButtons setQuotaMode={setQuotaMode} setQuotaValue={setQuotaValue} isZh={isZh} />
+      <div className="pt-2 flex items-center justify-end space-x-2">
+        <button type="button" onClick={() => requestCloseQuota()} className="ui-btn-secondary ui-btn-sm">
+          {isZh ? '取消' : 'Cancel'}
+        </button>
+        <button type="submit" disabled={adjustingQuota} className="ui-btn-primary ui-btn-sm disabled:opacity-50">
+          {adjustingQuota ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <span>{isZh ? '确认更新' : 'Update Balance'}</span>}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function UserQuotaModal(props) {
+  const {
+    discardQuota, isZh, keepEditingQuota, lang, quotaConfirming, quotaModalError, quotaTargetUser, requestCloseQuota,
+  } = props;
   useModalA11y(true, () => requestCloseQuota());
   return (
     <div
@@ -35,88 +124,7 @@ export default function UserQuotaModal({
           </div>
         )}
 
-        <form onSubmit={handleAdjustQuota} className="space-y-3">
-          <input name="reason" className="ui-field" maxLength={180} aria-label={isZh ? '调整原因' : 'Reason'}
-            placeholder={isZh ? '调整原因（用户可见）' : 'Reason visible to user'} />
-          <div className="grid grid-cols-2 gap-1 bg-subtle p-1 rounded-lg border border-light text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setQuotaMode('delta')}
-              className={`py-1.5 rounded-md transition cursor-pointer ${
-                quotaMode === 'delta' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
-              }`}
-            >
-              {isZh ? '增减额度 (+/-)' : 'Add/Deduct (+/-)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuotaMode('exact')}
-              className={`py-1.5 rounded-md transition cursor-pointer ${
-                quotaMode === 'exact' ? 'bg-surface text-brand-active shadow-xs font-semibold' : 'text-secondary'
-              }`}
-            >
-              {isZh ? '设定确切余额' : 'Set Exact Balance'}
-            </button>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-primary mb-1">
-              {quotaMode === 'delta' ? (isZh ? '调整额度数值 (可输入负数扣除)' : 'Adjustment Amount (negative to deduct)') : (isZh ? '设定新的账户余额' : 'New Account Balance')}
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              required
-              value={quotaValue}
-              onChange={(e) => setQuotaValue(e.target.value)}
-              className="w-full ui-field font-mono text-base font-semibold"
-            />
-          </div>
-
-          {/* Quick Preset Buttons */}
-          <div className="flex items-center space-x-1.5 pt-1">
-            {[10, 50, 100, 500].map((num) => (
-              <button
-                key={num}
-                type="button"
-                onClick={() => {
-                  setQuotaMode('delta');
-                  setQuotaValue(String(num));
-                }}
-                className="px-2 py-1 bg-subtle hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] rounded-md text-xs font-medium text-primary cursor-pointer"
-              >
-                +{num}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setQuotaMode('exact');
-                setQuotaValue('0');
-              }}
-              className="px-2 py-1 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-md text-xs font-medium text-rose-700 dark:text-rose-300 cursor-pointer"
-            >
-              {isZh ? '归零' : 'Zero'}
-            </button>
-          </div>
-
-          <div className="pt-2 flex items-center justify-end space-x-2">
-            <button
-              type="button"
-              onClick={() => requestCloseQuota()}
-              className="ui-btn-secondary ui-btn-sm"
-            >
-              {isZh ? '取消' : 'Cancel'}
-            </button>
-            <button
-              type="submit"
-              disabled={adjustingQuota}
-              className="ui-btn-primary ui-btn-sm disabled:opacity-50"
-            >
-              {adjustingQuota ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <span>{isZh ? '确认更新' : 'Update Balance'}</span>}
-            </button>
-          </div>
-        </form>
+        <UserQuotaForm {...props} />
 
         <DiscardChangesDialog
           open={quotaConfirming}
