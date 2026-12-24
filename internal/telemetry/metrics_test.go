@@ -42,6 +42,20 @@ func TestMetrics_PercentilesAndModelBreakdown(t *testing.T) {
 	if !strings.Contains(promText, `airoute_model_requests_total{model="claude-3-5-sonnet",status="failed"} 1`) {
 		t.Fatalf("expected Prometheus text to contain model metric for claude failure, got:\n%s", promText)
 	}
+	for _, want := range []string{
+		`# TYPE gen_ai_client_operation_duration_seconds histogram`,
+		`gen_ai_client_operation_duration_seconds_count{gen_ai_operation_name="chat",gen_ai_request_model="gpt-4o"} 2`,
+		`gen_ai_client_operation_duration_seconds_count{error_type="upstream_error",gen_ai_operation_name="chat",gen_ai_request_model="claude-3-5-sonnet"} 1`,
+		`# TYPE gen_ai_client_token_usage histogram`,
+		`gen_ai_client_token_usage_sum{gen_ai_operation_name="chat",gen_ai_request_model="gpt-4o",gen_ai_token_type="input"} 25`,
+		`gen_ai_client_token_usage_sum{gen_ai_operation_name="chat",gen_ai_request_model="gpt-4o",gen_ai_token_type="output"} 45`,
+		`# TYPE gen_ai_server_time_to_first_token_seconds histogram`,
+		`gen_ai_server_time_to_first_token_seconds_count{gen_ai_operation_name="chat"} 0`,
+	} {
+		if !strings.Contains(promText, want) {
+			t.Fatalf("expected %q in Prometheus text, got:\n%s", want, promText)
+		}
+	}
 }
 
 // The learned token ratio is only applied after a minimum number of samples, so

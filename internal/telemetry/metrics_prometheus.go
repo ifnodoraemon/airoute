@@ -24,6 +24,7 @@ type prometheusSnapshot struct {
 	p50        float64
 	p90        float64
 	p99        float64
+	otel       otelGenAISnapshot
 }
 
 // prometheusSnapshot copies shared aggregates under the existing read-lock boundary.
@@ -61,11 +62,12 @@ func (m *Metrics) prometheusSnapshot() prometheusSnapshot {
 		}
 		modelMap[k] = sub
 	}
+	otelSnap := m.snapshotOTelLocked()
 	m.mu.RUnlock()
 
 	p50, p90, p99 := m.GetLatencyPercentiles()
 
-	return prometheusSnapshot{avgTTFT: avgTTFT, avgLatency: avgLatency, latCounts: latCounts, ttftCounts: ttftCounts, durTotal: durTotal, durCount: durCount, ttftTotal: ttftTotal, ttftCount: ttftCount, modelMap: modelMap, p50: p50, p90: p90, p99: p99}
+	return prometheusSnapshot{avgTTFT: avgTTFT, avgLatency: avgLatency, latCounts: latCounts, ttftCounts: ttftCounts, durTotal: durTotal, durCount: durCount, ttftTotal: ttftTotal, ttftCount: ttftCount, modelMap: modelMap, p50: p50, p90: p90, p99: p99, otel: otelSnap}
 }
 
 // ToPrometheusFormat exports all metrics in standard Prometheus exposition text format.
@@ -79,6 +81,7 @@ func (m *Metrics) ToPrometheusFormat() string {
 	m.writeLatencyMetrics(&sb, stats)
 	m.writeModelMetrics(&sb, stats)
 	m.writeDurationHistograms(&sb, stats)
+	writeOTelGenAIMetrics(&sb, stats)
 	return sb.String()
 }
 

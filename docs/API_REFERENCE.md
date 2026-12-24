@@ -448,7 +448,7 @@ Run `bash scripts/test-notifications-postgres.sh` to verify the schema, account 
 - **Health Check**: `GET /health` (`{"status": "healthy"}`)
 - **Readiness**: `GET /health/ready` — `200` only when the data-plane snapshot is loaded and every registered dependency probe (storage, Redis, ...) succeeds; otherwise `503` with a per-dependency breakdown. Rolling restarts gate on this endpoint, not on `/health`.
 - **Public Status**: `GET /api/v1/public/status` — the unauthenticated status-page payload (service state, model/modality availability and latency). It carries no credentials and no tenant data.
-- **Prometheus Metrics**: `GET /metrics` (Standard Prometheus exposition format). Reachable from loopback/private clients by default; set `GATEWAY_METRICS_TOKEN` to require `Authorization: Bearer <token>` or `GATEWAY_METRICS_ALLOW_PUBLIC=true` to open it.
+- **Prometheus Metrics**: `GET /metrics` (Standard Prometheus exposition format). Includes `airoute_*` gateway metrics plus bounded OpenTelemetry GenAI semantic histograms (`gen_ai_client_operation_duration_seconds`, `gen_ai_client_token_usage`, `gen_ai_server_time_to_first_token_seconds`). Reachable from loopback/private clients by default; set `GATEWAY_METRICS_TOKEN` to require `Authorization: Bearer <token>` or `GATEWAY_METRICS_ALLOW_PUBLIC=true` to open it.
 - **Web App**: `GET /app/` or `GET /` (Embedded React dashboard)
 
 ---

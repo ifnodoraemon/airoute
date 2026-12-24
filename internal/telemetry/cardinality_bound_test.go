@@ -46,9 +46,16 @@ func TestEstimateBiasModelLabelsAreBounded(t *testing.T) {
 	for _, prefix := range []string{
 		"airoute_billing_estimate_bias_ppm{model=",
 		"airoute_billing_estimate_samples_total{model=",
+		"gen_ai_client_operation_duration_seconds_count{",
+		"gen_ai_client_token_usage_count{",
 	} {
-		if got := strings.Count(body, prefix); got > modelLabelCap+1 {
-			t.Fatalf("%s exported %d series, want <= %d", prefix, got, modelLabelCap+1)
+		limit := modelLabelCap + 1
+		if strings.HasPrefix(prefix, "gen_ai_client_token_usage_") {
+			// Two token types (input/output) per bounded model.
+			limit = (modelLabelCap + 1) * 2
+		}
+		if got := strings.Count(body, prefix); got > limit {
+			t.Fatalf("%s exported %d series, want <= %d", prefix, got, limit)
 		}
 	}
 	if !strings.Contains(body, `{model="_unrecognized"}`) {

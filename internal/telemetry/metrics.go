@@ -165,6 +165,7 @@ type Metrics struct {
 	latencyBuckets map[float64]uint64
 	ttftBuckets    map[float64]uint64
 	modelRequests  map[string]map[string]uint64 // model -> status -> count
+	otel           *otelGenAIState
 }
 
 var (
@@ -261,6 +262,7 @@ func (m *Metrics) recordRequestStats(modelName, outcome string, dur time.Duratio
 			m.modelRequests[cleanModel] = make(map[string]uint64)
 		}
 		m.modelRequests[cleanModel][statusKey]++
+		m.recordOTelRequestLocked(cleanModel, outcome, dur, promptTokens, completionTokens)
 	}
 	m.mu.Unlock()
 }
@@ -282,6 +284,7 @@ func (m *Metrics) RecordTTFT(d time.Duration) {
 			m.ttftBuckets[b]++
 		}
 	}
+	m.recordOTelTTFTLocked(d)
 	m.mu.Unlock()
 }
 
