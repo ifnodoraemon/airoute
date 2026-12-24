@@ -59,7 +59,7 @@ check-deploy-drift:
 
 test: web/dist/index.html
 	@echo "==> Running tests..."
-	go test -v -race $$(go list ./... | grep -v '/web/node_modules')
+	go test -v -race -timeout=30m $$(go list ./... | grep -v '/web/node_modules')
 
 test-web:
 	@echo "==> Running Web UI tests..."
@@ -75,7 +75,7 @@ test-integration:
 	@test -n "$(AIROUTE_TEST_DATABASE_URL)" || { echo "AIROUTE_TEST_DATABASE_URL is required"; exit 1; }
 	@test -n "$(AIROUTE_TEST_REDIS_URL)" || { echo "AIROUTE_TEST_REDIS_URL is required"; exit 1; }
 	@echo "==> Running integration tests (PostgreSQL + Redis)..."
-	go test -race -tags=integration ./internal/storage/ ./internal/distributed/
+	go test -race -timeout=30m -tags=integration ./internal/storage/ ./internal/distributed/
 
 test-e2e-go:
 	@echo "==> Running Go E2E test suite..."

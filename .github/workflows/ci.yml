@@ -91,7 +91,18 @@ jobs:
 
       - name: Run Unit Tests with Race Detector
         run: |
-          go test -v -race -coverprofile=coverage.out -covermode=atomic $(go list ./... | grep -v '/web/node_modules/')
+          go test -v -race -timeout=30m -coverprofile=coverage.out -covermode=atomic $(go list ./... | grep -v '/web/node_modules/')
+
+      - name: Exercise the isolated cluster and browser console
+        timeout-minutes: 12
+        run: |
+          npm ci --prefix tests/browser
+          tests/browser/node_modules/.bin/playwright install --with-deps chromium
+          docker pull postgres:16-alpine
+          docker pull redis:7-alpine
+          docker pull nginx:alpine
+          python3 scripts/e2e_isolated.py
+          python3 scripts/e2e_isolated.py --browser
 
       - name: Compile Standalone Gateway Binary
         run: |
@@ -151,12 +162,16 @@ jobs:
       # Scoped to the packages that own integration tests on purpose: ./... would
       # re-run the entire unit suite and pull in package web, whose //go:embed
       # dist/* needs the frontend to have been built first.
+      - name: Create empty database for the rollout test
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U airoute rollout_test
+
       - name: Run Integration Tests
         env:
           AIROUTE_TEST_DATABASE_URL: postgres://airoute:airoute@localhost:5432/airoute?sslmode=disable
+          AIROUTE_FLOW65_EMPTY_POSTGRES: postgres://airoute:airoute@localhost:5432/rollout_test?sslmode=disable
           AIROUTE_TEST_REDIS_URL: redis://localhost:6379/0
         run: |
-          go test -race -tags=integration ./internal/storage/ ./internal/distributed/
+          make test-integration
 
   # The repository ships an nginx edge, a Compose stack, a Swarm stack and a Helm
   # chart, but CI only ever linted the chart. A broken edge config, a chart value
