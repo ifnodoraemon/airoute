@@ -129,14 +129,36 @@ func (r *Repository) ApplyAccountChallenge(u *UserRecord, purpose, digest, newHa
 }
 
 func closeLocalAccount(tx *Tx, u *UserRecord) error {
-	if err := requireUserUpdated(tx.Exec(`UPDATE users SET status='deleted',password_hash='',updated_at=CURRENT_TIMESTAMP
- WHERE id=? AND balance_units=0`, u.ID)); err != nil {
+	if err := requireUserUpdated(tx.Exec(`UPDATE users SET status = status WHERE id = ? AND status = 'active' AND balance_units = 0`, u.ID)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE api_keys SET status='deleted',updated_at=CURRENT_TIMESTAMP
- WHERE user_id=? OR (COALESCE(user_id,0)=0 AND tenant_id=?)`, u.ID, u.Username); err != nil {
+	return scrubClosedUserPII(tx, u.ID, u.Username, u.Email)
+}
+
+// CloseAccountDirect closes an active user account without an email challenge
+// (used for unverified local password closure and freshly authenticated OAuth erasure).
+func (r *Repository) CloseAccountDirect(u *UserRecord) error {
+	tx, err := r.db.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec("DELETE FROM account_verified_emails WHERE user_id=?", u.ID)
-	return err
+	defer tx.Rollback()
+	if err = requireUserUpdated(tx.Exec(`UPDATE users SET status = status WHERE id = ? AND username = ? AND email = ? AND password_hash = ?
+		AND role = 'user' AND status = 'active'`, u.ID, u.Username, u.Email, u.PasswordHash)); err != nil {
+		return err
+	}
+	state, err := readAccountState(tx, u)
+	if err != nil {
+		return err
+	}
+	if state.Pending {
+		return ErrAccountBlocked
+	}
+	if err = closeLocalAccount(tx, u); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM account_challenges WHERE user_id = ?", u.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

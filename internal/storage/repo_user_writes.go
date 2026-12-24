@@ -185,13 +185,11 @@ func (r *Repository) DeleteUser(username string) error {
 	}
 	defer tx.Rollback()
 	var userID int64
-	if err := tx.QueryRow(`SELECT id FROM users WHERE username = ? AND status <> 'deleted'`, username).Scan(&userID); err != nil {
+	var email string
+	if err := tx.QueryRow(`SELECT id, email FROM users WHERE username = ? AND status <> 'deleted'`, username).Scan(&userID, &email); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE api_keys SET status = 'deleted', updated_at = CURRENT_TIMESTAMP WHERE user_id = ? OR (COALESCE(user_id, 0) = 0 AND tenant_id = ?)`, userID, username); err != nil {
-		return err
-	}
-	if err := requireUserUpdated(tx.Exec(`UPDATE users SET status = 'deleted', password_hash = '', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'deleted'`, userID)); err != nil {
+	if err := scrubClosedUserPII(tx, userID, username, email); err != nil {
 		return err
 	}
 	return tx.Commit()

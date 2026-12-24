@@ -70,32 +70,53 @@ export default function AccountLifecycleTab({ isZh, request, onClosed }) {
 
 function AccountOptions({ info, isZh, start }) {
   if (info.kind === 'admin') return <p>{isZh ? '管理员请联系运维处理账号找回或注销。' : 'Contact operations for admin recovery or closure.'}</p>;
-  if (info.kind === 'oauth') return <p>{isZh ? '请通过 OAuth 提供方找回账号，注销请联系管理员。' : 'Use your OAuth provider for recovery. Contact support for closure.'}</p>;
-  if (!info.can_verify) return <p>{isZh ? '暂无可验证邮箱，请联系管理员。' : 'Contact support to set up your email.'}</p>;
+  const hasBalance = info.balance_units !== '0';
+  const showFreshLoginHint = info.close_requires_fresh_login && !info.fresh_login;
   return (
     <div className="space-y-3 border-t border-light pt-4">
-      <p className="break-all">{info.email} · {info.verified ? (isZh ? '已验证' : 'Verified') : (isZh ? '未验证' : 'Unverified')}</p>
-      {!info.verified && <button type="button" className="ui-btn-primary" onClick={() => start('verify')}>{isZh ? '验证找回邮箱' : 'Verify recovery email'}</button>}
-      {info.balance_units !== '0' && <p>{isZh ? '存在余额或欠款，请联系管理员人工结清后再注销。' : 'Contact support to settle your balance or debt before closure.'}</p>}
+      {info.kind === 'oauth' ? (
+        <p>{isZh ? '请通过 OAuth 提供方找回账号。' : 'Use your OAuth provider for account recovery.'}</p>
+      ) : !info.can_verify ? (
+        <p>{isZh ? '暂无可验证邮箱，请联系管理员。' : 'Contact support to set up your email.'}</p>
+      ) : (
+        <>
+          <p className="break-all">{info.email} · {info.verified ? (isZh ? '已验证' : 'Verified') : (isZh ? '未验证' : 'Unverified')}</p>
+          {!info.verified && <button type="button" className="ui-btn-primary" onClick={() => start('verify')}>{isZh ? '验证找回邮箱' : 'Verify recovery email'}</button>}
+        </>
+      )}
+      {hasBalance && <p>{isZh ? '存在余额或欠款，请联系管理员人工结清后再注销。' : 'Contact support to settle your balance or debt before closure.'}</p>}
       {info.pending && <p>{isZh ? '有在途业务或企业关联，请联系管理员处理后再注销。' : 'Contact support to resolve pending activity or organization membership.'}</p>}
-      {info.can_close && <button type="button" className="ui-btn-danger" onClick={() => start('close')}>{isZh ? '注销账号' : 'Close account'}</button>}
+      {!hasBalance && !info.pending && showFreshLoginHint && (
+        <p>{isZh ? '请重新通过 OAuth 登录后在 15 分钟内完成注销确认。' : 'Re-authenticate with your OAuth provider and close within 15 minutes.'}</p>
+      )}
+      {info.can_close && !showFreshLoginHint && (
+        <button type="button" className="ui-btn-danger" onClick={() => start('close')}>{isZh ? '注销账号' : 'Close account'}</button>
+      )}
     </div>
   );
 }
 
 function AccountConfirmation({ action, info, busy, isZh, run, cancel }) {
   const closing = action === 'close';
+  const needsCode = !closing || info.close_requires_code !== false;
+  const needsPassword = !closing || info.close_requires_password !== false;
   const submit = event => {
     event.preventDefault();
     run('/' + action, Object.fromEntries(new FormData(event.currentTarget)));
   };
   return (
     <form onSubmit={submit} className="space-y-3 border-t border-light pt-4">
-      {closing && <p>{isZh ? '永久停用账号并撤销所有 API 密钥。身份与账务记录保留用于对账。此操作无法撤销。' : 'Permanently close this account and revoke all API keys. Identity and financial records remain for reconciliation. This cannot be undone.'}</p>}
-      <p className="break-all">{info.email}</p>
-      <button type="button" disabled={busy} className="ui-btn-secondary" onClick={() => run('/code', { purpose: action })}>{isZh ? '发送邮箱验证码' : 'Send email code'}</button>
-      <label className="block">{isZh ? '邮箱验证码' : 'Email code'}<input required className="ui-field" name="code" autoComplete="one-time-code" /></label>
-      <label className="block">{isZh ? '当前密码' : 'Current password'}<input required className="ui-field" type="password" name="password" autoComplete="current-password" /></label>
+      {closing && <p>{isZh ? '永久停用账号、清除个人联系资料并撤销所有 API 密钥。账务记录按法规保留用于对账。此操作无法撤销。' : 'Permanently close this account, erase personal contact details, and revoke all API keys. Financial records remain for reconciliation. This cannot be undone.'}</p>}
+      {needsCode && info.email && <p className="break-all">{info.email}</p>}
+      {needsCode && (
+        <>
+          <button type="button" disabled={busy} className="ui-btn-secondary" onClick={() => run('/code', { purpose: action })}>{isZh ? '发送邮箱验证码' : 'Send email code'}</button>
+          <label className="block">{isZh ? '邮箱验证码' : 'Email code'}<input required className="ui-field" name="code" autoComplete="one-time-code" /></label>
+        </>
+      )}
+      {needsPassword && (
+        <label className="block">{isZh ? '当前密码' : 'Current password'}<input required className="ui-field" type="password" name="password" autoComplete="current-password" /></label>
+      )}
       {closing && <label className="block">{isZh ? '输入用户名确认注销' : 'Type your username to confirm'} · {info.username}
         <input required name="confirm" className="ui-field" autoComplete="off" />
       </label>}

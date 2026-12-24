@@ -7,7 +7,43 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/storage"
+	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
+
+const oauthFreshLoginWindow = 15 * time.Minute
+
+type closurePolicy struct {
+	canClose           bool
+	requiresCode       bool
+	requiresPassword   bool
+	requiresFreshLogin bool
+	freshLogin         bool
+}
+
+func accountClosurePolicy(u *storage.UserRecord, s storage.AccountState, claims *AdminClaims) closurePolicy {
+	if u == nil || u.Role != "user" || u.Status != "active" {
+		return closurePolicy{}
+	}
+	kind := accountKind(u, s)
+	fresh := claims != nil && claims.IssuedAt > 0 && time.Since(time.Unix(claims.IssuedAt, 0)) <= oauthFreshLoginWindow
+	if kind == "oauth" {
+		return closurePolicy{
+			canClose:           !s.Pending && u.BalanceUnits == 0,
+			requiresFreshLogin: true,
+			freshLogin:         fresh,
+		}
+	}
+	if u.PasswordHash == "" {
+		return closurePolicy{}
+	}
+	verifiedLocal := validAccountEmail(u.Email) && s.UniqueEmail && s.Verified
+	return closurePolicy{
+		canClose:         !s.Pending && u.BalanceUnits == 0,
+		requiresCode:     verifiedLocal,
+		requiresPassword: true,
+		freshLogin:       fresh,
+	}
+}
 
 func (h *AdminHandler) currentAccount(c *gin.Context) (*storage.UserRecord, storage.AccountState) {
 	c.Header("Cache-Control", "no-store")
@@ -29,11 +65,17 @@ func (h *AdminHandler) accountOverview(c *gin.Context) {
 	if u == nil {
 		return
 	}
+	claims, _ := GetClaimsFromContext(c)
+	policy := accountClosurePolicy(u, s, claims)
 	c.JSON(200, gin.H{"code": 0, "data": gin.H{
 		"kind": accountKind(u, s), "email": u.Email, "username": u.Username, "verified": s.Verified,
 		"can_verify": eligibleAccount(u, s, "verify"), "pending": s.Pending,
-		"balance_units": fmt.Sprint(u.BalanceUnits),
-		"can_close":     eligibleAccount(u, s, "close") && !s.Pending && u.BalanceUnits == 0,
+		"balance_units":              fmt.Sprint(u.BalanceUnits),
+		"can_close":                  policy.canClose,
+		"close_requires_code":        policy.requiresCode,
+		"close_requires_password":    policy.requiresPassword,
+		"close_requires_fresh_login": policy.requiresFreshLogin,
+		"fresh_login":                policy.freshLogin,
 	}})
 }
 
@@ -76,7 +118,11 @@ func (h *AdminHandler) finishAccount(purpose string) gin.HandlerFunc {
 		if u == nil {
 			return
 		}
-		if !eligibleAccount(u, s, purpose) || (purpose == "close" && in.Confirm != u.Username) {
+		if purpose == "close" {
+			h.finishCloseAccount(c, u, s, in)
+			return
+		}
+		if !eligibleAccount(u, s, purpose) {
 			accountError(c, 403, "账号类型、邮箱状态或确认名称不符合要求")
 			return
 		}
@@ -89,12 +135,47 @@ func (h *AdminHandler) finishAccount(purpose string) gin.HandlerFunc {
 			accountError(c, 409, "无法完成操作，请核对余额、欠款和在途业务并联系管理员")
 			return
 		}
-		if purpose == "close" {
-			ClearSessionCookies(c)
-			h.syncDataPlane()
-		}
 		c.JSON(200, gin.H{"code": 0})
 	}
+}
+
+func (h *AdminHandler) finishCloseAccount(c *gin.Context, u *storage.UserRecord, s storage.AccountState, in accountInput) {
+	claims, _ := GetClaimsFromContext(c)
+	policy := accountClosurePolicy(u, s, claims)
+	if u.Role != "user" || in.Confirm != u.Username || (!policy.requiresFreshLogin && !policy.requiresPassword) {
+		accountError(c, 403, "账号类型、邮箱状态或确认名称不符合要求")
+		return
+	}
+	if u.BalanceUnits != 0 || s.Pending {
+		accountError(c, 409, "余额、欠款或在途业务须先由人工处理")
+		return
+	}
+	if policy.requiresFreshLogin && !policy.freshLogin {
+		accountError(c, 403, "请重新通过 OAuth 登录后在 15 分钟内完成注销确认")
+		return
+	}
+	var err error
+	if policy.requiresCode {
+		digest := challengeDigest(u, "close", in.Code)
+		if !h.repo.AccountAttempt(u.ID, "close", digest) || !verifyLoginPassword(u.PasswordHash, in.Password) {
+			accountError(c, 400, "当前密码或验证码错误，或验证码已过期")
+			return
+		}
+		err = h.repo.ApplyAccountChallenge(u, "close", digest, "")
+	} else {
+		if policy.requiresPassword && !verifyLoginPassword(u.PasswordHash, in.Password) {
+			accountError(c, 400, "当前密码错误")
+			return
+		}
+		err = h.repo.CloseAccountDirect(u)
+	}
+	if err != nil {
+		accountError(c, 409, "无法完成操作，请核对余额、欠款和在途业务并联系管理员")
+		return
+	}
+	ClearSessionCookies(c)
+	h.syncDataPlane()
+	c.JSON(200, gin.H{"code": 0})
 }
 
 func (h *AdminHandler) exportAccount(c *gin.Context) {
@@ -107,11 +188,10 @@ func (h *AdminHandler) exportAccount(c *gin.Context) {
 		accountError(c, 429, "导出过于频繁，请稍后重试")
 		return
 	}
-	data, err := h.repo.ExportAccount(c.Request.Context(), u)
-	if err != nil {
-		accountError(c, 503, "导出失败，请稍后重试")
-		return
-	}
 	c.Header("Content-Disposition", `attachment; filename="airoute-account.json"`)
-	c.JSON(200, data)
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	c.Status(200)
+	if err := h.repo.WriteAccountExportJSON(c.Request.Context(), c.Writer, u); err != nil {
+		telemetry.ScopedLogger("system").Warn("failed streaming account export", "user_id", u.ID, "error", err.Error())
+	}
 }

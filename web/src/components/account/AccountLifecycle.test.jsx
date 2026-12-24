@@ -95,3 +95,28 @@ it('verifies the recovery address and initiates a personal JSON download', async
     url.mockRestore();
   }
 });
+
+it('supports unverified local password closure', async () => {
+  const { request, closed } = settings({
+    verified: false, can_close: true, close_requires_code: false, close_requires_password: true,
+  });
+  fireEvent.click(await screen.findByText('注销账号'));
+  expect(screen.queryByText('发送邮箱验证码')).toBeNull();
+  fill('当前密码', 'current');
+  fill(/输入用户名确认注销/, 'alice');
+  fireEvent.click(screen.getByText('永久注销账号'));
+  await waitFor(() => expect(closed).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenLastCalledWith('/api/v1/user/account/close', expect.objectContaining({
+    body: JSON.stringify({ password: 'current', confirm: 'alice' }),
+  }));
+});
+
+it('gates OAuth self-service closure behind fresh login', async () => {
+  settings({
+    kind: 'oauth', username: 'gh_1', can_close: true,
+    close_requires_code: false, close_requires_password: false,
+    close_requires_fresh_login: true, fresh_login: false,
+  });
+  await screen.findByText(/15 分钟内完成注销确认/);
+  expect(screen.queryAllByText('注销账号').length).toBe(0);
+});
