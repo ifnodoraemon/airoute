@@ -28,11 +28,7 @@ func writeSSEJSON(w gin.ResponseWriter, flusher http.Flusher, event string, data
 // responsesStreamEmitter emits the documented OpenAI Responses API streaming
 // events.
 //
-// A07: the previous implementation sent only {"type": ...} plus raw text, with no
-// item_id/output_index/content_index/sequence_number and with the output item
-// under "output_item" instead of "item". Official SDKs build the final response
-// by correlating those fields, so a stream without them cannot be assembled and
-// the client reports a malformed event (or silently produces no output).
+// Includes item_id, output_index, content_index, sequence_number, and "item" so SDKs can assemble responses.
 type responsesStreamEmitter struct {
 	w         gin.ResponseWriter
 	flusher   http.Flusher
@@ -49,6 +45,7 @@ type responsesStreamEmitter struct {
 	toolStates      map[int]*responsesToolCallState
 	toolOrder       []int
 	nextOutputIndex int
+	textChars       int
 	toolChars       int
 	reasoningChars  int
 
@@ -62,6 +59,7 @@ type responsesStreamEmitter struct {
 	// finishReason is the upstream chat finish_reason, used to report a truncated
 	// or filtered answer as an "incomplete" response instead of "completed".
 	finishReason string
+	clientGone   bool
 }
 
 func newResponsesStreamEmitter(w gin.ResponseWriter, flusher http.Flusher, respID, itemID, modelStr string) *responsesStreamEmitter {
@@ -89,6 +87,9 @@ func (e *responsesStreamEmitter) nextSequence() int {
 
 // emit writes one named event with the sequence number attached.
 func (e *responsesStreamEmitter) emit(event string, payload gin.H) {
+	if e.clientGone {
+		return
+	}
 	payload["type"] = event
 	payload["sequence_number"] = e.nextSequence()
 	writeSSEJSON(e.w, e.flusher, event, payload)

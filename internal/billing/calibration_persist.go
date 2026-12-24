@@ -39,8 +39,7 @@ func LoadCalibration(repo *storage.Repository, calibrator *EstimateCalibrator) e
 // The write is a read-merge-write, not an overwrite. Every replica runs its own
 // calibrator and saves on a 5-minute timer (plus every calibrationPersistEvery
 // observations), so two replicas overwriting the whole map would each delete the
-// models the other had learned; the merge previously only happened once, at
-// startup. Merging by sample count keeps the better-observed ratio per model -
+// models the other had learned. Merging by sample count keeps the better-observed ratio per model -
 // the same rule Restore applies - and the merged view is also restored locally so
 // a replica that has just started catches up without waiting for a restart.
 //

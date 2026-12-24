@@ -123,6 +123,8 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 		}
 		if method == "POST" {
 			h.HandleVideoGenerations(c)
+		} else if path == "/v1/videos/tasks" {
+			h.HandleVideoTasks(c)
 		} else {
 			h.HandleVideoTask(c)
 		}
@@ -140,6 +142,27 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 	}
 	if !strings.HasPrefix(payload.ID, "vid_") {
 		t.Fatalf("provider ID exposed: %s", payload.ID)
+	}
+	for _, tc := range []struct {
+		user    int64
+		models  []string
+		visible bool
+	}{
+		{1, nil, true}, {2, nil, false}, {1, []string{"other"}, false},
+	} {
+		history := invoke("GET", "/v1/videos/tasks", "", tc.user, tc.models)
+		body := history.Body.String()
+		if history.Code != 200 || strings.Contains(body, payload.ID) != tc.visible || strings.Contains(body, "provider-task") || strings.Contains(body, "invalid/v1") {
+			t.Fatalf("unexpected video history %d %s", history.Code, body)
+		}
+	}
+	wOther := httptest.NewRecorder()
+	other, _ := gin.CreateTestContext(wOther)
+	other.Request = httptest.NewRequest("GET", "/v1/videos/tasks", nil)
+	other.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-sibling", UserID: 1})
+	h.HandleVideoTasks(other)
+	if wOther.Code != 200 || strings.Contains(wOther.Body.String(), payload.ID) {
+		t.Fatal("sibling key saw history")
 	}
 	// The upstream may reuse a task ID. Each gateway task remains distinct.
 	second := invoke("POST", "/v1/videos/generations", "", 1, nil)

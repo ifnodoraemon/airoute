@@ -22,16 +22,6 @@ export const TOOL_TEMPLATES = {
     group: '网关原生运维',
     defaultArgs: '{\n  "modality": "chat"\n}'
   },
-  airoute_deep_search: {
-    label: 'airoute_deep_search (高质量结构化联网深度检索)',
-    group: '网关原生增强',
-    defaultArgs: '{\n  "query": "DeepSeek R1 模型推理架构与性能",\n  "max_results": 5\n}'
-  },
-  airoute_recommend_model: {
-    label: 'airoute_recommend_model (智能模型选型与吞吐仲裁)',
-    group: '网关原生增强',
-    defaultArgs: '{\n  "task_description": "企业级高并发智能选型与路由仲裁",\n  "priority": "quality"\n}'
-  },
   airoute_query_logs: {
     label: 'airoute_query_logs (统一审计日志快速检索)',
     group: '网关原生运维',

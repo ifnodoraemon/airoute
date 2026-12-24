@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -31,9 +30,6 @@ type Dispatcher struct {
 
 // Dispatch executes non-streaming chat with automatic fallback.
 func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequest) (*model.ChatCompletionResponse, error) {
-	// Bound the total time this request may spend across channels. A caller
-	// deadline (if any) wins; a cross-model fallback recursion carries the same
-	// budget because it derives its context from this one.
 	ctx, cancelBudget := withRequestBudget(ctx)
 	defer cancelBudget()
 
@@ -48,214 +44,136 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req *model.ChatCompletionRequ
 	}
 	channels, capabilityErr := d.candidateChannelsForRequest(ctx, req, proto)
 	if len(channels) == 0 {
-		if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
-			nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
-			if fbErr != nil {
-				routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
-				return nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s': %w", req.Model, fbErr))
-			}
-			routerLog(ctx).Warn("no upstream provider for model, triggering cross-model fallback",
-				"requested_model", req.Model,
-				"fallback_model", fb,
-			)
-			reqCopy := *req
-			reqCopy.Model = fb
-			return d.Dispatch(nextCtx, &reqCopy)
+		nextCtx, nextReq, err := d.resolveNoCandidateFallback(ctx, req, capabilityErr, "no upstream provider for model, triggering cross-model fallback")
+		if err != nil {
+			return nil, err
 		}
-		if capabilityErr != nil {
-			return nil, capabilityErr
-		}
-		return nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s'", req.Model))
+		return d.Dispatch(nextCtx, nextReq)
 	}
 
 	var lastErr error
-	var attempted []string // channels actually called and failed for this model
-	var skipped []string   // channels bypassed by the circuit breaker, never called
-	for i, ch := range channels {
-		// The budget may have expired while waiting on the previous attempt (or
-		// the loop may start already expired). Stop here instead of paying the
-		// next channel timeout as well.
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, stoppedDispatchError(ctx, req.Model, attempted, skipped, "", 0, lastErr)
-		}
-
-		callReq, thinkingErr := provider.PrepareThinkingRequest(req, ch)
-		if thinkingErr != nil {
-			lastErr = thinkingErr
-			continue
-		}
-
-		// High-Availability Circuit Breaker: fail fast if upstream is down
-		if !d.circuitBreaker.CanExecute(ch.Name) {
-			telemetry.WarnLogger(routerLog(ctx), "breaker-open:"+ch.Name, 30*time.Second,
-				"circuit breaker is OPEN, bypassing dead upstream",
-				"channel", ch.Name, "attempt", i+1)
-			skipped = append(skipped, ch.Name)
-			continue
-		}
-
-		prov, exists := d.getProviderForRequest(ch, callReq)
-
-		if !exists {
-			lastErr = fmt.Errorf("unsupported provider type '%s' on channel %s", ch.Type, ch.Name)
-			routerLog(ctx).Warn("provider type not found", "channel", ch.Name, "type", ch.Type)
-			// CanExecute may have taken a half-open canary slot; hand it back or
-			// the channel stays locked out until the 2x-cooldown reset.
-			d.circuitBreaker.AbortCanary(ch.Name)
-			continue
-		}
-
-		routerLog(ctx).Debug("attempting chat completion",
-			"channel", ch.Name,
-			"model", req.Model,
-			"attempt", i+1,
-			"total_channels", len(channels),
-		)
-
-		start := time.Now()
-		callCtx, cancelCall, admissionErr := d.beginChannelCall(ctx, ch, req.Model)
-		if admissionErr != nil {
-			d.circuitBreaker.AbortCanary(ch.Name)
-			skipped = append(skipped, ch.Name)
-			if ctx.Err() != nil {
-				return nil, admissionDispatchError(ctx, req.Model, attempted, skipped, admissionErr)
-			}
-			lastErr = admissionErr
-			logAdmissionFailure(ctx, ch.Name, attempted, skipped, admissionErr)
-			continue
-		}
-		resp, err := prov.ChatComplete(callCtx, callReq, ch)
-		cancelCall()
-		if err == nil {
-			trace := beginThinkingTrace(ctx, callReq, ch)
-			reasoning, finish := "", ""
-			for _, choice := range resp.Choices {
-				reasoning += choice.Message.ReasoningContent
-				if choice.FinishReason != nil {
-					finish = *choice.FinishReason
-				}
-			}
-			trace.Observe(resp.Usage, reasoning, finish, resp.NativeResponse)
-			if snapshot := trace.Snapshot(); snapshot != nil {
-				if resp.Extra == nil {
-					resp.Extra = make(model.ExtraFields)
-				}
-				resp.Extra["airoute_thinking"], _ = json.Marshal(snapshot)
-			}
-			d.rememberSessionChannel(ctx, req.Model, ch.Name)
-			promptTokens := 0
-			compTokens := 0
-			if resp.Usage != nil {
-				promptTokens = resp.Usage.PromptTokens
-				compTokens = resp.Usage.CompletionTokens
-			}
-			resp.Channel = d.recordChannelSuccess(ctx, attempted, ch.Name, time.Since(start), promptTokens, compTokens)
+	var attempted, skipped []string
+	for i, candidate := range channels {
+		resp, stopErr, retryErr := d.attemptUnaryCandidate(ctx, req, candidate, i+1, len(channels), &attempted, &skipped, lastErr)
+		if resp != nil {
 			return resp, nil
 		}
-
-		// A budget expiry surfaces as DeadlineExceeded on the attempt context;
-		// classify it as ours rather than charging the channel and retrying.
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			d.circuitBreaker.AbortCanary(ch.Name)
-			return nil, stoppedDispatchError(ctx, req.Model, attempted, skipped, ch.Name, req.EstimatedPromptTokens(), err)
+		if stopErr != nil {
+			return nil, stopErr
 		}
-		if ctx.Err() == context.Canceled || errors.Is(err, context.Canceled) {
-			d.circuitBreaker.AbortCanary(ch.Name)
-			return nil, newCanceledError(withChannelTrail(ctx, nil, skipped), attempted, ch.Name, req.EstimatedPromptTokens())
+		if retryErr != nil {
+			lastErr = retryErr
 		}
-
-		lastErr = err
-		d.observeUpstreamError(ctx, ch, req.Model, err)
-		// A 404 from a single channel means this node does not host the model; the
-		// same request can succeed elsewhere, so fall through to the next channel.
-		// Every modality path uses this shared rule (B-03).
-		if provider.IsModelNotFound(err) {
-			d.circuitBreaker.AbortCanary(ch.Name)
-			routerLog(ctx).Warn("channel does not host the requested model, trying next channel",
-				"channel", ch.Name,
-				"error", err.Error(),
-			)
-			attempted = append(attempted, ch.Name)
-			continue
-		}
-		// A deterministic payload error means the caller's request is at fault (400, 422, 413):
-		// the same request would fail on every channel, so do not trip the breaker and do not fan out.
-		if provider.IsFatalPayloadError(err) {
-			routerLog(ctx).Warn("upstream rejected request with a deterministic client error, aborting fallback",
-				"channel", ch.Name,
-				"error", err.Error(),
-			)
-			d.circuitBreaker.AbortCanary(ch.Name)
-			return nil, newDispatchError(ctx, req.Model, append(attempted, ch.Name), skipped, err)
-		}
-		if !provider.IsChannelFailure(err) {
-			// Unknown but non-fatal classification: try the next channel without
-			// charging the breaker. The half-open canary slot must still be handed
-			// back, otherwise a rate-limited canary locks the channel out of
-			// rotation until the 2x-cooldown stale-slot reset.
-			d.circuitBreaker.AbortCanary(ch.Name)
-			routerLog(ctx).Warn("channel returned a non-health error, trying next channel without tripping breaker",
-				"channel", ch.Name,
-				"error", err.Error(),
-			)
-			attempted = append(attempted, ch.Name)
-			continue
-		}
-		attempted = append(attempted, d.recordChannelFailure(ctx, ch.Name, err, i+1))
 	}
-
-	// A loop that only ever skipped channels (all circuit-broken) leaves lastErr
-	// nil. Wrapping it below printed "%!w(<nil>)" into the audit log; replace it
-	// with the condition the operator actually needs to see.
-	if lastErr == nil {
-		lastErr = skippedOnlyError(req.Model, skipped)
+	nextCtx, nextReq, err := d.resolveExhaustedFallback(ctx, req, attempted, skipped, lastErr,
+		func(last error) error {
+			return fmt.Errorf("all %d candidate channels failed for model %s. Last error: %w", len(channels), req.Model, last)
+		},
+		func(last error, fb string, fbErr error) error {
+			return fmt.Errorf("all %d candidate channels failed for model %s (last error: %v); cannot fallback to %s: %w", len(channels), req.Model, last, fb, fbErr)
+		},
+		"all candidate channels failed, triggering cross-model fallback")
+	if err != nil {
+		return nil, err
 	}
-
-	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
-		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
-		if fbErr != nil {
-			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
-			return nil, newExhaustedError(ctx, req.Model, attempted, skipped, fmt.Errorf("all %d candidate channels failed for model %s (last error: %v); cannot fallback to %s: %w", len(channels), req.Model, lastErr, fb, fbErr))
-		}
-		routerLog(ctx).Warn("all candidate channels failed, triggering cross-model fallback",
-			"attempted", attempted, "skipped", skipped,
-			"requested_model", req.Model,
-			"fallback_model", fb,
-			"last_error", lastErr,
-		)
-		reqCopy := *req
-		reqCopy.Model = fb
-		return d.Dispatch(withChannelTrail(nextCtx, attempted, skipped), &reqCopy)
-	}
-
-	// Request-level metrics are written once by the API layer (RecordUsage); the
-	// router used to record the same request here as well, so every unary request
-	// was counted twice in airoute_requests_total (B-04/C-08).
-	return nil, newExhaustedError(ctx, req.Model, attempted, skipped, fmt.Errorf("all %d candidate channels failed for model %s. Last error: %w", len(channels), req.Model, lastErr))
+	return d.Dispatch(nextCtx, nextReq)
 }
 
-func (d *Dispatcher) candidateChannelsForRequest(ctx context.Context, req *model.ChatCompletionRequest, proto string) ([]*model.ChannelConfig, error) {
-	var lastErr error
-	eligible := func(ch *model.ChannelConfig) bool {
-		if req.Native != nil && req.Native.PinnedIdentity != "" && model.UpstreamIdentity(ch) != req.Native.PinnedIdentity {
-			return false
-		}
-		if req.AnthropicNativeOnly && !isAnthropicWireChannel(ch) {
-			return false
-		}
-		if _, err := provider.PrepareThinkingRequest(req, ch); err != nil {
-			lastErr = err
-			return false
-		}
-		return true
+func (d *Dispatcher) attemptUnaryCandidate(ctx context.Context, req *model.ChatCompletionRequest, candidate chatCandidate, attempt, total int, attempted, skipped *[]string, prevErr error) (*model.ChatCompletionResponse, error, error) {
+	ch, callReq := candidate.ChannelConfig, candidate.request
+	if ctx.Err() != nil {
+		return nil, stoppedDispatchError(ctx, req.Model, *attempted, *skipped, "", 0, prevErr), nil
 	}
-	channels := d.channelsForRequest(ctx, req.Model, proto, eligible)
-	// Fall back across protocols only if there were no configured protocol matches,
-	// never to reintroduce a candidate rejected for its thinking contract.
-	if len(channels) == 0 && proto != "" && len(d.ListChannelsForModel(req.Model, proto)) == 0 {
-		channels = d.channelsForRequest(ctx, req.Model, "", eligible)
+	admitted, breakerGen := d.circuitBreaker.CanExecuteGen(ch.Name)
+	if !admitted {
+		telemetry.WarnLogger(routerLog(ctx), "breaker-open:"+ch.Name, 30*time.Second,
+			"circuit breaker is OPEN, bypassing dead upstream", "channel", ch.Name, "attempt", attempt)
+		*skipped = append(*skipped, ch.Name)
+		return nil, nil, nil
 	}
-	return channels, lastErr
+	prov, exists := d.getProviderForRequest(ch, callReq)
+	if !exists {
+		routerLog(ctx).Warn("provider type not found", "channel", ch.Name, "type", ch.Type)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		return nil, nil, fmt.Errorf("unsupported provider type '%s' on channel %s", ch.Type, ch.Name)
+	}
+	routerLog(ctx).Debug("attempting chat completion", "channel", ch.Name, "model", req.Model, "attempt", attempt, "total_channels", total)
+	start := time.Now()
+	callCtx, cancelCall, admissionErr := d.beginChannelCall(ctx, ch, req.Model)
+	if admissionErr != nil {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		*skipped = append(*skipped, ch.Name)
+		if ctx.Err() != nil {
+			return nil, admissionDispatchError(ctx, req.Model, *attempted, *skipped, admissionErr), nil
+		}
+		logAdmissionFailure(ctx, ch.Name, *attempted, *skipped, admissionErr)
+		return nil, nil, admissionErr
+	}
+	warnings := recordMessagesAdaptation(ctx, callReq, ch)
+	resp, err := prov.ChatComplete(callCtx, callReq, ch)
+	cancelCall()
+	if err == nil {
+		return d.finishUnarySuccess(ctx, req, callReq, ch, resp, warnings, *attempted, breakerGen, time.Since(start)), nil, nil
+	}
+	stopErr := d.handleUnaryError(ctx, req, ch, attempt, breakerGen, attempted, skipped, err)
+	return nil, stopErr, err
+}
+
+func (d *Dispatcher) finishUnarySuccess(ctx context.Context, req, callReq *model.ChatCompletionRequest, ch *model.ChannelConfig, resp *model.ChatCompletionResponse, warnings []string, attempted []string, breakerGen uint64, dur time.Duration) *model.ChatCompletionResponse {
+	trace := beginThinkingTrace(ctx, callReq, ch)
+	reasoning, finish := "", ""
+	for _, choice := range resp.Choices {
+		reasoning += choice.Message.ReasoningContent
+		if choice.FinishReason != nil {
+			finish = *choice.FinishReason
+		}
+	}
+	trace.Observe(resp.Usage, reasoning, finish, resp.NativeResponse)
+	if snapshot := trace.Snapshot(); snapshot != nil {
+		if resp.Extra == nil {
+			resp.Extra = make(model.ExtraFields)
+		}
+		resp.Extra["airoute_thinking"], _ = json.Marshal(snapshot)
+	}
+	d.rememberSessionChannel(ctx, req.Model, ch.Name)
+	promptTokens, compTokens := 0, 0
+	if resp.Usage != nil {
+		promptTokens, compTokens = resp.Usage.PromptTokens, resp.Usage.CompletionTokens
+	}
+	resp.MessagesWarnings = warnings
+	resp.Channel = d.recordChannelSuccessGen(ctx, attempted, ch.Name, breakerGen, dur, promptTokens, compTokens)
+	return resp
+}
+
+func (d *Dispatcher) handleUnaryError(ctx context.Context, req *model.ChatCompletionRequest, ch *model.ChannelConfig, attempt int, breakerGen uint64, attempted, skipped *[]string, err error) error {
+	if ctx.Err() != nil {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		return stoppedDispatchError(ctx, req.Model, *attempted, *skipped, ch.Name, req.EstimatedPromptTokens(), err)
+	}
+	if errors.Is(err, context.Canceled) {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		return newCanceledError(withChannelTrail(ctx, nil, *skipped), *attempted, ch.Name, req.EstimatedPromptTokens())
+	}
+	d.observeUpstreamError(ctx, ch, req.Model, err)
+	if provider.IsModelNotFound(err) {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		routerLog(ctx).Warn("channel does not host the requested model, trying next channel", "channel", ch.Name, "error", err.Error())
+		*attempted = append(*attempted, ch.Name)
+		return nil
+	}
+	if provider.IsFatalPayloadError(err) {
+		routerLog(ctx).Warn("upstream rejected request with a deterministic client error, aborting fallback", "channel", ch.Name, "error", err.Error())
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		return newDispatchError(ctx, req.Model, append(*attempted, ch.Name), *skipped, err)
+	}
+	if !provider.IsChannelFailure(err) {
+		d.circuitBreaker.AbortCanaryGen(ch.Name, breakerGen)
+		routerLog(ctx).Warn("channel returned a non-health error, trying next channel without tripping breaker", "channel", ch.Name, "error", err.Error())
+		*attempted = append(*attempted, ch.Name)
+		return nil
+	}
+	*attempted = append(*attempted, d.recordChannelFailureGen(ctx, ch.Name, breakerGen, err, attempt))
+	return nil
 }
 
 // Freeze route defaults before attempting a different model. A fallback cannot

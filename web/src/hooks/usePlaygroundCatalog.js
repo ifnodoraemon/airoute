@@ -74,7 +74,7 @@ export default function usePlaygroundCatalog({
     return { discount, label: `${Math.round(discount * 10)}` };
   })();
   return {
-    activeChatModel, arenaModelB, chatModels, contextKeys, embedModels, imgModels, offPeak, playModality,
+    getPlaygroundModels, activeChatModel, arenaModelB, chatModels, contextKeys, embedModels, imgModels, offPeak, playModality,
     playMode, playModel, rerankModels, resolveCallCredentials, selectedKeyId, selectedKeyObj, setArenaModelB,
     setPlayModality, setPlayMode, setPlayModel, setSelectedKeyId, sttModels, ttsModels, videoModels
   };

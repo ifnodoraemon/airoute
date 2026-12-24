@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/api"
@@ -18,7 +19,7 @@ import (
 
 func runServerWithBilling(cfg *config.Config, repo *storage.Repository, dispatcher *router.Dispatcher, redisClient *distributed.Client, quit <-chan os.Signal) {
 	stopCalibration := startServerCalibration(repo)
-	defer close(stopCalibration)
+	defer stopCalibration()
 	traceCapture := storage.InitTraceCapture(repo)
 	defer traceCapture.Stop()
 	usageLogRetention := storage.InitUsageLogRetention(repo)
@@ -58,7 +59,7 @@ func openServerRepository(dataSource string) (*storage.DB, *storage.Repository) 
 	return db, repo
 }
 
-func startServerCalibration(repo *storage.Repository) chan struct{} {
+func startServerCalibration(repo *storage.Repository) func() {
 	// Token-estimate calibration describes the upstream tokenizers, so it must
 	// survive restarts and be shared by both replicas.
 	if err := billing.LoadCalibration(repo, billing.GlobalCalibrator); err != nil {
@@ -68,12 +69,19 @@ func startServerCalibration(repo *storage.Repository) chan struct{} {
 		return billing.SaveCalibration(repo, billing.GlobalCalibrator)
 	})
 	stopCalibration := make(chan struct{})
+	var stopOnce sync.Once
+	var wg sync.WaitGroup
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-stopCalibration:
+				if err := billing.SaveCalibration(repo, billing.GlobalCalibrator); err != nil {
+					telemetry.ScopedLogger("billing").Warn("failed to persist token estimate calibration during shutdown", "error", err.Error())
+				}
 				return
 			case <-ticker.C:
 				if err := billing.SaveCalibration(repo, billing.GlobalCalibrator); err != nil {
@@ -83,7 +91,10 @@ func startServerCalibration(repo *storage.Repository) chan struct{} {
 		}
 	}()
 
-	return stopCalibration
+	return func() {
+		stopOnce.Do(func() { close(stopCalibration) })
+		wg.Wait()
+	}
 }
 
 func loadServerSnapshot(cfg *config.Config, repo *storage.Repository, dispatcher *router.Dispatcher) *controlplane.Synchronizer {

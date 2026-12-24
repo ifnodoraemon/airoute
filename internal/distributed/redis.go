@@ -47,7 +47,7 @@ func InitRedis(redisURL string) *Client {
 	defer clientMu.Unlock()
 
 	if redisURL == "" {
-		telemetry.ScopedLogger("sync").Info("Redis not configured, running in local memory Zero-Dependency mode")
+		telemetry.ScopedLogger("sync").Info("redis not configured, running in local memory zero-dependency mode")
 		globalClient = nil
 		return nil
 	}

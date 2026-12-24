@@ -149,7 +149,7 @@ export default function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={isZh ? '搜索功能模块、操作指令或模型 (支持 ↑ ↓ 导航)...' : 'Search modules, commands, or models (↑ ↓ to navigate)...'}
-            className="w-full text-sm bg-transparent text-primary placeholder-secondary/70 focus:outline-none"
+            className="w-full text-sm bg-transparent text-primary placeholder-secondary/70 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
           />
           {query && (
             <button

@@ -69,7 +69,7 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
       }} />
 
       {/* 搜索与分类导航 */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-surface p-2.5 rounded-2xl border border-slate-200/80 dark:border-[#2C3038] shadow-2xs">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-surface p-2.5 rounded-2xl border border-light shadow-2xs">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none px-1">
           {categories.map(cat => {
             const Icon = cat.icon;
@@ -94,7 +94,7 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
             placeholder={isZh ? '搜索 MCP 服务或能力...' : 'Search MCP servers or tools...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-light bg-[#F7F7F5] dark:bg-[#22252B] text-primary placeholder-secondary focus:outline-none focus:ring-1 focus:ring-[#355CFF] shadow-2xs"
+            className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-light bg-subtle text-primary placeholder-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 focus:border-brand shadow-2xs"
           />
         </div>
       </div>
@@ -102,7 +102,7 @@ export default function McpIntegrationView({ adminFetch, onCopy, showToast, lang
       {/* MCP 服务卡片列表 */}
       {filteredServers.length === 0 ? (
         <div className="p-16 text-center bg-surface rounded-2xl border border-dashed border-light shadow-2xs">
-          <Cpu className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+          <Cpu className="w-10 h-10 text-secondary/40 mx-auto mb-3" />
           <p className="text-sm font-semibold text-primary">
             {isZh ? '未找到匹配的 MCP 服务' : 'No matching MCP servers found'}
           </p>

@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify an isolated Airoute database snapshot
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=airoute
+UMask=0077
+StateDirectory=airoute-backups
+StateDirectoryMode=0700
+EnvironmentFile=/etc/airoute/backup.env
+ExecStart=/usr/bin/env python3 /opt/airoute/scripts/recovery.py $AIROUTE_BACKUP_SOURCE --directory /var/lib/airoute-backups
+PrivateTmp=yes
+NoNewPrivileges=yes

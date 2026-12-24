@@ -20,7 +20,7 @@ func ValidThinkingEffort(effort string) bool {
 }
 
 func passthroughThinkingEffort(profile ThinkingProfile) bool {
-	return slices.Contains([]string{"openai", "deepseek", "glm", "claude-adaptive", "gemini-level", "gemini-summary", "ollama-level"}, profile.Wire) || (profile.Wire == "deepseek-template" && len(profile.Budgets) == 0)
+	return slices.Contains([]string{"openai", "deepseek", "glm", "claude-adaptive", "gemini-level", "gemini-summary", "reasoning-effort", "deepseek-template"}, profile.Wire)
 }
 
 // ThinkingParameterProfile chooses an encodable request dialect, without
@@ -30,14 +30,16 @@ func ThinkingParameterProfile(kind ProviderType, name string) ThinkingProfile {
 	if profile.ID != "" && profile.Wire != "none" && profile.Wire != "unknown" && ThinkingProfileCompatible(kind, profile) {
 		return profile
 	}
-	id := "openai-toggle"
+	id := "chat-effort"
 	switch {
 	case IsGeminiProvider(kind):
 		id = "gemini-levels"
 	case kind == ProviderAnthropic:
 		id = "claude-adaptive"
-	case kind == ProviderDeepSeek || strings.Contains(strings.ToLower(name), "deepseek"):
+	case kind == ProviderDeepSeek || (kind == ProviderOpenAI && strings.Contains(strings.ToLower(name), "deepseek")):
 		id = "deepseek"
+	case kind == ProviderOpenAI:
+		id = "openai-toggle"
 	}
 	profile, _ = FindThinkingProfile(id)
 	return profile
@@ -51,13 +53,8 @@ func ThinkingTransportProfile(profile ThinkingProfile) ThinkingProfile {
 	if profile.Wire != "" && profile.Wire != "none" && profile.Wire != "unknown" {
 		profile.On, profile.Off = true, true
 	}
-	switch profile.Wire {
-	case "openai", "deepseek", "glm", "claude-adaptive", "gemini-level", "gemini-summary", "ollama-level":
-		profile.On, profile.Off, profile.Efforts = true, true, ThinkingEfforts()
-	case "deepseek-template":
-		if len(profile.Budgets) == 0 {
-			profile.Efforts = ThinkingEfforts()
-		}
+	if passthroughThinkingEffort(profile) {
+		profile.Efforts = ThinkingEfforts()
 	}
 	return profile
 }

@@ -129,6 +129,23 @@ function startLogStream({ fetchRecentLogs, refs, setLogs, setConnected, setRecon
   };
 }
 
+function useSyncInitialTrace(initialTraceId, setSearchQuery) {
+  useEffect(() => {
+    setSearchQuery(initialTraceId || '');
+  }, [initialTraceId, setSearchQuery]);
+}
+
+function usePausedLogFlush(isPaused, isPausedRef, pausedBufferRef, setLogs) {
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+    if (!isPaused && pausedBufferRef.current.length > 0) {
+      const pending = pausedBufferRef.current;
+      pausedBufferRef.current = [];
+      setLogs((prev) => mergeUniqueLogs(prev, pending));
+    }
+  }, [isPaused, isPausedRef, pausedBufferRef, setLogs]);
+}
+
 export default function useSystemLogStream({ adminFetch, initialTraceId = '', showToast, isZh }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -141,6 +158,8 @@ export default function useSystemLogStream({ adminFetch, initialTraceId = '', sh
   const [connected, setConnected] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
 
+  useSyncInitialTrace(initialTraceId, setSearchQuery);
+
   const consoleContainerRef = useRef(null);
   const sseRef = useRef(null);
   const retryRef = useRef(null);
@@ -150,14 +169,7 @@ export default function useSystemLogStream({ adminFetch, initialTraceId = '', sh
   const isPausedRef = useRef(false);
   const pausedBufferRef = useRef([]);
 
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-    if (!isPaused && pausedBufferRef.current.length > 0) {
-      const pending = pausedBufferRef.current;
-      pausedBufferRef.current = [];
-      setLogs((prev) => mergeUniqueLogs(prev, pending));
-    }
-  }, [isPaused]);
+  usePausedLogFlush(isPaused, isPausedRef, pausedBufferRef, setLogs);
 
   useEffect(() => () => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);

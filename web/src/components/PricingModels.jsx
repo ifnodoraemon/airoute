@@ -11,7 +11,7 @@ export default function PricingModels({
   return (
     <div className="space-y-4">
       {/* Architecture Guidance Banner */}
-      <div className="p-3.5 rounded-xl border border-[#355CFF]/20 bg-[#EEF2FF]/60 dark:bg-[#242D48]/40 flex items-start sm:items-center justify-between gap-3 text-xs">
+      <div className="p-3.5 rounded-xl border border-brand/20 bg-brand-selected/60 flex items-start sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-center space-x-2.5 text-primary min-w-0">
           <Info className="w-4 h-4 text-brand-active shrink-0 mt-0.5 sm:mt-0" />
           <span>
@@ -61,7 +61,7 @@ export default function PricingModels({
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[#E4E6E9] dark:bg-[#2C3038] text-secondary'}`}>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-surface border border-light text-secondary'}`}>
                     {count}
                   </span>
                 </button>
@@ -115,22 +115,22 @@ export default function PricingModels({
     )}
 
     {(serverTime || serverWeekday) && (
-      <div className="mb-4 flex items-center space-x-2 text-xs text-slate-500 dark:text-slate-400">
+      <div className="mb-4 flex items-center space-x-2 text-xs text-secondary">
         <Clock className="w-3.5 h-3.5" />
         <span>
           {isZh ? '计费服务器时间' : 'Billing server time'}: {serverWeekday} {serverTime}
           {isWeekend ? (isZh ? '（周末）' : ' (weekend)') : ''}
         </span>
-        <span className="text-slate-400 dark:text-slate-600">
+        <span className="text-secondary/70">
           {isZh ? '离峰判定以服务器时区为准' : 'Off-peak is judged in the server time zone'}
         </span>
       </div>
     )}
 
     {unroutedPrices.length > 0 && (
-      <div className="mb-4 p-3 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/30 flex items-center justify-between text-xs animate-in fade-in">
-        <div className="flex items-center space-x-2 text-indigo-950 dark:text-indigo-200 min-w-0">
-          <Info className="w-4 h-4 text-indigo-600 shrink-0" />
+      <div className="mb-4 p-3 rounded-xl border border-brand/25 bg-brand-selected/60 flex items-center justify-between text-xs animate-in fade-in">
+        <div className="flex items-center space-x-2 text-primary min-w-0">
+          <Info className="w-4 h-4 text-brand-active shrink-0" />
           <span className="truncate">
             {isZh
               ? `提示：有 ${unroutedPrices.length} 个模型（如 ${unroutedPrices.slice(0, 2).map(p => p.model).join('、')}）配置了费率但尚未挂载任何上游路由渠道。`
@@ -140,7 +140,7 @@ export default function PricingModels({
         <button
           type="button"
           onClick={() => setCurrentTab && setCurrentTab('models')}
-          className="px-2.5 py-1 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg shadow-xs cursor-pointer transition shrink-0 ml-3"
+          className="ui-btn-primary ui-btn-sm shrink-0 ml-3"
         >
           {isZh ? '前往模型路由挂载' : 'Go to Model Routes'}
         </button>
@@ -148,12 +148,12 @@ export default function PricingModels({
     )}
 
     {loading && prices.length === 0 ? (
-      <div className="p-12 text-center text-slate-400 text-xs flex items-center justify-center space-x-2">
-        <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" />
+      <div className="p-12 text-center text-secondary text-xs flex items-center justify-center space-x-2">
+        <RefreshCw className="w-4 h-4 animate-spin text-brand-active" />
         <span>{isZh ? '加载费率规则中...' : 'Loading pricing rules...'}</span>
       </div>
     ) : filteredPrices.length === 0 ? (
-      <div className="p-12 text-center text-slate-400 text-xs">
+      <div className="p-12 text-center text-secondary text-xs">
         {prices.length === 0
           ? (isZh ? '暂无配置的定价规则，点击上方「新建定价规则」进行添加' : 'No pricing rules configured. Click "New Pricing Rule" above to create one.')
           : (isZh ? '当前分组下暂无定价规则，点击上方「新建定价规则」添加' : 'No pricing rules in this group. Click "New Pricing Rule" to add.')}

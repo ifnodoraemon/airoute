@@ -46,8 +46,7 @@ func (h *AdminHandler) syncStripeOrder(ctx context.Context, number string, cfg s
 		// Never recreate an ambiguous attempt after Stripe's idempotency retention
 		// or with an expires_at that is no longer valid for session creation.
 		if !found && o.ExpiresAt < time.Now().Add(31*time.Minute).Unix() {
-			_, err := h.repo.GetDB().Exec(`UPDATE recharge_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_no=? AND sync_version=? AND credited_cents=0`, number, o.SyncVersion)
-			if err != nil {
+			if err := h.repo.FailExpiredUncreditedRecharge(number, o.SyncVersion); err != nil {
 				return nil, err
 			}
 			next = time.Now().Add(24 * time.Hour).Unix()
@@ -217,67 +216,4 @@ func (h *AdminHandler) processStripeEvent(ctx context.Context, e storage.StripeE
 	}
 	_, err = h.syncStripeOrder(ctx, number, cfg, true, knownSession)
 	return err
-}
-
-func (h *AdminHandler) reconcileStripePayments(ctx context.Context) {
-	cfg, err := loadStripeConfig()
-	if err != nil || !cfg.enabled() {
-		return
-	}
-	if err := h.repo.BindPaymentMode(cfg.Mode); err != nil {
-		telemetry.ScopedLogger("payment").Error("payment environment mismatch", "error", err.Error())
-		return
-	}
-	events, err := h.repo.PendingStripeEvents(cfg.Mode, 20)
-	if err != nil {
-		telemetry.ScopedLogger("payment").Error("cannot read pending Stripe notifications", "error", err.Error())
-		return
-	}
-	for _, e := range events {
-		if ctx.Err() != nil {
-			return
-		}
-		op, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err := h.processStripeEvent(op, e, cfg)
-		cancel()
-		if finishErr := h.repo.FinishStripeEvent(e.ID, err); finishErr != nil {
-			telemetry.ScopedLogger("payment").Error("cannot record Stripe notification result", "event_id", e.ID, "error", finishErr.Error())
-		}
-		if err != nil {
-			telemetry.ScopedLogger("payment").Warn("Stripe notification awaits recovery", "event_id", e.ID, "error", err.Error())
-		}
-	}
-	numbers, err := h.repo.DueRechargeOrders(cfg.Mode, 20)
-	if err != nil {
-		telemetry.ScopedLogger("payment").Error("cannot read payment recovery queue", "error", err.Error())
-		return
-	}
-	for _, number := range numbers {
-		if ctx.Err() != nil {
-			return
-		}
-		op, cancel := context.WithTimeout(ctx, 20*time.Second)
-		_, err := h.syncStripeOrder(op, number, cfg, false, "")
-		cancel()
-		if err != nil && !errors.Is(err, storage.ErrPaymentBusy) {
-			telemetry.ScopedLogger("payment").Warn("payment reconciliation pending", "order_no", number, "error", err.Error())
-		}
-	}
-}
-
-// RunPaymentReconciler is canceled and joined by server shutdown. Database
-// leases coordinate replicas; no process-local lock is relied on for money.
-func (h *AdminHandler) RunPaymentReconciler(ctx context.Context) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		cycle, cancel := context.WithTimeout(ctx, 45*time.Second)
-		h.reconcileStripePayments(cycle)
-		cancel()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
 }

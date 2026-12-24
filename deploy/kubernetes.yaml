@@ -20,10 +20,14 @@ spec:
       terminationGracePeriodSeconds: 180
       containers:
       - name: gateway
-        image: ghcr.io/ifnodoraemon/airoute:latest
+        image: ghcr.io/ifnodoraemon/airoute:2.2.4
         imagePullPolicy: IfNotPresent
         command: ["/app/airoute", "-config", "/etc/airoute/config.yaml"]
         env:
+        - name: NODE_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
         - name: GIN_MODE
           value: "release"
         - name: STRIPE_MODE
@@ -117,10 +121,14 @@ spec:
         volumeMounts:
         - name: config-vol
           mountPath: /etc/airoute
+        - name: data-vol
+          mountPath: /app/data
       volumes:
       - name: config-vol
         configMap:
           name: airoute-config
+      - name: data-vol
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

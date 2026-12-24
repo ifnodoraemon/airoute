@@ -100,7 +100,7 @@ func isLowerHex(s string) bool {
 // traceIDFromTraceparent validates a W3C traceparent header
 // (version-trace_id-parent_id-trace_flags) and returns the trace id to adopt.
 //
-// The previous implementation only checked that the trace-id field was 32
+// Validate trace-id format strictly rather than checking length alone.
 // characters long, so "00-" + 32 arbitrary characters + "-..." was accepted as a
 // distributed trace id.
 func traceIDFromTraceparent(tp string) (string, bool) {
@@ -173,7 +173,7 @@ func sanitizeURLQuery(raw string) string {
 			k := strings.ToLower(kv[0])
 			// sessionId is a credential of the MCP SSE transport: the POST URL
 			// carries it on every message, so an unredacted access log let any
-			// log reader take over another caller's session (A08). api_key is the
+			// log reader take over another caller's session. api_key is the
 			// snake_case spelling of the same credential.
 			if k == "key" || k == "apikey" || k == "api_key" || k == "token" ||
 				k == "secret" || k == "password" || k == "sessionid" || k == "session_id" {
@@ -197,7 +197,7 @@ func AccessLogMiddleware() gin.HandlerFunc {
 		// Skip high-frequency probes and metrics scrapers to keep logs clean.
 		//
 		// The prefix match matters: every shipped deployment probes /health/ready
-		// (readiness) every 5-10s, while the bare /health the list used to name is
+		// (readiness) every 5-10s; bare /health is excluded from noisy access logs.
 		// only probed by liveness. Without this the readiness probes - the highest
 		// frequency lines in the log - were exactly the ones that were not filtered.
 		if path == "/health" || strings.HasPrefix(path, "/health/") ||

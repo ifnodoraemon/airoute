@@ -224,3 +224,31 @@ func TestThinkingMetadataUsesExplicitLevelsAndKeepsCatalogFallback(t *testing.T)
 	require.Equal(t, "catalog", result.ThinkingCapabilities["gpt-6-astra"].Source)
 	require.False(t, result.ThinkingCapabilities["broken"].Known)
 }
+
+func TestThinkingProbeRedactedValidationAndWildcardFacts(t *testing.T) {
+	for _, second := range []int{400, 200, 429} {
+		prober, ch := thinkingProbeFixture(t, func(body map[string]any) (int, string) {
+			require.NotContains(t, body, "max_completion_tokens")
+			require.NotContains(t, body, "chat_template_kwargs")
+			switch body["reasoning_effort"] {
+			case "none":
+				return 200, probeCompletion(0)
+			case "high", "extended":
+				return 200, probeCompletion(12)
+			case "airouteinvalidlevel":
+				return second, `{"error":{"message":"invalid request"}}`
+			default:
+				return 400, `{"error":{"message":"invalid request"}}`
+			}
+		})
+		ch.ModelCapabilities = map[string]model.ModelCapabilityConfig{"*": {Thinking: &model.ThinkingConfig{Profile: "chat-effort", Efforts: []string{"extended"}}}}
+		result := prober.ProbeThinking(context.Background(), ch, "physical-model")
+		require.Equal(t, "supported", result.Checks["off"].Status)
+		require.Equal(t, "unknown", result.Checks["low"].Status)
+		if second == 400 {
+			require.Equal(t, []string{"high", "extended"}, result.Thinking.Efforts)
+		} else {
+			require.Nil(t, result.Thinking.Efforts)
+		}
+	}
+}

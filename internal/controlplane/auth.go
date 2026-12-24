@@ -74,10 +74,8 @@ func (h *AdminHandler) AdminAuthMiddleware() gin.HandlerFunc {
 
 		// Credentials are accepted from headers and the session cookie only.
 		//
-		// A ?token= fallback used to exist here for EventSource callers that cannot
-		// set headers. It put a 7-day session credential into URLs, where it leaks
-		// through access logs, browser history and Referer headers; the console now
-		// authenticates the log stream with the HttpOnly cookie instead.
+		// Query-string tokens are disallowed so credentials never leak into URLs or logs;
+		// EventSource log streams authenticate via the HttpOnly session cookie.
 		authHeader := c.GetHeader("Authorization")
 		var token string
 		cookieAuth := false

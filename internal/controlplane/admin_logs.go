@@ -19,9 +19,7 @@ func (h *AdminHandler) ListLogs(c *gin.Context) {
 		limit = 50
 	} else if limit > storage.MaxUsageLogPageSize {
 		// Clamp before the repository sees it, so the `limit` echoed below is the
-		// size actually applied. The repository used to clamp silently, and the
-		// handler replayed the requested size, so a client paging by it skipped
-		// rows.
+		// size actually applied so callers paginate accurately.
 		limit = storage.MaxUsageLogPageSize
 	}
 	offsetStr := c.DefaultQuery("offset", "0")

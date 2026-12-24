@@ -58,6 +58,11 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeMessages); done {
 		return response, err
 	}
+	if openAIReq, fallback, err := fallbackUnsupportedNativeMessages(req, channel); err != nil {
+		return nil, err
+	} else if fallback {
+		return NewOpenAIProvider(p.client).ChatComplete(ctx, openAIReq, channel)
+	}
 	if err := validateAnthropicThinkingTranslation(req); err != nil {
 		return nil, err
 	}
@@ -70,23 +75,9 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	}
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create anthropic http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("x-api-key", channel.APIKey)
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-	}
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	if req.AnthropicBeta != "" {
-		httpReq.Header.Set("anthropic-beta", req.AnthropicBeta)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.VendorHeader("anthropic-beta"), false)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("do anthropic request error: %w", err)
 	}
@@ -126,14 +117,7 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 		}
 	}
 
-	finishReason := "stop"
-	if len(toolCalls) > 0 || anthropicResp.StopReason == "tool_use" {
-		finishReason = "tool_calls"
-	} else if anthropicResp.StopReason == "max_tokens" {
-		finishReason = "length"
-	} else if anthropicResp.StopReason == "refusal" {
-		finishReason = "content_filter"
-	}
+	finishReason := model.OpenAIFinishReasonFromAnthropic(anthropicResp.StopReason, len(toolCalls) > 0)
 
 	openAIResp := &model.ChatCompletionResponse{
 		ID:      anthropicResp.ID,
@@ -149,7 +133,9 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 					ReasoningContent: reasoningBuilder.String(),
 					ToolCalls:        toolCalls,
 				},
-				FinishReason: &finishReason,
+				FinishReason:       &finishReason,
+				UpstreamStopReason: anthropicResp.StopReason,
+				StopSequence:       anthropicResp.StopSequence,
 			},
 		},
 		Usage: anthropicUsageToModel(&anthropicResp.Usage),
@@ -160,9 +146,49 @@ func (p *AnthropicProvider) ChatComplete(ctx context.Context, req *model.ChatCom
 	if json.Unmarshal(bodyBytes, &original) == nil {
 		openAIResp.Choices[0].Message.Extra = anthropicHistoryExtra(original.Content)
 	}
-	if req.AnthropicOriginal != nil {
-		openAIResp.NativeAnthropicResponse = bodyBytes
-	}
 
 	return openAIResp, nil
+}
+
+func buildAnthropicHTTPRequest(ctx context.Context, channel *model.ChannelConfig, targetURL string, payloadBytes []byte, beta string, stream bool) (*http.Request, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
+	if err != nil {
+		return nil, fmt.Errorf("create anthropic http request error: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+	}
+	if channel.APIKey != "" && channel.APIKey != "none" {
+		httpReq.Header.Set("x-api-key", channel.APIKey)
+		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
+	}
+	httpReq.Header.Set("anthropic-version", "2023-06-01")
+	if beta != "" {
+		httpReq.Header.Set("anthropic-beta", beta)
+	}
+	return httpReq, nil
+}
+
+// fallbackUnsupportedNativeMessages redirects a dual-protocol relay away from
+// AnthropicProvider once /v1/messages returns a definitive unsupported-endpoint
+// error, or fails fast on Anthropic-only channels instead of retrying /v1/messages.
+func fallbackUnsupportedNativeMessages(req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionRequest, bool, error) {
+	if !model.IsNativeEndpointCachedUnsupported(channel, model.NativeMessages) {
+		return nil, false, nil
+	}
+	if model.ChatProviderType(channel, req) == model.ProviderAnthropic {
+		return nil, false, NewUpstreamError(channel.Name, http.StatusNotFound, []byte("upstream native /v1/messages endpoint is unsupported"))
+	}
+	if nativeOnly, reason := req.RequiresNativeWire(); nativeOnly {
+		if reason == "" {
+			reason = "requested features"
+		}
+		return nil, false, &UnsupportedTranslationError{Reason: "native Anthropic Messages upstream required for " + reason}
+	}
+	openAIReq, err := PrepareThinkingRequest(req, channel)
+	if err != nil {
+		return nil, false, err
+	}
+	return openAIReq, true, nil
 }

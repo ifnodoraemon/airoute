@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
@@ -159,7 +160,15 @@ func TestAnthropicNativeStreamParsesUnterminatedMessageDelta(t *testing.T) {
 		"event: message_delta\n"+`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9}}`)
 
 	inbound := &model.AnthropicInboundRequest{Model: "m", MaxTokens: 16}
-	req := &model.ChatCompletionRequest{Model: "m", Stream: true, AnthropicOriginal: inbound}
+	req := &model.ChatCompletionRequest{
+		Model:  "m",
+		Stream: true,
+		Native: &model.NativeRequest{
+			Protocol: model.NativeMessages,
+			Body:     []byte(`{"model":"m","stream":true,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`),
+		},
+	}
+	req.SetAnthropicSource(inbound, "")
 	channel := &model.ChannelConfig{
 		Name: "anthropic", Type: model.ProviderAnthropic, BaseURL: srv.URL,
 		Models: []string{"m"}, Protocols: []string{"anthropic_messages"},
@@ -170,7 +179,7 @@ func TestAnthropicNativeStreamParsesUnterminatedMessageDelta(t *testing.T) {
 		t.Fatalf("ChatCompleteStream: %v", err)
 	}
 
-	var nativeTypes []string
+	var nativeEvents [][]byte
 	doneCount := 0
 	var streamErr error
 	for event := range ch {
@@ -183,16 +192,16 @@ func TestAnthropicNativeStreamParsesUnterminatedMessageDelta(t *testing.T) {
 		if event.IsDone {
 			doneCount++
 		}
-		if len(event.NativeAnthropicEvent) > 0 {
-			nativeTypes = append(nativeTypes, event.NativeAnthropicType)
+		if len(event.NativeEvent) > 0 && event.NativeProtocol == model.NativeMessages {
+			nativeEvents = append(nativeEvents, event.NativeEvent)
 		}
 	}
 
-	if len(nativeTypes) != 2 {
-		t.Fatalf("expected message_start + message_delta events, got %v", nativeTypes)
+	if len(nativeEvents) != 2 {
+		t.Fatalf("expected message_start + message_delta events, got %d", len(nativeEvents))
 	}
-	if nativeTypes[1] != "message_delta" {
-		t.Fatalf("second event = %q, want message_delta (the unterminated frame was dropped?)", nativeTypes[1])
+	if !strings.Contains(string(nativeEvents[1]), `"type":"message_delta"`) {
+		t.Fatalf("second event = %q, want message_delta (the unterminated frame was dropped?)", string(nativeEvents[1]))
 	}
 	// The buffered message_delta is forwarded, but the stream ended without
 	// message_stop: a truncation must surface, not a fake successful terminal.

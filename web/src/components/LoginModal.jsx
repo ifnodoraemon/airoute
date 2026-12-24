@@ -1,3 +1,4 @@
+import LoginWithRecovery from './account/LoginWithRecovery';
 import { useAuthForm } from '../hooks/useAuthForm';
 import {
   AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, Key, Lock, Mail, RefreshCw, User, X,
@@ -200,7 +201,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess, lang = 'zh
         )}
 
         {activeTab === 'login' ? (
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
+          <LoginWithRecovery isZh={isZh} onSubmit={handleLoginSubmit}>
             <div>
               <label className="ui-label font-medium">{isZh ? '用户名或绑定邮箱' : 'Username or Email'}</label>
               <div className="relative">
@@ -264,7 +265,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess, lang = 'zh
               compact
               isZh={isZh}
             />
-          </form>
+          </LoginWithRecovery>
         ) : (
           <LoginModalRegisterForm {...form} isZh={isZh} />
         )}

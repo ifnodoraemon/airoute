@@ -190,9 +190,7 @@ func clampRange(res *ValidationResult, level, protocol, field string, v **float6
 
 // checkDisallowedTemperature enforces a "reasoning model" rule that forbids any
 // custom temperature. The rule is protocol-independent and every validator
-// receives it, so the check lives here instead of being copied per protocol (it
-// used to exist only for OpenAI, which made the same rule silently inert on the
-// Anthropic and Gemini entry points).
+// receives it, enforcing the same rule across OpenAI, Anthropic, and Gemini.
 //
 // Strict mode rejects the request; lenient mode drops the parameter and records a
 // warning. Returns false when the caller must return the (invalid) result.

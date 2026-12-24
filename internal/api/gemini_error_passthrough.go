@@ -8,10 +8,7 @@ import (
 )
 
 // respondGeminiUpstreamError returns a native Gemini upstream error envelope to
-// the client verbatim (credential-scrubbed) instead of re-wrapping it in gateway
-// prose. A Gemini SDK parses error.status / error.code; the old path rendered the
-// upstream body as "upstream <chan> returned status N: {...}" inside a fresh
-// envelope, which destroyed that structure and nested the JSON in a string.
+// the client verbatim (credential-scrubbed) so Gemini SDKs can parse error.status / error.code.
 //
 // The gateway's resolved status code is kept for the HTTP response so the
 // security-relevant classification (401/403 -> 502, client abort -> 499) is

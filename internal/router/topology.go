@@ -83,7 +83,7 @@ func (d *Dispatcher) GetModelRoutes() []*ModelRouteDetail {
 		// group 0 as primary). Hardcoding "priority == 1" showed zero primary
 		// channels — and zero weight share — as soon as an operator numbered every
 		// channel 2 or higher, even though routing used them as the primary tier
-		// (B-09).
+		//.
 		minPriority := 0
 		for i, ch := range matched {
 			if i == 0 || ch.Priority < minPriority {

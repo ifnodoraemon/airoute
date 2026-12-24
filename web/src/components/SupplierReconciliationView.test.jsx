@@ -1,3 +1,4 @@
+import { purchaseCsv } from '../hooks/useSupplierReconciliation';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SupplierReconciliationView from './SupplierReconciliationView';
@@ -263,4 +264,56 @@ describe('SupplierReconciliationView request ordering', () => {
     resolveRequest?.(jsonResponse({ code: 0, data: report() }));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+});
+
+it('separates currencies and identifies partial profit and estimated usage', async () => {
+  setup({ data: report({ summary: {
+    estimated_costs: { USD: 2, CNY: 1 }, estimated_profit: 3, comparable_revenue: 4,
+    margin_percent: 75, estimated_requests: 7, missing_quotes: 2,
+  } }) });
+  expect(await screen.findByText('估算采购 USD 2')).toBeInTheDocument();
+  expect(screen.getByText('估算毛利 CNY 3 (75%)')).toBeInTheDocument();
+  expect(screen.getByText('缺报价或用量异常 2')).toBeInTheDocument();
+  expect(screen.getByText('估算用量请求 7')).toBeInTheDocument();
+});
+
+it('keeps free costs, absent profit and estimated usage distinct in CSV', () => {
+  const csv = purchaseCsv([supplier({ models: [{
+    model: '=alias', upstream_model: 'a,b', total_requests: 4, success_requests: 3,
+    estimated_requests: 2, purchase_currency: 'USD', estimated_cost: 0, estimated_profit: null,
+  }] })]);
+  expect(csv).toContain("'=alias,\"a,b\",4,3,2");
+  expect(csv.endsWith(',USD,0,,')).toBe(true);
+});
+
+it('marks legacy usage without filling in current prices', async () => {
+  setup({ data: report({ summary: { estimated_requests: 0, missing_snapshot_requests: 5 } }) });
+  expect(await screen.findByText('缺历史快照请求 5')).toBeInTheDocument();
+  const csv = purchaseCsv([supplier({ models: [
+    { model: 'alias', quote_status: 'missing_snapshot' },
+    { model: 'alias', upstream_model: 'actual', quote: { fixed_cost_units: 123 }, total_cost: 1, quote_status: 'priced' },
+  ] })]);
+  expect(csv).toContain('missing_snapshot,,,,,');
+  expect(csv).toContain('123,1,priced');
+});
+
+it('opens supplier closing from reconciliation and scopes the statement to the selected month', async () => {
+  const { adminFetch } = setup();
+  await screen.findByText('openai-official');
+  fireEvent.click(screen.getByText('供应商月结与关账'));
+  fireEvent.change(screen.getByLabelText('结算渠道'), { target: { value: 'openai-official' } });
+  fireEvent.change(screen.getByLabelText('账期'), { target: { value: '2025-04' } });
+  adminFetch.mockResolvedValueOnce(jsonResponse({ code: 0, data: {
+    channel: 'openai-official', period: '2025-04', revision: 0, rows: [], totals: {},
+  } }));
+  fireEvent.click(screen.getByText('查看月账单'));
+  const importButton = await screen.findByRole('button', { name: '导入并核销' });
+  const fileInput = screen.getByLabelText('供应商账单 CSV');
+  expect(fileInput).toBeEnabled();
+  expect(importButton).toBeDisabled();
+  const file = new File(['period,channel,line_id,model,currency,amount\n2025-04,openai-official,1,gpt-6,USD,1'],
+    'statement.csv', { type: 'text/csv' });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+  expect(importButton).toBeEnabled();
+  expect(adminFetch).toHaveBeenLastCalledWith('/api/v1/admin/supplier-closings?channel=openai-official&period=2025-04');
 });

@@ -1,31 +1,25 @@
 package api
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
-// C-02: prompt-cache writes are invoiced at a premium, so the unary Anthropic
-// path must read cache_creation_input_tokens the way the streaming parser does.
-func TestNativeCacheCreationTokens(t *testing.T) {
-	cases := []struct {
-		name  string
-		usage any
-		want  int
-	}{
-		{"present", map[string]any{"cache_creation_input_tokens": float64(128)}, 128},
-		{"absent", map[string]any{"cache_read_input_tokens": float64(9)}, 0},
-		{"nil usage", nil, 0},
-		{"wrong type", "not-an-object", 0},
-		{"zero", map[string]any{"cache_creation_input_tokens": float64(0)}, 0},
+func TestModelUsageReadsAnthropicCacheCreationTokens(t *testing.T) {
+	var usage model.Usage
+	if err := json.Unmarshal([]byte(`{"input_tokens":100,"cache_read_input_tokens":40,"cache_creation_input_tokens":128,"output_tokens":15}`), &usage); err != nil {
+		t.Fatalf("unmarshal usage error: %v", err)
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			if got := nativeCacheCreationTokens(testCase.usage); got != testCase.want {
-				t.Errorf("nativeCacheCreationTokens(%v) = %d, want %d", testCase.usage, got, testCase.want)
-			}
-		})
+	if usage.PromptTokens != 268 {
+		t.Fatalf("PromptTokens = %d, want 268", usage.PromptTokens)
+	}
+	if got := usage.GetCachedTokens(); got != 40 {
+		t.Fatalf("GetCachedTokens = %d, want 40", got)
+	}
+	if got := usage.GetCacheCreationTokens(); got != 128 {
+		t.Fatalf("GetCacheCreationTokens = %d, want 128", got)
 	}
 }
 

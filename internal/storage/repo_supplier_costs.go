@@ -105,6 +105,7 @@ func (r *Repository) UpsertSupplierCost(rec *SupplierCostRecord) error {
 	if err != nil {
 		return err
 	}
+	r.RefreshPurchaseQuotes()
 	stored, err := r.GetSupplierCost(rec.Channel, rec.Model)
 	if err != nil {
 		return err
@@ -130,7 +131,11 @@ func (r *Repository) BatchUpsertSupplierCosts(ctx context.Context, records []*Su
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.RefreshPurchaseQuotes()
+	return nil
 }
 
 type supplierCostWriter interface {
@@ -185,6 +190,7 @@ func (r *Repository) DeleteSupplierCost(id int64) error {
 	if err != nil {
 		return err
 	}
+	r.RefreshPurchaseQuotes()
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return err

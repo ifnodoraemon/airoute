@@ -10,13 +10,10 @@ import (
 
 // bufferAndRepairResponseBody buffers an upstream modality response so it can be
 // charged and written exactly once, and repairs the client-visible model name
-// (B-08) before anything is flushed.
+// before anything is flushed.
 //
-// Reading before charging matters: the previous flow billed and flushed HTTP 200
-// first and only then copied the stream, so a truncated upstream body was charged
-// as a success while the client received a broken response. Re-installing the
-// buffered bytes keeps the header copy loop and the final io.Copy observing the
-// same payload.
+// Buffering before charging ensures truncated upstream responses are never billed
+// or flushed as HTTP 200. Re-installing the bytes lets header copy and io.Copy read them.
 //
 // restoreResponseModelJSON only rewrites a JSON object's top-level model field;
 // binary and multipart payloads (audio streams, generated images) pass through

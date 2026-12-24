@@ -1,283 +1,189 @@
+import { Suspense, useEffect } from 'react';
 import ConsoleDashboard from './ConsoleDashboard';
 import { useConsoleContext } from './ConsoleContext';
-import { ChannelsView, DocsView, InfraHealthPanel, KeysView, LogsView, McpIntegrationView, ModelRoutesManager, MyUsageView, NotificationCenterView, PlaygroundView, PricingManager, SkillHubView, SupplierReconciliationView, UserManagementView, ViewLoader, WalletManagementView } from './consoleComponents';
+import {
+  ChannelsView, DocsView, InfraHealthPanel, KeysView, LogsView, McpIntegrationView,
+  ModelRoutesManager, MyUsageView, NotificationCenterView, PlaygroundView, PricingManager,
+  SkillHubView, SupplierReconciliationView, UserManagementView, ViewLoader, WalletManagementView,
+} from './consoleComponents';
 import ErrorBoundary from '../components/ErrorBoundary';
-import { Suspense } from 'react';
 import { apiFetch } from '../api/client';
 import { openProcurement } from '../lib/supplierQuotes';
+import { allowedTabsFor } from '../lib/navGroups';
 import { LOG_PAGE_SIZE } from '../hooks/useLogsData';
 
-export default function ConsoleContent() {
-  const {
-  adminUser, announcementRefreshKey, batchTesting, channelLatencies, channels, copiedKey, copyToClipboard,
-  currentTab, customEndTime, customStartTime, fetchAllLogsForExport, fetchData,
-  fetchLogs, filteredLogs, groupMultipliers, handleBatchDeleteChannels,
-  handleBatchDeleteKeys, handleBatchDeleteLogs, handleBatchPing, handleBatchStatusChannels,
-  handleBatchStatusKeys, handleClearLogs, handleDeleteChannel, handleDeleteKey,
-  handleDeleteSingleLog, handleEditChannel, handleLogPageChange, handleOpenCreateKey, handleTestChannel,
-  handleToggleKeyStatus, handleUpdateKeyGroup, keys, lang, logError, logFacets, logFilter, logFilters,
-  logLoading, logOffset, logTotal, logs, modelRoutes, models, notificationCounts, notificationKind,
-  notificationUserKey, openCreateChannel, patchUser, playModality, playModel, playgroundScenario, prices,
-  pricingGroups, resetOffset, selectedChannelIds, selectedKeyIds, selectedLogIds, sessionFilter,
-  setActiveLogDetail, setActiveQuickKey, setAnnouncementRefreshKey, setCurrentTab, setCustomEndTime,
-  setCustomStartTime, setDashboardSelectedKey, setEditingAnnouncementId, setLogFilter, setLogFilters,
-  setNotificationKind, setNotificationReadKey, setPlayModality, setPlayModel, setPlaygroundScenario,
-  setSelectedChannelIds, setSelectedKeyIds, setSelectedLogIds, setSessionFilter, setShowAnnouncementModal,
-  setShowNotificationCompose, setTimeRange, showToast, testingId, thinkingCapabilities, timeRange
-} = useConsoleContext();
+function renderNotifications(ctx, isAdmin) {
   return (
-    <ErrorBoundary key={currentTab} lang={lang}>
-      <Suspense fallback={<ViewLoader lang={lang} />}>
-      {/* 1a. SELF-SERVICE DASHBOARD (regular users) */}
-      {currentTab === 'notifications' && (
-        <NotificationCenterView
-          key={notificationUserKey}
-          kind={notificationKind}
-          onKindChange={setNotificationKind}
-          counts={notificationCounts}
-          isAdmin={adminUser?.role === 'admin'}
-          onPublish={() => { setEditingAnnouncementId(null); setShowAnnouncementModal(true); }}
-          onEdit={id => { setEditingAnnouncementId(id); setShowAnnouncementModal(true); }}
-          onAnnouncementChanged={() => setAnnouncementRefreshKey(value => value + 1)}
-          onSend={() => setShowNotificationCompose(true)}
-          refreshKey={announcementRefreshKey}
-          onChanged={() => setNotificationReadKey(value => value + 1)}
-          lang={lang}
-        />
-      )}
+    <NotificationCenterView
+      key={ctx.notificationUserKey}
+      kind={ctx.notificationKind}
+      onKindChange={ctx.setNotificationKind}
+      counts={ctx.notificationCounts}
+      isAdmin={isAdmin}
+      onPublish={() => { ctx.setEditingAnnouncementId(null); ctx.setShowAnnouncementModal(true); }}
+      onEdit={(id) => { ctx.setEditingAnnouncementId(id); ctx.setShowAnnouncementModal(true); }}
+      onAnnouncementChanged={() => ctx.setAnnouncementRefreshKey((v) => v + 1)}
+      onSend={() => ctx.setShowNotificationCompose(true)}
+      refreshKey={ctx.announcementRefreshKey}
+      onChanged={() => ctx.setNotificationReadKey((v) => v + 1)}
+      lang={ctx.lang}
+    />
+  );
+}
 
-      {currentTab === 'dashboard' && adminUser?.role !== 'admin' && (
-        <MyUsageView adminFetch={apiFetch} showToast={showToast} lang={lang} />
-      )}
+function renderChannels(ctx) {
+  return (
+    <ChannelsView
+      openCreateChannel={ctx.openCreateChannel}
+      channels={ctx.channels}
+      batchTesting={ctx.batchTesting}
+      handleBatchPing={ctx.handleBatchPing}
+      selectedChannelIds={ctx.selectedChannelIds}
+      setSelectedChannelIds={ctx.setSelectedChannelIds}
+      handleBatchStatusChannels={ctx.handleBatchStatusChannels}
+      handleBatchDeleteChannels={ctx.handleBatchDeleteChannels}
+      channelLatencies={ctx.channelLatencies}
+      copyToClipboard={ctx.copyToClipboard}
+      handleTestChannel={ctx.handleTestChannel}
+      testingId={ctx.testingId}
+      handleEditChannel={ctx.handleEditChannel}
+      handleDeleteChannel={ctx.handleDeleteChannel}
+      onNavigateToReconciliation={() => ctx.setCurrentTab('reconciliation')}
+      onNavigateToProcurement={(channel = '') => openProcurement(ctx.setCurrentTab, channel)}
+      lang={ctx.lang}
+    />
+  );
+}
 
-      {/* 1. ENTERPRISE BUSINESS & TELEMETRY DASHBOARD */}
-      {currentTab === 'dashboard' && adminUser?.role === 'admin' && (
-        <ConsoleDashboard  />
-      )}
+function renderKeys(ctx, isAdmin) {
+  const onNavigateToDashboard = (keyId) => {
+    if (!isAdmin) {
+      ctx.setLogFilters({ q: '', key_id: String(keyId), session: '', correlation_type: 'session_id', range: 'all', start: '', end: '', model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all' });
+      ctx.resetOffset();
+      ctx.setCurrentTab('logs');
+      return;
+    }
+    ctx.setDashboardSelectedKey(keyId != null ? String(keyId) : '');
+    ctx.setCurrentTab('dashboard');
+  };
+  return (
+    <KeysView
+      keys={ctx.keys}
+      models={ctx.models}
+      showToast={ctx.showToast}
+      handleOpenCreateKey={ctx.handleOpenCreateKey}
+      selectedKeyIds={ctx.selectedKeyIds}
+      setSelectedKeyIds={ctx.setSelectedKeyIds}
+      handleBatchStatusKeys={ctx.handleBatchStatusKeys}
+      handleBatchDeleteKeys={ctx.handleBatchDeleteKeys}
+      copyToClipboard={ctx.copyToClipboard}
+      copiedKey={ctx.copiedKey}
+      handleToggleKeyStatus={ctx.handleToggleKeyStatus}
+      setActiveQuickKey={ctx.setActiveQuickKey}
+      handleDeleteKey={ctx.handleDeleteKey}
+      handleUpdateKeyGroup={ctx.handleUpdateKeyGroup}
+      adminUser={ctx.adminUser}
+      pricingGroups={ctx.pricingGroups}
+      groupMultipliers={ctx.groupMultipliers}
+      onNavigateToPricing={() => ctx.setCurrentTab('pricing')}
+      onNavigateToDashboard={onNavigateToDashboard}
+      lang={ctx.lang}
+    />
+  );
+}
 
-      {/* 1.5. MODEL ROUTES TAB */}
-      {currentTab === 'models' && (
-        <ModelRoutesManager
-          isAdmin={adminUser?.role === 'admin'}
-          adminFetch={apiFetch}
-          showToast={showToast}
-          lang={lang}
-          setCurrentTab={setCurrentTab}
-        />
-      )}
+function renderLogs(ctx, isAdmin) {
+  return (
+    <LogsView
+      sessionFilter={ctx.sessionFilter}
+      setSessionFilter={ctx.setSessionFilter}
+      logFilter={ctx.logFilter}
+      setLogFilter={ctx.setLogFilter}
+      logFilters={ctx.logFilters}
+      logFacets={ctx.logFacets}
+      setLogFilters={ctx.setLogFilters}
+      fetchLogs={ctx.fetchLogs}
+      logLoading={ctx.logLoading}
+      logError={ctx.logError}
+      handleClearLogs={ctx.handleClearLogs}
+      timeRange={ctx.timeRange}
+      setTimeRange={ctx.setTimeRange}
+      customStartTime={ctx.customStartTime}
+      setCustomStartTime={ctx.setCustomStartTime}
+      customEndTime={ctx.customEndTime}
+      setCustomEndTime={ctx.setCustomEndTime}
+      selectedLogIds={ctx.selectedLogIds}
+      setSelectedLogIds={ctx.setSelectedLogIds}
+      handleBatchDeleteLogs={ctx.handleBatchDeleteLogs}
+      filteredLogs={ctx.filteredLogs}
+      logTotal={ctx.logTotal}
+      onExportAll={ctx.fetchAllLogsForExport}
+      logsLength={ctx.logs.length}
+      logOffset={ctx.logOffset}
+      logPageSize={LOG_PAGE_SIZE}
+      onLogPageChange={ctx.handleLogPageChange}
+      setActiveLogDetail={ctx.setActiveLogDetail}
+      showToast={ctx.showToast}
+      handleDeleteSingleLog={ctx.handleDeleteSingleLog}
+      isAdmin={isAdmin}
+      lang={ctx.lang}
+    />
+  );
+}
 
-      {/* 1.6. MODEL PRICING & RATES TAB */}
-      {currentTab === 'pricing' && (
-        <PricingManager
-          adminFetch={apiFetch}
-          showToast={showToast}
-          isAdmin={adminUser?.role === 'admin'}
-          lang={lang}
-          modelRoutes={modelRoutes}
-          channels={channels}
-          setCurrentTab={setCurrentTab}
-          groupMultipliers={groupMultipliers}
-          onUpdateGroupMultipliers={fetchData}
-        />
-      )}
+function renderReconciliation(ctx) {
+  const onNavigateToLogs = (channelName) => {
+    ctx.setLogFilters({
+      q: '', key_id: '', session: '', correlation_type: 'session_id',
+      range: 'all', start: '', end: '', model: 'all',
+      channel: channelName || 'all', status: 'all', cache: 'all', latency: 'all', page: '1',
+    });
+    ctx.resetOffset();
+    ctx.setCurrentTab('logs');
+  };
+  return <SupplierReconciliationView adminFetch={apiFetch} showToast={ctx.showToast} onNavigateToLogs={onNavigateToLogs} lang={ctx.lang} />;
+}
 
-      {/* 2. CHANNELS / PROVIDERS TAB */}
-      {currentTab === 'channels' && (
-        <ChannelsView
-          openCreateChannel={openCreateChannel}
-          channels={channels}
-          batchTesting={batchTesting}
-          handleBatchPing={handleBatchPing}
-          selectedChannelIds={selectedChannelIds}
-          setSelectedChannelIds={setSelectedChannelIds}
-          handleBatchStatusChannels={handleBatchStatusChannels}
-          handleBatchDeleteChannels={handleBatchDeleteChannels}
-          channelLatencies={channelLatencies}
-          copyToClipboard={copyToClipboard}
-          handleTestChannel={handleTestChannel}
-          testingId={testingId}
-          handleEditChannel={handleEditChannel}
-          handleDeleteChannel={handleDeleteChannel}
-          onNavigateToReconciliation={() => setCurrentTab('reconciliation')}
-          onNavigateToProcurement={(channel = '') => openProcurement(setCurrentTab, channel)}
-          lang={lang}
-        />
-      )}
+function renderTabView(tab, ctx, isAdmin) {
+  switch (tab) {
+    case 'notifications': return renderNotifications(ctx, isAdmin);
+    case 'dashboard': return isAdmin ? <ConsoleDashboard /> : <MyUsageView adminFetch={apiFetch} showToast={ctx.showToast} lang={ctx.lang} />;
+    case 'models': return <ModelRoutesManager isAdmin={isAdmin} adminFetch={apiFetch} showToast={ctx.showToast} lang={ctx.lang} setCurrentTab={ctx.setCurrentTab} />;
+    case 'pricing': return <PricingManager adminFetch={apiFetch} showToast={ctx.showToast} isAdmin={isAdmin} lang={ctx.lang} modelRoutes={ctx.modelRoutes} channels={ctx.channels} setCurrentTab={ctx.setCurrentTab} groupMultipliers={ctx.groupMultipliers} onUpdateGroupMultipliers={ctx.fetchData} />;
+    case 'channels': return renderChannels(ctx);
+    case 'infra': return isAdmin ? <InfraHealthPanel adminFetch={apiFetch} showToast={ctx.showToast} lang={ctx.lang} /> : null;
+    case 'reconciliation': return renderReconciliation(ctx);
+    case 'keys': return renderKeys(ctx, isAdmin);
+    case 'logs': return renderLogs(ctx, isAdmin);
+    case 'skills': return <SkillHubView adminFetch={apiFetch} onTrial={(s) => { ctx.setPlaygroundScenario(s); ctx.setPlayModel(''); ctx.setPlayModality('chat'); ctx.setCurrentTab('playground'); }} onCopy={(t) => ctx.copyToClipboard(t)} showToast={ctx.showToast} lang={ctx.lang} />;
+    case 'mcp': return <McpIntegrationView adminFetch={apiFetch} onCopy={(t) => ctx.copyToClipboard(t)} showToast={ctx.showToast} lang={ctx.lang} />;
+    case 'users': return <UserManagementView adminUser={ctx.adminUser} onUserCreated={ctx.fetchData} adminFetch={apiFetch} showToast={ctx.showToast} lang={ctx.lang} />;
+    case 'wallet': return <WalletManagementView adminUser={ctx.adminUser} adminFetch={apiFetch} showToast={ctx.showToast} onUserUpdated={(u) => u && ctx.patchUser(u)} onBalanceUpdate={(b) => b !== undefined && ctx.patchUser({ balance: b })} lang={ctx.lang} />;
+    case 'playground': return <PlaygroundView thinkingCapabilities={ctx.thinkingCapabilities} onCreateKey={() => { ctx.setCurrentTab('keys'); ctx.handleOpenCreateKey(); }} keys={ctx.keys} models={ctx.models} modelRoutes={ctx.modelRoutes} prices={ctx.prices} showToast={ctx.showToast} initialModel={ctx.playModel} initialModality={ctx.playModality} initialScenario={ctx.playgroundScenario} lang={ctx.lang} />;
+    case 'docs': return <DocsView showToast={ctx.showToast} lang={ctx.lang} />;
+    default: return null;
+  }
+}
 
-      {/* 2.2. INFRASTRUCTURE HEALTH TAB */}
-      {currentTab === 'infra' && adminUser?.role === 'admin' && (
-        <InfraHealthPanel adminFetch={apiFetch} showToast={showToast} lang={lang} />
-      )}
+export default function ConsoleContent() {
+  const ctx = useConsoleContext();
+  const isAdmin = Boolean(ctx.adminUser?.role === 'admin');
+  const allowedTabs = allowedTabsFor(isAdmin);
+  const isAllowed = allowedTabs.includes(ctx.currentTab);
+  const fallbackTab = allowedTabs[0];
+  const effectiveTab = isAllowed ? ctx.currentTab : fallbackTab;
+  const setCurrentTab = ctx.setCurrentTab;
 
-      {/* 2.5. SUPPLIER RECONCILIATION TAB */}
-      {currentTab === 'reconciliation' && (
-        <SupplierReconciliationView
-          adminFetch={apiFetch}
-          showToast={showToast}
-          onNavigateToLogs={(channelName) => {
-            setLogFilters({
-              q: '', key_id: '', session: '', correlation_type: 'session_id',
-              range: 'all', start: '', end: '', model: 'all',
-              channel: channelName || 'all', status: 'all', cache: 'all', latency: 'all', page: '1',
-            });
-            resetOffset();
-            setCurrentTab('logs');
-          }}
-          lang={lang}
-        />
-      )}
+  useEffect(() => {
+    if (!isAllowed && setCurrentTab) {
+      setCurrentTab(fallbackTab);
+    }
+  }, [isAllowed, fallbackTab, setCurrentTab]);
 
-      {/* 3. API KEYS TAB */}
-      {currentTab === 'keys' && (
-        <KeysView
-          keys={keys}
-          models={models}
-          showToast={showToast}
-          handleOpenCreateKey={handleOpenCreateKey}
-          selectedKeyIds={selectedKeyIds}
-          setSelectedKeyIds={setSelectedKeyIds}
-          handleBatchStatusKeys={handleBatchStatusKeys}
-          handleBatchDeleteKeys={handleBatchDeleteKeys}
-          copyToClipboard={copyToClipboard}
-          copiedKey={copiedKey}
-          handleToggleKeyStatus={handleToggleKeyStatus}
-          setActiveQuickKey={setActiveQuickKey}
-          handleDeleteKey={handleDeleteKey}
-          handleUpdateKeyGroup={handleUpdateKeyGroup}
-          adminUser={adminUser}
-          pricingGroups={pricingGroups}
-          groupMultipliers={groupMultipliers}
-          onNavigateToPricing={() => setCurrentTab('pricing')}
-          onNavigateToDashboard={(keyId) => {
-            if (adminUser?.role !== 'admin') {
-              setLogFilters({ q: '', key_id: String(keyId), session: '', correlation_type: 'session_id', range: 'all', start: '', end: '', model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all' });
-              resetOffset();
-              setCurrentTab('logs');
-            } else {
-              // The dashboard drills down by row id: the key ID (`ak_…`)
-              // shown in the list is a display identifier, not a filter.
-              setDashboardSelectedKey(keyId != null ? String(keyId) : '');
-              setCurrentTab('dashboard');
-            }
-          }}
-          lang={lang}
-        />
-      )}
-
-      {/* 4. AUDIT LOGS TAB */}
-      {currentTab === 'logs' && (
-        <LogsView
-          sessionFilter={sessionFilter}
-          setSessionFilter={setSessionFilter}
-          logFilter={logFilter}
-          setLogFilter={setLogFilter}
-          logFilters={logFilters}
-          logFacets={logFacets}
-          setLogFilters={setLogFilters}
-          fetchLogs={fetchLogs}
-          logLoading={logLoading}
-          logError={logError}
-          handleClearLogs={handleClearLogs}
-          timeRange={timeRange}
-          setTimeRange={setTimeRange}
-          customStartTime={customStartTime}
-          setCustomStartTime={setCustomStartTime}
-          customEndTime={customEndTime}
-          setCustomEndTime={setCustomEndTime}
-          selectedLogIds={selectedLogIds}
-          setSelectedLogIds={setSelectedLogIds}
-          handleBatchDeleteLogs={handleBatchDeleteLogs}
-          filteredLogs={filteredLogs}
-          logTotal={logTotal}
-          onExportAll={fetchAllLogsForExport}
-          logsLength={logs.length}
-          logOffset={logOffset}
-          logPageSize={LOG_PAGE_SIZE}
-          onLogPageChange={handleLogPageChange}
-          setActiveLogDetail={setActiveLogDetail}
-          showToast={showToast}
-          handleDeleteSingleLog={handleDeleteSingleLog}
-          isAdmin={adminUser?.role === 'admin'}
-          lang={lang}
-        />
-      )}
-
-      {/* 5. SKILL HUB TAB */}
-      {currentTab === 'skills' && (
-        <SkillHubView
-          adminFetch={apiFetch}
-          onTrial={(scenario) => { setPlaygroundScenario(scenario); setPlayModel(''); setPlayModality('chat'); setCurrentTab('playground'); }}
-          onCopy={(txt) => {
-            copyToClipboard(txt);
-          }}
-          showToast={showToast}
-          lang={lang}
-
-        />
-      )}
-
-      {/* 6. MCP HUB TAB */}
-      {currentTab === 'mcp' && (
-        <McpIntegrationView
-          adminFetch={apiFetch}
-          onCopy={(txt) => {
-            copyToClipboard(txt);
-          }}
-          showToast={showToast}
-          lang={lang}
-
-        />
-      )}
-
-      {/* 6. USER MANAGEMENT TAB */}
-      {currentTab === 'users' && (
-        <UserManagementView
-          adminUser={adminUser}
-          onUserCreated={fetchData}
-          adminFetch={apiFetch}
-          showToast={showToast}
-          lang={lang}
-        />
-      )}
-
-      {/* 7. WALLET MANAGEMENT TAB */}
-      {currentTab === 'wallet' && (
-        <WalletManagementView
-          adminUser={adminUser}
-          adminFetch={apiFetch}
-          showToast={showToast}
-          onUserUpdated={(updatedUser) => {
-            if (updatedUser) patchUser(updatedUser);
-          }}
-          onBalanceUpdate={(newBal) => {
-            if (newBal !== undefined) patchUser({ balance: newBal });
-          }}
-          lang={lang}
-        />
-      )}
-
-      {/* 5. MULTIMODAL PLAYGROUND TAB */}
-      {currentTab === 'playground' && (
-        <PlaygroundView
-          thinkingCapabilities={thinkingCapabilities}
-          onCreateKey={() => { setCurrentTab('keys'); handleOpenCreateKey(); }}
-          keys={keys}
-          models={models}
-          modelRoutes={modelRoutes}
-          prices={prices}
-          showToast={showToast}
-          initialModel={playModel}
-          initialModality={playModality}
-          initialScenario={playgroundScenario}
-          lang={lang}
-
-        />
-      )}
-
-      {/* 6. DOCS TAB */}
-      {currentTab === 'docs' && (
-        <DocsView showToast={showToast} lang={lang}  />
-      )}
+  return (
+    <ErrorBoundary key={effectiveTab} lang={ctx.lang}>
+      <Suspense fallback={<ViewLoader lang={ctx.lang} />}>
+        {renderTabView(effectiveTab, ctx, isAdmin)}
       </Suspense>
     </ErrorBoundary>
   );

@@ -43,7 +43,7 @@ type channelView struct {
 	BreakerStatus        string                                 `json:"breaker_status,omitempty"`
 	CreatedAt            time.Time                              `json:"created_at"`
 	UpdatedAt            time.Time                              `json:"updated_at"`
-	// APIKeyConfigured replaces the old "the response contains the credential"
+	// APIKeyConfigured indicates whether a credential is stored without exposing it:
 	// contract: the console says "already configured, leave blank to keep it".
 	APIKeyConfigured bool `json:"api_key_configured"`
 	// APIKeyMasked is for operator recognition only (which upstream key is this),

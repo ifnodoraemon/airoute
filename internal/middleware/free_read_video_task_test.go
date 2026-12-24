@@ -65,6 +65,7 @@ func newVideoReadAuthFixture(t *testing.T, userStatus string, userBalance float6
 
 	engine := gin.New()
 	engine.Use(AuthMiddleware())
+	engine.GET("/v1/videos/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
 	engine.GET("/v1/videos/tasks/:id", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"id": c.Param("id")})
 	})
@@ -119,7 +120,7 @@ func requireAuthErrorCode(t *testing.T, w *httptest.ResponseRecorder, wantStatus
 func TestVideoTaskReadAllowedWithExhaustedWallet(t *testing.T) {
 	f := newVideoReadAuthFixture(t, "active", 0, nil)
 
-	for _, target := range []string{"/v1/videos/tasks/vid_123", "/videos/tasks/vid_123"} {
+	for _, target := range []string{"/v1/videos/tasks", "/v1/videos/tasks/vid_123", "/videos/tasks/vid_123"} {
 		w := f.do(t, http.MethodGet, target, freeReadVideoTaskCredential)
 		requireAuthErrorCode(t, w, http.StatusOK, "")
 	}

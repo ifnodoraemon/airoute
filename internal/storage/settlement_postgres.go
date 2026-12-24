@@ -1,18 +1,15 @@
 package storage
 
-// postgresChargeMergeSQL folds the three statements the settlement path used to
-// issue per key — UPDATE api_keys counters, UPDATE users wallet, and (on refusal)
-// SELECT users admin flag — into a single round trip.
+// postgresChargeMergeSQL executes the three settlement statements per key —
+// UPDATE api_keys counters, UPDATE users wallet, and (on refusal) SELECT users
+// admin flag — in a single round trip.
 //
 // Equivalence with the portable path, piece by piece:
-//   - key_update is exactly the old counter UPDATE (same columns, same expression).
-//   - wallet_update is exactly deductWallet's users UPDATE: the same integer subtraction and the same
-//     `role <> 'admin'` exemption. `AND ? > 0` reproduces deductWallet's early
-//     return for a charge that rounds to zero units (it never touched a wallet and
-//     fell through to the tenant fallback).
-//   - owner_is_admin reproduces the old "SELECT (role = 'admin')" probe that only
-//     ran after a refusal; NULL/absent users scan as 0, exactly like the discarded
-//     scan error did before.
+//   - key_update updates api_keys counters identically.
+//   - wallet_update is identical to deductWallet's users UPDATE: integer subtraction
+//     with the `role <> 'admin'` exemption. `AND ? > 0` reproduces deductWallet's
+//     early return for zero-unit charges.
+//   - owner_is_admin checks `role = 'admin'` when refused; NULL/absent users scan as 0.
 //   - the count columns distinguish "key row missing" from "wallet refused" without
 //     another query, and balance_units feeds the overdraft accounting.
 //
@@ -50,7 +47,7 @@ SELECT (SELECT COUNT(*) FROM key_update) AS key_rows,
 
 // applyPostgresChargeMerges runs the merged statement once per key, in the sorted
 // order the caller provides.
-func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyCost map[string]float64, keyTokens map[string]int64, keyTenant map[string]string, orphanTenantCost map[string]float64, effects *settlementEffects) error {
+func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyUnits map[string]int64, keyTokens map[string]int64, keyTenant map[string]string, orphanTenantUnits map[string]int64, effects *settlementEffects) error {
 	stmt, err := tx.Prepare(r.db.Rebind(postgresChargeMergeSQL))
 	if err != nil {
 		return err
@@ -58,25 +55,30 @@ func (r *Repository) applyPostgresChargeMerges(tx *Tx, keys []string, keyCost ma
 	defer stmt.Close()
 
 	for _, key := range keys {
-		cost, tokens := keyCost[key], keyTokens[key]
-		if cost <= 0 && tokens <= 0 {
+		units, tokens := keyUnits[key], keyTokens[key]
+		if units <= 0 && tokens <= 0 {
 			continue
 		}
-		units := ToUnits(cost)
 		args := []any{units, tokens, key, units, units}
 		var keyRows, walletRows, balanceUnits, ownerIsAdmin int64
 		if err := stmt.QueryRow(args...).Scan(&keyRows, &walletRows, &balanceUnits, &ownerIsAdmin); err != nil {
 			return err
 		}
 		if walletRows > 0 {
+			if err := effects.linkKey(tx, key); err != nil {
+				return err
+			}
 			recordWalletDeductionEffect(balanceUnits, effects)
 			continue
 		}
-		if cost <= 0 {
+		if units <= 0 {
 			// Counter-only key: the wallet was never asked to move.
 			continue
 		}
-		fallbackChargeToTenant(key, keyTenant[key], cost, ownerIsAdmin == 1, orphanTenantCost)
+		if ownerIsAdmin != 1 {
+			effects.fallback(key, keyTenant[key])
+		}
+		fallbackChargeToTenant(key, keyTenant[key], units, ownerIsAdmin == 1, orphanTenantUnits)
 	}
 	return nil
 }

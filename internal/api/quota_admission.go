@@ -10,6 +10,7 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/billing"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 const defaultPrepaidCompletionTokens = 4096
@@ -19,16 +20,16 @@ func topUpQuotaForRequest(c *gin.Context, req *model.ChatCompletionRequest) bool
 		return true
 	}
 	if billing.GlobalEngine == nil {
-		RespondOpenAIError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
+		middleware.WriteProtocolError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
 		return false
 	}
 	if err := boundPrepaidCompletion(req); err != nil {
-		RespondOpenAIError(c, http.StatusBadRequest, "Unable to bound request output tokens", "invalid_request_error", "invalid_max_tokens")
+		middleware.WriteProtocolError(c, http.StatusBadRequest, "Unable to bound request output tokens", "invalid_request_error", "invalid_max_tokens")
 		return false
 	}
 	output, err := prepaidOutputTokens(req)
 	if err != nil {
-		RespondOpenAIError(c, http.StatusBadRequest, "Requested output token count is too large", "invalid_request_error", "invalid_max_tokens")
+		middleware.WriteProtocolError(c, http.StatusBadRequest, "Requested output token count is too large", "invalid_request_error", "invalid_max_tokens")
 		return false
 	}
 	return requireQuotaEstimate(c, req.Model, req.EstimatedPromptTokens(), output, 1)
@@ -45,7 +46,7 @@ func prepaidOutputTokens(req *model.ChatCompletionRequest) (int, error) {
 				Count *int `json:"candidateCount"`
 			} `json:"generationConfig"`
 		}
-		if err := json.Unmarshal(req.Native.Body, &body); err != nil {
+		if err := json.Unmarshal(provider.CanonicalGeminiJSON(req.Native.Body), &body); err != nil {
 			return 0, err
 		}
 		if body.Config.Count != nil {
@@ -63,7 +64,7 @@ func requireQuotaEstimate(c *gin.Context, name string, prompt, completion, units
 		return true
 	}
 	if billing.GlobalEngine == nil {
-		RespondOpenAIError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
+		middleware.WriteProtocolError(c, http.StatusServiceUnavailable, "Billing prices are unavailable", "service_unavailable", "billing_unavailable")
 		return false
 	}
 	return middleware.RequireRequestQuota(c, estimateQuotaCost(name, getKeyGroup(c), prompt, completion, units))
@@ -101,6 +102,11 @@ func boundPrepaidCompletion(req *model.ChatCompletionRequest) error {
 	case model.NativeResponses:
 		field = "max_output_tokens"
 	case model.NativeGemini:
+		if _, hasSnake := body["generation_config"]; hasSnake {
+			if _, hasCamel := body["generationConfig"]; !hasCamel {
+				return boundNestedCompletion(req, body, "generation_config", resolveGeminiMaxOutputField(body["generation_config"]))
+			}
+		}
 		return boundNestedCompletion(req, body, "generationConfig", "maxOutputTokens")
 	case model.NativeGeminiInteractions:
 		return boundNestedCompletion(req, body, "generation_config", "max_output_tokens")
@@ -152,4 +158,16 @@ func readCompletionCap(req *model.ChatCompletionRequest, raw json.RawMessage) er
 		req.MaxTokens = &cap
 	}
 	return nil
+}
+
+func resolveGeminiMaxOutputField(raw json.RawMessage) string {
+	var nested map[string]json.RawMessage
+	if json.Unmarshal(raw, &nested) == nil {
+		if _, hasCamel := nested["maxOutputTokens"]; hasCamel {
+			if _, hasSnake := nested["max_output_tokens"]; !hasSnake {
+				return "maxOutputTokens"
+			}
+		}
+	}
+	return "max_output_tokens"
 }

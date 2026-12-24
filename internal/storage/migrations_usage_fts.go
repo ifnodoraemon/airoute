@@ -42,7 +42,7 @@ func addUsageLogFTSIndex(db *DB) error {
 	names := strings.Join(columns, ", ")
 	if existing == 0 {
 		if _, err := db.Exec(`CREATE VIRTUAL TABLE usage_logs_fts USING fts5(` + names + `, content='usage_logs', content_rowid='id', tokenize='trigram')`); err != nil {
-			telemetry.ScopedLogger("system").Warn("SQLite FTS5 trigram index unavailable; audit keyword search keeps the LIKE scan", "error", err.Error())
+			telemetry.ScopedLogger("system").Warn("sqlite fts5 trigram index unavailable; audit keyword search keeps the LIKE scan", "error", err.Error())
 			return nil
 		}
 	}

@@ -31,7 +31,8 @@ import (
 //
 // AllowRPM itself has no local fallback: on a Redis error it returns
 // (true, err), i.e. it fails open and leaves the enforcement to the caller's
-// local limiter.
+// local limiter. Cluster TPM enforcement lives in redis_tpm.go as a 1-second
+// bucketed hash implementing the same (now-60s, now] trailing window.
 
 const rpmWindowMs int64 = 60_000
 

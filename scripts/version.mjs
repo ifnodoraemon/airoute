@@ -35,6 +35,7 @@ replace('Dockerfile', /^ARG VERSION=.+$/m, `ARG VERSION=${version}-dev`);
 replace('docker-compose.yml', /VERSION: \$\{VERSION:-[^}]+\}/, `VERSION: \${VERSION:-${version}-dev}`);
 replace('helm/airoute/Chart.yaml', /^version: .+$/m, `version: ${version}`);
 replace('helm/airoute/Chart.yaml', /^appVersion: .+$/m, `appVersion: "${version}"`);
+replace('deploy/kubernetes.yaml', /image:\s*ghcr\.io\/ifnodoraemon\/airoute:[^\s]+/, `image: ghcr.io/ifnodoraemon/airoute:${version}`);
 
 const drift = [...replacements].filter(([name, text]) => read(name) !== text);
 if (checking && drift.length) throw new Error('Version metadata differs from VERSION: ' + drift.map(([name]) => name).join(', ') + '. Run node scripts/version.mjs ' + current);

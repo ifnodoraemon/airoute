@@ -32,7 +32,7 @@ func (r *Repository) ListUsageLogsWithFilter(f LogFilter) ([]*UsageLogRecord, er
 // function on either dialect), so on a partitioned usage_logs both statements prune
 // to the months the request touches and neither changes meaning. A request that
 // supplies no time range legitimately spans the whole retained history and therefore
-// probes every partition — exactly the work the old single-table scan did — so the
+// probes every partition — so the
 // console should keep sending a range for large deployments.
 func (r *Repository) ListUsageLogsWithFilterAndCount(f LogFilter) ([]*UsageLogRecord, int64, error) {
 	if f.Limit <= 0 {

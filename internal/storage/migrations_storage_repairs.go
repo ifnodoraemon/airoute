@@ -100,7 +100,7 @@ func repairVideoTaskIndexes(db *DB) error {
 // error_message on rows that predate a precision/reason fix, and error_message is
 // one of the indexed columns. The insert and delete triggers alone leave the
 // index holding the pre-repair text, so a search for the reconstructed reason
-// misses the row while a search for the old artefact still matches it. The final
+// misses the row while stale FTS text still matches it. The final
 // 'rebuild' repopulates external-content rows that were already updated before
 // this trigger existed.
 func repairUsageLogFTSTriggers(db *DB) error {

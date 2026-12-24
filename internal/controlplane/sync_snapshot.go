@@ -28,6 +28,11 @@ func (s *Synchronizer) loadSnapshot() (*ConfigSnapshot, error) {
 		return nil, fmt.Errorf("load channels from db error: %w", err)
 	}
 
+	if s.repo != nil {
+		if err = s.repo.ApplyTrials(telemetry.LiveNodeID(), channels); err != nil {
+			return nil, fmt.Errorf("load channel trials: %w", err)
+		}
+	}
 	keys, err := s.source.ToModelAPIKeys()
 	if err != nil {
 		return nil, fmt.Errorf("load api keys from db error: %w", err)

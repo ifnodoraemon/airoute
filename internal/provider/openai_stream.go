@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,17 @@ import (
 // per the streaming/unary split rule.
 
 func (p *OpenAIProvider) ChatCompleteStream(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (<-chan *model.StreamEvent, error) {
+	if UsesOpenAIResponsesTranslation(req, channel) {
+		if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeResponses); done {
+			return stream, err
+		}
+		if UsesOpenAIResponsesTranslation(req, channel) {
+			stream, err := p.chatCompleteStreamViaOpenAIResponses(ctx, req, channel)
+			if !errors.Is(err, errResponsesEndpointUnsupported) {
+				return stream, err
+			}
+		}
+	}
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return stream, err
 	}
@@ -144,7 +156,7 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 				}
 				if json.Unmarshal([]byte(dataContent), &errResp) == nil && errResp.Error.Message != "" {
 					// Carry the status so the router can classify a mid-stream
-					// abort with the same rules as a unary failure (B-02).
+					// abort with the same rules as a unary failure.
 					sendEvent(&model.StreamEvent{
 						Err: NewUpstreamError(channel.Name, streamErrorStatus(jsonStatusCode(errResp.Error.Code), errResp.Error.Type), []byte(errResp.Error.Message)),
 					})
@@ -164,5 +176,5 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 }
 
 func keepThinkingHistory(req *model.ChatCompletionRequest) bool {
-	return len(req.Tools) > 0 && req.PreparedThinking != nil && (req.PreparedThinking.Profile.Wire == "deepseek" || req.PreparedThinking.Profile.Wire == "deepseek-template")
+	return len(req.Tools) > 0 && req.PreparedThinking != nil && req.PreparedThinking.Profile.KeepToolReasoning
 }

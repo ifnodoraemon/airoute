@@ -11,8 +11,10 @@ package storage
 // a spill, so a recovered database drains the file within moments.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -147,5 +149,134 @@ func TestUsageSpillReplayPicksUpAnotherProcessFile(t *testing.T) {
 	// No replay kick is sent: only the periodic pass can discover this file.
 	if got := waitForUsageLogCount(t, repo, "bill-spill-peer", 1, 20*time.Second); got != 1 {
 		t.Fatalf("peer spill file was not replayed by the periodic pass: rows = %d", got)
+	}
+}
+
+func TestUsageSpillConcurrentAppendAndReplayLosesNoRecords(t *testing.T) {
+	dir := spillTestConfig(t)
+	t.Setenv("GATEWAY_USAGE_SPILL_CLAIM_GRACE_SEC", "0")
+	r, key, u := billingIDTestRepo(t)
+	spill := newUsageSpill()
+
+	const (
+		writers    = 4
+		perWriter  = 25
+		totalCount = writers * perWriter
+	)
+	var wg sync.WaitGroup
+	stopReplay := make(chan struct{})
+	replayDone := make(chan struct{})
+	replayErrCh := make(chan error, 8)
+	go func() {
+		defer close(replayDone)
+		for {
+			if _, err := spill.replay(r); err != nil {
+				select {
+				case replayErrCh <- err:
+				default:
+				}
+			}
+			select {
+			case <-stopReplay:
+				return
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
+	}()
+
+	appendErrCh := make(chan error, totalCount)
+	for w := 0; w < writers; w++ {
+		wg.Add(1)
+		go func(writer int) {
+			defer wg.Done()
+			for i := 0; i < perWriter; i++ {
+				id := fmt.Sprintf("bill-conc-%d-%d", writer, i)
+				rec := billingRecord(key, u.Username, "tr-conc", id, 0.01)
+				if _, err := spill.append([]*UsageLogRecord{rec}); err != nil {
+					appendErrCh <- err
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	close(stopReplay)
+	<-replayDone
+	close(appendErrCh)
+	close(replayErrCh)
+	for err := range appendErrCh {
+		t.Fatalf("concurrent spill append: %v", err)
+	}
+	for err := range replayErrCh {
+		t.Fatalf("concurrent spill replay: %v", err)
+	}
+	if _, err := spill.replay(r); err != nil {
+		t.Fatalf("final spill replay: %v", err)
+	}
+	var rows int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM usage_logs WHERE billing_id LIKE 'bill-conc-%'`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != totalCount {
+		t.Fatalf("usage_logs rows = %d, want %d (concurrent append/replay dropped records)", rows, totalCount)
+	}
+	if files := spillFiles(t, dir); len(files) != 0 {
+		t.Fatalf("spill files remain after final replay: %v", files)
+	}
+}
+
+func TestUsageSpillFailedReplayPreservesOldAndNewRecords(t *testing.T) {
+	dir := spillTestConfig(t)
+	t.Setenv("GATEWAY_USAGE_SPILL_CLAIM_GRACE_SEC", "0")
+	r, key, u := billingIDTestRepo(t)
+	spill := newUsageSpill()
+
+	closedDB, err := OpenDB(":memory:")
+	if err != nil {
+		t.Fatalf("open closed db: %v", err)
+	}
+	closedDB.Close()
+	closedRepo := NewRepository(closedDB)
+
+	first := billingRecord(key, u.Username, "tr-fail-1", "", 1.00)
+	first.CreatedAt = time.Now()
+	if _, err := spill.append([]*UsageLogRecord{first}); err != nil {
+		t.Fatalf("append first record: %v", err)
+	}
+	if _, err := spill.replay(closedRepo); err == nil {
+		t.Fatal("expected replay against closed db to fail")
+	}
+
+	second := billingRecord(key, u.Username, "tr-fail-2", "", 0.50)
+	second.CreatedAt = time.Now()
+	if _, err := spill.append([]*UsageLogRecord{second}); err != nil {
+		t.Fatalf("append second record: %v", err)
+	}
+	if _, err := spill.replay(closedRepo); err == nil {
+		t.Fatal("expected second replay against closed db to fail")
+	}
+
+	if _, err := spill.replay(r); err != nil {
+		t.Fatalf("recovery replay 1: %v", err)
+	}
+	if _, err := spill.replay(r); err != nil {
+		t.Fatalf("recovery replay 2: %v", err)
+	}
+
+	var rows int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM usage_logs`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 {
+		t.Fatalf("usage_logs rows = %d, want 2 (older failed claimed file overwritten or lost)", rows)
+	}
+	user, err := r.GetUserByID(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := ToUnits(10.00 - 1.50); user.BalanceUnits != want {
+		t.Fatalf("wallet units = %d, want %d (must settle both records once)", user.BalanceUnits, want)
+	}
+	if files := spillFiles(t, dir); len(files) != 0 {
+		t.Fatalf("spill files remain after recovery replay: %v", files)
 	}
 }

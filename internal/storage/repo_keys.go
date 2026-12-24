@@ -34,7 +34,7 @@ type APIKeyRecord struct {
 	// AdminDisabled records that an administrator (not the owner) revoked this
 	// key. A tenant may still toggle their own key between active and disabled,
 	// but may not re-activate one an administrator disabled; admin_disabled is the
-	// durable state that decision needs (see migration 45 and BUG-CP-01).
+	// durable state that decision needs (see migration 45).
 	AdminDisabled    bool      `json:"admin_disabled"`
 	FormatValidation string    `json:"format_validation,omitempty"`
 	UserStatus       string    `json:"-"`

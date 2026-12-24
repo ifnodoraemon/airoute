@@ -18,8 +18,12 @@ func TestMCPEditsAndDeletionSurviveCatalogReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := repo.GetMCPServer("github-mcp")
-	if err != nil {
+	server := &MCPServerRecord{
+		ID: "custom-ext-mcp", Name: "Custom Ext", Transport: "stdio",
+		Endpoint: "npx -y custom-mcp-server", Status: "online", Enabled: true,
+		Tools: []string{"custom_tool"},
+	}
+	if err := repo.SaveMCPServer(server); err != nil {
 		t.Fatal(err)
 	}
 	server.Endpoint, server.Status, server.EnvVars = `python "/path with spaces/server.py"`, "offline", `{"SERVICE_TOKEN":"configured"}`

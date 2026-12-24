@@ -1,3 +1,4 @@
+import RotateKey from './RotateKey';
 import { Copy, Check, Sparkles, Terminal, Activity } from 'lucide-react';
 import { keyDisplayRef } from '../../lib/apiKey';
 import { COLUMN_CLASS, getGroupBadge, getGroupOptions } from './keyGroupHelpers';
@@ -15,6 +16,7 @@ function KeyRowActions({
   const isDisabled = keyItem.status === 'disabled';
   return (
     <td className="ui-td text-right whitespace-nowrap space-x-1.5">
+      {!isDisabled && <RotateKey id={keyItem.id} isZh={isZh} />}
       <button
         type="button"
         onClick={() => onNavigateToDashboard && onNavigateToDashboard(keyItem.id)}

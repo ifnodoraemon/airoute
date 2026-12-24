@@ -14,7 +14,7 @@ const defaultSQLiteCheckpointInterval = 2 * time.Minute
 // StartSQLiteCheckpointer starts the low-frequency WAL checkpoint that replaces
 // SQLite's per-connection auto-checkpoint (disabled via wal_autocheckpoint(0)).
 //
-// The auto-checkpoint used to run inside whichever write transaction happened to
+// Running checkpoints in the background keeps them off write transactions that would
 // push the WAL past its page threshold, charging an fsync to an unlucky settle
 // call. A background ticker keeps the WAL bounded without putting that work on
 // the settlement critical path. The returned stop function is idempotent and the

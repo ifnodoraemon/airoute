@@ -13,7 +13,7 @@ import (
 // AccessDenial describes a data-plane admission failure.
 //
 // The same rules now gate HTTP /v1/* requests (AuthMiddleware / RateLimitMiddleware)
-// and the MCP JSON-RPC transport, which used to authenticate the caller and then
+// and the MCP JSON-RPC transport enforce identical admission rules.
 // skip every one of them. Keeping the decision in these helpers is what stops
 // the two entrypoints from drifting back into subtly different policies.
 type AccessDenial struct {
@@ -29,8 +29,8 @@ type AccessDenial struct {
 	LogMessage string
 }
 
-// AbortWithDenial writes the denial as the gateway's standard OpenAI-shaped
-// error body and aborts the request.
+// AbortWithDenial writes the denial as a protocol-matched error body and
+// aborts the request.
 func AbortWithDenial(c *gin.Context, denial *AccessDenial) {
 	if denial == nil {
 		return
@@ -38,13 +38,7 @@ func AbortWithDenial(c *gin.Context, denial *AccessDenial) {
 	for name, value := range denial.Headers {
 		c.Header(name, value)
 	}
-	c.AbortWithStatusJSON(denial.StatusCode, gin.H{
-		"error": gin.H{
-			"message": denial.Message,
-			"type":    denial.Type,
-			"code":    denial.Code,
-		},
-	})
+	AbortProtocolError(c, denial.StatusCode, denial.Message, denial.Type, denial.Code)
 }
 
 // KeyStatusDenial reports an API key that is not active. An empty status means
@@ -123,7 +117,7 @@ func AccountDenial(userStatus, userRole string, userBalance float64) *AccessDeni
 // the in-memory snapshot was built without user fields and the authoritative
 // lookup timed out.
 //
-// Failing open here (the old behaviour) meant a database stall silently disabled
+// Fails closed on storage errors so a database stall never disables
 // the wallet gate *and* the pre-authorisation for those requests: exactly the
 // burst the amount reservation exists to stop. A short 503 with Retry-After is
 // the safe direction: the client retries when storage answers again.
@@ -139,7 +133,7 @@ func BalanceUnknownDenial() *AccessDenial {
 }
 
 // IsFreeReadVideoTaskQuery reports whether the request is exactly a GET for a
-// video task status (/v1/videos/tasks/:id, and the root-mounted
+// video task history or status (/v1/videos/tasks[/:id], and the root-mounted
 // /videos/tasks/:id). Those reads are never billed — the task was already
 // charged when it was created — so an exhausted wallet, per-key budget or
 // in-flight reservation must not block a customer from polling a job the
@@ -151,6 +145,9 @@ func IsFreeReadVideoTaskQuery(c *gin.Context) bool {
 	}
 	var rest string
 	for _, prefix := range []string{"/v1/videos/tasks/", "/videos/tasks/"} {
+		if c.Request.URL.Path == strings.TrimSuffix(prefix, "/") {
+			return true
+		}
 		if strings.HasPrefix(c.Request.URL.Path, prefix) {
 			rest = strings.TrimPrefix(c.Request.URL.Path, prefix)
 			break

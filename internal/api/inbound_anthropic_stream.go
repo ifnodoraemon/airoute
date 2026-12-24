@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,31 +13,32 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
+type anthropicStreamAdapter struct {
+	w                 gin.ResponseWriter
+	flusher           http.Flusher
+	sess              *streamSession
+	msgID             string
+	tools             *geminiStreamToolCalls
+	currentBlockIndex int
+	textBlockOpened   bool
+	stopReason        string
+	stopSequence      string
+}
+
 // handleAnthropicStream handles SSE streaming responses for Claude SDK clients.
 func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, req *AnthropicInboundRequest, canonicalReq *model.ChatCompletionRequest, sessionID string, start time.Time) {
-	// Track the in-flight stream for the dashboard's live telemetry gauges. This
-	// covers both the adapted and the native Anthropic stream paths below.
 	telemetry.GlobalLiveMetrics.BeginStream()
 	defer telemetry.GlobalLiveMetrics.EndStream()
 
-	// Ensure usage is requested from OpenAI-compatible upstreams regardless of
-	// how the canonical request was built.
-	if canonicalReq.StreamOptions == nil {
-		canonicalReq.StreamOptions = &model.StreamOptions{IncludeUsage: true}
-	} else {
-		canonicalReq.StreamOptions.IncludeUsage = true
-	}
-
+	ensureIncludeUsage(canonicalReq)
 	if !topUpQuotaForRequest(c, canonicalReq) {
-
 		return
-
 	}
 	streamChan, err := h.dispatcher.DispatchStream(reqCtx, canonicalReq)
 	if err != nil {
 		statusCode, errType, _, _ := resolveUpstreamFailureStatus(err)
 		recordFailedRequestWithError(c, sessionID, canonicalReq.Model, time.Since(start), statusCode, err)
-		RespondAnthropicError(c, statusCode, sanitizeErrorMessage(err), errType)
+		RespondAnthropicError(c, statusCode, messagesErrorMessage(err), errType)
 		return
 	}
 	var nativeHandled bool
@@ -46,249 +46,142 @@ func (h *Handler) handleAnthropicStream(c *gin.Context, reqCtx context.Context, 
 	if nativeHandled {
 		return
 	}
+	firstEvent, ok := readFirstAnthropicEvent(c, streamChan, req.Model, sessionID, start)
+	if !ok {
+		return
+	}
+	h.runAnthropicSSELoop(c, canonicalReq, req.Model, streamChan, firstEvent, sessionID, start)
+}
 
+func readFirstAnthropicEvent(c *gin.Context, streamChan <-chan *model.StreamEvent, modelName, sessionID string, start time.Time) (*model.StreamEvent, bool) {
 	firstEvent, open := <-streamChan
-	if !open || firstEvent == nil {
+	if !open || firstEvent == nil || firstEvent.Err != nil {
 		streamErr := errors.New("upstream stream closed before response")
-		recordFailedRequestWithError(c, sessionID, req.Model, time.Since(start), http.StatusBadGateway, streamErr)
-		RespondAnthropicError(c, http.StatusBadGateway, "upstream stream closed before response", "api_error")
-		return
+		if firstEvent != nil && firstEvent.Err != nil {
+			streamErr = firstEvent.Err
+		}
+		statusCode, errType, _, _ := resolveUpstreamFailureStatus(streamErr)
+		recordFailedRequestWithError(c, sessionID, modelName, time.Since(start), statusCode, streamErr)
+		RespondAnthropicError(c, statusCode, messagesErrorMessage(streamErr), errType)
+		return nil, false
 	}
-	if len(firstEvent.NativeAnthropicEvent) > 0 {
-		h.handleNativeAnthropicStream(c, streamChan, firstEvent, req.Model, sessionID, start)
-		return
-	}
+	return firstEvent, true
+}
 
+func (h *Handler) runAnthropicSSELoop(c *gin.Context, canonicalReq *model.ChatCompletionRequest, modelName string, streamChan <-chan *model.StreamEvent, firstEvent *model.StreamEvent, sessionID string, start time.Time) {
+	writeMessagesWarnings(c, firstEvent.MessagesWarnings)
 	flusher, ok := InitSSEStream(c)
 	if !ok {
 		RespondAnthropicError(c, http.StatusInternalServerError, "Streaming unsupported", "api_error")
 		return
 	}
-
-	msgID := fmt.Sprintf("msg_%d", time.Now().UnixMicro())
-	firstTokenRecorded := false
-	var ttftDuration time.Duration
-	totalPromptTokens := 0
-	totalCompTokens := 0
-	totalCachedTokens := 0
-	totalCacheCreationTokens := 0
-	accumulatedCompChars := 0
-	upstreamUsageSeen := false
-	usageSource := "upstream"
-	var streamError error
-
-	// finalizeCompletion falls back to a character-based estimate when the
-	// upstream stream never reported usage, instead of counting SSE deltas.
-	// The estimate goes through the shared estimator: this endpoint used to
-	// divide by 3 while every other path divided by 4, so the same output was
-	// billed one third higher here.
-	finalizeCompletion := func() {
-		if upstreamUsageSeen {
-			return
-		}
-		if accumulatedCompChars > 0 {
-			totalCompTokens = estimatedStreamCompletionTokens(accumulatedCompChars)
-		}
-		usageSource = "estimated"
+	adapter := &anthropicStreamAdapter{
+		w:               c.Writer,
+		flusher:         flusher,
+		sess:            newStreamSession(c, canonicalReq, modelName, sessionID, start),
+		msgID:           model.NewID("msg_"),
+		tools:           newGeminiStreamToolCalls(),
+		textBlockOpened: true,
+		stopReason:      "end_turn",
 	}
-	upstreamChannel := ""         // populated from the first stream event
-	anthropicUpstreamChatID := "" // upstream response ID, captured from the first chunk
-	currentBlockIndex := 0
-	textBlockOpened := true
-	// OpenAI may interleave parallel tool_call fragments by index, but Anthropic
-	// content blocks are strictly sequential. Assemble the calls first and emit
-	// them in first-seen order at finalization rather than streaming each fragment
-	// onto whichever block happens to be open.
-	tools := newGeminiStreamToolCalls()
-	stopReason := "end_turn"
+	defer adapter.sess.finishDeferred()
+	emitAnthropicStreamStart(c.Writer, flusher, adapter.msgID, modelName, firstEvent)
 
-	// Audit record: persisted exactly once on every exit path — normal end,
-	// upstream mid-stream failure, or downstream client disconnect.
-	var finalCost, finalSaved float64
-	var finalCached int
-	// Settlement is deferred until the terminal frame has been flushed, so a
-	// saturated settlement writer cannot delay [DONE]. Preparation (cost
-	// calculation, headers, audit enqueue) already happened in recordStreamEnd.
-	var finalSettle func()
-	settled := false
-	runFinalSettle := func() {
-		if settled {
-			return
-		}
-		settled = true
-		if finalSettle != nil {
-			finalSettle()
-		}
-	}
-	var recordOnce sync.Once
-	recordStreamEnd := func(statusCode int) {
-		finalCost, finalSaved, finalCached, finalSettle = recordAnthropicStreamEnd(c, statusCode, &totalPromptTokens, &totalCompTokens, &usageSource, accumulatedCompChars, canonicalReq, AuditRecordParams{
-			SessionID:           sessionID,
-			ChatID:              anthropicUpstreamChatID,
-			Channel:             upstreamChannel,
-			Model:               req.Model,
-			CachedTokens:        totalCachedTokens,
-			CacheCreationTokens: totalCacheCreationTokens,
-			Duration:            time.Since(start),
-			TTFT:                ttftDuration,
-			StatusCode:          statusCode,
-			LiveTracked:         true, // stream deltas already fed the live token meter
-			ErrorMessage:        sanitizeErrorMessage(streamError),
-		})
-	}
-	defer runFinalSettle()
-	defer func() {
-		// Failure or client disconnect: record once with a truthful status.
-		recordOnce.Do(func() {
-			statusCode := http.StatusOK
-			if streamError != nil {
-				statusCode = http.StatusBadGateway
-			}
-			if c.Request.Context().Err() != nil {
-				statusCode = 499
-			}
-			recordStreamEnd(statusCode)
-		})
-	}()
-
-	// 1-2. Emit message_start and the initial text content_block_start.
-	emitAnthropicStreamStart(c.Writer, flusher, msgID, req.Model, totalPromptTokens)
-
-	w := c.Writer
 	pending := firstEvent
-	clientGone := false
-	drainEnabled := upstreamDrainingEnabled()
 	doneCh := c.Request.Context().Done()
 	for {
-		var event *model.StreamEvent
-		var open bool
-		if pending != nil {
-			event, open = pending, true
-			pending = nil
-		} else {
-			select {
-			case <-doneCh:
-				if !drainEnabled {
-					return
-				}
-				// Customer left: keep consuming the provider stream so its usage
-				// report still arrives and the charge matches the invoice.
-				clientGone = true
-				doneCh = nil
-				markAbortedDrain(0)
-				continue
-			case event, open = <-streamChan:
-			}
+		event, open := nextAnthropicEvent(pending, streamChan, doneCh, adapter.sess, &doneCh)
+		pending = nil
+		if !open {
+			adapter.finishSSE()
+			return
 		}
-		{
-			if !open {
-				// Stream finished
-				finalizeCompletion()
-				finalStatus := http.StatusOK
-				if clientGone {
-					finalStatus = statusClientClosed
-					markAbortedDrain(totalCompTokens)
-				}
-				recordOnce.Do(func() { recordStreamEnd(finalStatus) })
-				if clientGone {
-					return
-				}
-				if textBlockOpened {
-					fmt.Fprintf(w, "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":%d}\n\n", currentBlockIndex)
-					textBlockOpened = false
-				}
-				currentBlockIndex = emitAnthropicToolBlocks(w, flusher, tools, currentBlockIndex)
-
-				// Emit message_delta
-				emitAnthropicMessageDelta(w, flusher, stopReason, totalPromptTokens, totalCachedTokens, totalCompTokens)
-
-				recordOnce.Do(func() { recordStreamEnd(http.StatusOK) })
-				writeStreamUsageTrailer(w, flusher, finalCost, finalSaved, finalCached)
-
-				// Emit message_stop last so clients see a clean terminator.
-				fmt.Fprintf(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
-				flusher.Flush()
-				return
-			}
-
-			// Capture the serving channel before any short-circuit (terminal
-			// events return/continue first); the dispatcher stamps every event.
-			if upstreamChannel == "" && event.Channel != "" {
-				upstreamChannel = event.Channel
-			}
-
-			if event.Err != nil {
-				streamError = event.Err
-				errBytes, _ := json.Marshal(gin.H{
-					"type": "error",
-					"error": gin.H{
-						"type":    "stream_error",
-						"message": sanitizeErrorMessage(event.Err),
-					},
-				})
-				fmt.Fprintf(w, "event: error\ndata: %s\n\n", errBytes)
-				flusher.Flush()
-				return
-			}
-
-			if event.IsDone {
-				continue
-			}
-
-			if event.Chunk != nil {
-				// Capture the upstream response ID from the first chunk
-				if event.Chunk.ID != "" && anthropicUpstreamChatID == "" {
-					anthropicUpstreamChatID = event.Chunk.ID
-				}
-
-				if len(event.Chunk.Choices) > 0 {
-					chunkChoice := event.Chunk.Choices[0]
-					chunkDelta := chunkChoice.Delta
-
-					if chunkChoice.FinishReason != nil {
-						if *chunkChoice.FinishReason == "tool_calls" {
-							stopReason = "tool_use"
-						} else if *chunkChoice.FinishReason == "length" {
-							stopReason = "max_tokens"
-						} else if *chunkChoice.FinishReason == "content_filter" {
-							stopReason = "refusal"
-						}
-					}
-
-					if chunkDelta.Content != "" {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
-						accumulatedCompChars += len(chunkDelta.Content)
-						// 实时吞吐：流式 delta 到达即计入内存 token 计数。
-						telemetry.GlobalLiveMetrics.AddChars(len(chunkDelta.Content))
-						emitAnthropicTextDelta(w, flusher, chunkDelta.Content, &currentBlockIndex, &textBlockOpened)
-					}
-
-					if len(chunkDelta.ToolCalls) > 0 {
-						for _, tc := range chunkDelta.ToolCalls {
-							tools.add(tc)
-						}
-						stopReason = "tool_use"
-					}
-
-				}
-
-				// Usage can arrive on a frame whose choices array is empty, so it
-				// must be captured outside the choice-handling block.
-				if event.Chunk.Usage != nil {
-					if event.Chunk.Usage.PromptTokens > 0 || event.Chunk.Usage.CompletionTokens > 0 {
-						usageSource = "upstream"
-						upstreamUsageSeen = true
-					}
-					totalPromptTokens = max(totalPromptTokens, event.Chunk.Usage.PromptTokens)
-					totalCompTokens = max(totalCompTokens, event.Chunk.Usage.CompletionTokens)
-					totalCachedTokens = max(totalCachedTokens, event.Chunk.Usage.GetCachedTokens())
-					totalCacheCreationTokens = max(totalCacheCreationTokens, event.Chunk.Usage.GetCacheCreationTokens())
-				}
-			}
+		if adapter.handleEvent(event) {
+			return
 		}
 	}
+}
+
+func nextAnthropicEvent(pending *model.StreamEvent, streamChan <-chan *model.StreamEvent, doneCh <-chan struct{}, sess *streamSession, activeDone *<-chan struct{}) (*model.StreamEvent, bool) {
+	if pending != nil {
+		return pending, true
+	}
+	for {
+		select {
+		case <-doneCh:
+			if !sess.handleDisconnect(activeDone, nil) {
+				return nil, false
+			}
+			doneCh = nil
+		case event, open := <-streamChan:
+			return event, open
+		}
+	}
+}
+
+func (a *anthropicStreamAdapter) handleEvent(event *model.StreamEvent) bool {
+	if event == nil {
+		return false
+	}
+	a.sess.noteChannel(event.Channel)
+	if event.Err != nil {
+		if a.sess.clientGone {
+			a.sess.markDrainAborted()
+			return true
+		}
+		a.sess.err = event.Err
+		errBytes, _ := json.Marshal(gin.H{
+			"type":  "error",
+			"error": gin.H{"type": "stream_error", "message": sanitizeErrorMessage(event.Err)},
+		})
+		fmt.Fprintf(a.w, "event: error\ndata: %s\n\n", errBytes)
+		a.flusher.Flush()
+		return true
+	}
+	if event.IsDone || event.Chunk == nil {
+		return false
+	}
+	a.handleChunk(event.Chunk)
+	return false
+}
+
+func (a *anthropicStreamAdapter) handleChunk(chunk *model.ChatCompletionChunk) {
+	a.sess.observeChatIDAndUsage(chunk)
+	if len(chunk.Choices) > 0 {
+		choice := chunk.Choices[0]
+		a.stopReason, a.stopSequence = model.AnthropicStopFromChunkChoice(choice, a.stopReason, a.stopSequence)
+		if !a.sess.clientGone && choice.Delta.Content != "" {
+			emitAnthropicTextDelta(a.w, a.flusher, choice.Delta.Content, &a.currentBlockIndex, &a.textBlockOpened)
+		}
+		if len(choice.Delta.ToolCalls) > 0 {
+			for _, tc := range choice.Delta.ToolCalls {
+				a.tools.add(tc)
+			}
+			a.stopReason = "tool_use"
+		}
+	}
+	if hasSubstantiveStreamDelta(chunk.Choices) {
+		a.sess.recordFirstToken()
+	}
+	if deltaChars := sumChatStreamDeltaChars(chunk.Choices); deltaChars > 0 {
+		a.sess.addCompChars(deltaChars)
+	}
+}
+
+func (a *anthropicStreamAdapter) finishSSE() {
+	if a.sess.clientGone {
+		a.sess.markDrainAborted()
+		return
+	}
+	if a.textBlockOpened {
+		fmt.Fprintf(a.w, "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":%d}\n\n", a.currentBlockIndex)
+		a.textBlockOpened = false
+	}
+	a.currentBlockIndex = emitAnthropicToolBlocks(a.w, a.flusher, a.tools, a.currentBlockIndex)
+	a.sess.prepareRecord(http.StatusOK)
+	emitAnthropicMessageDelta(a.w, a.flusher, a.stopReason, a.stopSequence,
+		a.sess.promptTokens, a.sess.cachedTokens, a.sess.cacheCreateTokens, a.sess.compTokens)
+	writeStreamUsageTrailer(a.w, a.flusher, a.sess.finalCost, a.sess.finalSaved, a.sess.finalCached)
+	fmt.Fprintf(a.w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	a.flusher.Flush()
 }

@@ -187,7 +187,7 @@ func upsertModelPriceTx(tx *Tx, rec *ModelPriceRecord) error {
 //   - an update carries the operator's explicit value, so 0 is stored as 0.
 //     Priority 0, weight 0 and timeout 0 are meaningful (highest priority, no
 //     weight in the lottery, no per-channel deadline); rewriting them to the
-//     defaults here silently overrode the control plane, which since D-14 accepts
+//     defaults here would override the control plane, which accepts
 //     explicit zeros.
 func updateChannelTx(tx *Tx, rec *ChannelRecord) error {
 	if err := rebindChannelSupplierCosts(tx, rec); err != nil {

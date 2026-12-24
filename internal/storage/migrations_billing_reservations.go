@@ -1,7 +1,8 @@
 package storage
 
-// Reservations are money-bearing state. They deliberately have no TTL: an
-// unavailable worker must not turn a pending charge into spendable balance.
+// Pending reservations carry no TTL: an unavailable worker must never turn a
+// pending charge into spendable balance. Non-pending reservations are leased to
+// a live gateway instance and reaped only after that instance stops heartbeating.
 func createBillingReservations(db *DB) error {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS billing_reservations (
 		id TEXT PRIMARY KEY, api_key TEXT NOT NULL, user_id BIGINT NOT NULL,

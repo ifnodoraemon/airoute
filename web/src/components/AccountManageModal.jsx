@@ -5,6 +5,7 @@ import useModalA11y from '../hooks/useModalA11y';
 import useFormDirty from '../hooks/useFormDirty';
 import useUnsavedGuard from '../hooks/useUnsavedGuard';
 import DiscardChangesDialog from './DiscardChangesDialog';
+import AccountLifecycleTab from './account/AccountLifecycleTab';
 import AccountProfileTab from './account/AccountProfileTab';
 import AccountPasswordTab from './account/AccountPasswordTab';
 
@@ -80,6 +81,9 @@ function AccountModalTabs({ activeTab, onSelectTab, isZh }) {
       <button type="button" onClick={() => onSelectTab('password')} className={tabClass(activeTab === 'password')}>
         <Lock className="w-3.5 h-3.5" />
         <span>{isZh ? '修改登录密码' : 'Change Password'}</span>
+      </button>
+      <button type="button" onClick={() => onSelectTab('data')} className={tabClass(activeTab === 'data')}>
+        {isZh ? '数据与注销' : 'Data & closure'}
       </button>
     </div>
   );
@@ -172,8 +176,8 @@ export default function AccountManageModal({
         <AccountModalHeader username={adminUser?.username} isZh={isZh} onClose={requestClose} />
         <AccountModalTabs activeTab={activeTab} onSelectTab={(tab) => { setActiveTab(tab); setErrorMsg(''); }} isZh={isZh} />
 
-        <div className="p-6">
-          {activeTab === 'profile' ? (
+        <div className="p-6 max-h-[65vh] overflow-y-auto">
+          {activeTab === 'data' ? <AccountLifecycleTab isZh={isZh} request={adminFetch} onClosed={onPasswordChanged} /> : activeTab === 'profile' ? (
             <AccountProfileTab
               adminUser={adminUser}
               isAdmin={isAdmin}

@@ -145,7 +145,7 @@ export default function MyUsageView({ adminFetch, showToast, lang = 'zh' }) {
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-left text-[10px] uppercase tracking-wide text-secondary border-b border-light">
+              <tr className={`text-left text-secondary border-b border-light ${isZh ? 'text-[11px] font-medium' : 'text-[10px] uppercase tracking-wide'}`}>
                 <th className="py-2 pr-3">{isZh ? '密钥' : 'Key'}</th>
                 <th className="py-2 pr-3">{isZh ? '状态' : 'Status'}</th>
                 <th className="py-2 pr-3">{isZh ? '预算水位' : 'Budget'}</th>
@@ -160,7 +160,7 @@ export default function MyUsageView({ adminFetch, showToast, lang = 'zh' }) {
                 const used = Number(key.used_cost || 0);
                 const percent = budget > 0 ? Math.min(100, (used / budget) * 100) : 0;
                 return (
-                  <tr key={key.id} className="border-b border-[#F0F1F2] dark:border-[#22252B]">
+                  <tr key={key.id} className="border-b border-light/70">
                     <td className="py-2 pr-3 font-mono text-[11px] text-primary">{keyDisplayRef(key)}</td>
                     <td className="py-2 pr-3">
                       <span className={`px-1.5 py-0.5 rounded text-[10px] ${key.status === 'active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{key.status}</span>

@@ -57,7 +57,7 @@ func (p *DownstreamProber) probeOllama(ctx context.Context, baseURL string, star
 	}
 
 	return &ProbeResult{
-		Type:          model.ProviderOpenAI,
+		Type:          model.ProviderOllama,
 		SuggestedName: "ollama-local",
 		Models:        models,
 		Protocols:     inferProtocols(models),

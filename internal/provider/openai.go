@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,9 @@ import (
 )
 
 var (
+	// GPUStack/vLLM reports a separate generation ceiling before checking
+	// input length. Only a matching request size permits a smaller retry.
+	completionLimitRegex = regexp.MustCompile(`(?i)^max_(?:completion_)?tokens is too large:\s*(\d+)\.\s*This model supports at most (\d+) completion tokens\.?$`)
 	// Regex for vLLM / GPUStack style context limit errors:
 	// "maximum context length of 8192 tokens. You requested a total of 8618 tokens: 426 tokens from the input messages and 8192 tokens for the completion."
 	contextLimitRegex1 = regexp.MustCompile(`(?i)maximum context length of (\d+) tokens.*?(\d+) tokens from the input messages`)
@@ -83,6 +87,28 @@ func buildOpenAIChatHTTPRequest(ctx context.Context, channel *model.ChannelConfi
 	return httpReq, nil
 }
 
+func reportedCompletionLimit(body []byte, requested int) (int, bool) {
+	var response struct {
+		Message string `json:"message"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &response) != nil {
+		return 0, false
+	}
+	message := response.Message
+	if message == "" {
+		message = response.Error.Message
+	}
+	match := completionLimitRegex.FindStringSubmatch(message)
+	if match == nil || match[1] != strconv.Itoa(requested) {
+		return 0, false
+	}
+	limit, err := strconv.Atoi(match[2])
+	return limit, err == nil && limit > 0 && limit < requested
+}
+
 func healOpenAIBadRequest(clonedReq *model.ChatCompletionRequest, modelName, channelName string, bodyBytes []byte) bool {
 	if isUnsupportedMaxTokensError(bodyBytes) {
 		if promoted, ok := promoteMaxTokensInRequest(clonedReq); ok {
@@ -93,8 +119,12 @@ func healOpenAIBadRequest(clonedReq *model.ChatCompletionRequest, modelName, cha
 		}
 	}
 	if clonedReq.MaxTokens != nil {
-		if safeMax, ok := extractClampedMaxTokens(bodyBytes); ok && safeMax < *clonedReq.MaxTokens {
-			slog.Warn("auto-clamping max_tokens to fit upstream context limit",
+		safeMax, ok := reportedCompletionLimit(bodyBytes, *clonedReq.MaxTokens)
+		if !ok {
+			safeMax, ok = extractClampedMaxTokens(bodyBytes)
+		}
+		if ok && safeMax < *clonedReq.MaxTokens {
+			slog.Warn("auto-clamping max_tokens to fit upstream token limit",
 				"upstream", channelName, "model", modelName,
 				"original_max_tokens", *clonedReq.MaxTokens, "clamped_max_tokens", safeMax)
 			clonedReq.MaxTokens = &safeMax
@@ -106,6 +136,17 @@ func healOpenAIBadRequest(clonedReq *model.ChatCompletionRequest, modelName, cha
 
 // ChatComplete executes a standard non-streaming chat request.
 func (p *OpenAIProvider) ChatComplete(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionResponse, error) {
+	if UsesOpenAIResponsesTranslation(req, channel) {
+		if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeResponses); done {
+			return response, err
+		}
+		if UsesOpenAIResponsesTranslation(req, channel) {
+			response, err := p.chatCompleteViaOpenAIResponses(ctx, req, channel)
+			if !errors.Is(err, errResponsesEndpointUnsupported) {
+				return response, err
+			}
+		}
+	}
 	if response, done, err := maybeNativeUnary(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return response, err
 	}
@@ -166,7 +207,7 @@ func stripReasoningContent(messages []model.ChatMessage) []model.ChatMessage {
 	out := make([]model.ChatMessage, len(messages))
 	copy(out, messages)
 	for i := range out {
-		out[i].ReasoningContent = ""
+		out[i].StripThinking()
 	}
 	return out
 }

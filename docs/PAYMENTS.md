@@ -37,7 +37,15 @@ https://gateway.example.com/api/v1/public/stripe/webhook
 
 Webhook、用户返回页查单及后台补偿共用服务端核验路径。核对 Session ID、服务端订单引用、币种、金额、支付模式和支付状态，查询完整的退款/争议列表后，再在一个事务中更新订单和余额。数据库租约与版本号隔离跨实例并发，过期请求无法覆盖新核验结果。
 
-后台每分钟尝试恢复已保存的失败事件及到期订单，每轮最多读取 20 个事件、20 个订单，轮次预算 45 秒；待支付查单至少间隔 5 秒，已入账订单按小时复核退款和争议。故障写入 `last_sync_error` 或 `stripe_events.last_error` 并记录 `payment` 日志；恢复不依赖用户始终停留在返回页。参考 [Stripe 履约指南](https://docs.stripe.com/checkout/fulfillment?ui=full-page)。
+后台每分钟启动一轮，45 秒内并发处理通知、待支付、退款或争议、历史复核四类队列。每轮分别最多选取 20、20、20、200 条，每条请求最多 20 秒。批量上限不代表吞吐承诺。待支付查单间隔至少 5 秒，已入账订单一小时后可再次核验。通知连续失败按 1、3、10、30 分钟分档退避。数据库订单租约和版本号仍是避免重复入账的依据。参见 [Stripe 履约指南](https://docs.stripe.com/checkout/fulfillment?ui=full-page)。
+
+## 钱包查询和运营处置
+
+- 在钱包选择「全部订单」可按完整订单号查询或翻页。单笔状态的 `verification` 取值为 `verified`、`scheduled`、`delayed` 或 `local`，分别表示刚完成同步、未到时间或处理中、上次核验失败、仅有本地状态。核验暂不可用时请保留订单号，避免重复支付。
+- 「余额流水」记录迁移 58 后用户余额每次实际写入的前后值。批量结算可能合并多笔消费。流水不追溯旧记录，不能替代逐请求审计。金额以十亿分之一元为单位，使用十进制字符串传递。列表每页 25 条，后续请求用 `before` 传上页的 `next`。
+- 管理员在「异常订单」查看待恢复事件、逾期和异常订单，空查询默认展示同步失败、争议、退款中及逾期超过两分钟的待支付订单。附带完整订单号时可跨账号精确查单。接口为 `GET /api/v1/user/wallet/orders?operations=1`。
+- `POST /api/v1/admin/payments/:order_no/recheck` 只核验已有 Stripe 会话，按当前净额调整余额。没有支付会话的意图由后台恢复。此操作不会发起退款。
+- `POST /api/v1/admin/payment-events/:event_id/retry` 将失败且尚在退避中的事件提前排入下一轮，重复申请返回 409。核验后台仍会读取 Stripe 当前状态。操作后检查队列、订单净额及余额流水。
 
 ## 退款和争议的余额规则
 
@@ -72,3 +80,16 @@ bash scripts/test-payments-postgres.sh
 PostgreSQL 脚本创建临时 PostgreSQL 17 容器，使用临时内存卷及随机回环端口，结束后删除容器；不会读取项目的 `DATABASE_URL` 或复用项目数据。
 
 托管 Checkout、商户 CNY/card 能力、3DS、外部 HTTPS 通知和退款完整往返仍需在持有账号后，按 [Stripe 测试文档](https://docs.stripe.com/testing)使用独立测试环境验证。
+
+## 余额来源与发票
+
+迁移 69 后，选择「钱包 → 余额流水 → 查看来源」查看合并扣费中的每次调用、模型、Trace ID 与金额。充值或冲减显示订单号，兑换显示兑换记录编号，人工调整显示管理员填写的用户可见说明。旧流水没有可核实的来源时单列。个人钱包和组织费用分别核算。
+
+进入「全部订单」下载充值记录凭证，凭证显示下载时的净额，不具有发票效力。「发票申请与下载」按订单号提交抬头、税号或个人标识。每笔已支付的订单只保留一份当前申请。退回时可修改重提。财务人员通过平台管理员入口「财务开票处理」按号检索并核对净额，在企业开票系统完成开具后上传 PDF（最大 4 MiB），或填写理由退回。系统不向税务平台发送申请，不验证 PDF 的签章真伪。测试订单只用于演练。
+
+发生退款或争议使净额发生变化时，待处理申请退回，已交付文件暂停下载，并进入待复核状态。财务完成外部处理、记录说明后方可退回。新申请以新的可用净额为准。已下载的本地副本无法远程收回。
+
+- `GET /api/v1/user/invoices` 和 `GET /api/v1/admin/invoices` 分别查看本人和平台申请。支持 order_no 和 offset，每页 25 条。
+- `POST /api/v1/user/invoices` 提交 action=apply、order_no、title、tax_id。
+- `POST /api/v1/admin/invoices` 使用 action=issue、reject 或 void，并回传 order_no、updated、cents。交付需包含 Base64 编码的 document，退回需 note。
+- `GET /api/v1/user/invoices/:order/pdf` 仅允许本人下载仍有效的文件。

@@ -12,48 +12,22 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
+// NativeMatches reports whether channel should receive req on its native endpoint.
+func NativeMatches(req *model.ChatCompletionRequest, channel *model.ChannelConfig) bool {
+	if req == nil || req.Native == nil {
+		return false
+	}
+	return nativeMatches(req, channel, req.Native.Protocol)
+}
+
 func nativeMatches(req *model.ChatCompletionRequest, channel *model.ChannelConfig, protocol string) bool {
 	if req.Native == nil || req.Native.TranslateOnly || req.Native.Protocol != protocol {
 		return false
 	}
-	// Messages/Gemini native wires follow the upstream's own protocol, never an
-	// inbound capability token: "anthropic_messages" advertises /v1/messages
-	// service, not an Anthropic-speaking upstream (mirrors ChatProviderType L1
-	// and router.IsAnthropicWireChannel). Deciding these before the empty-list
-	// shortcut also keeps an unknown-protocol OpenAI channel from mis-forwarding
-	// Anthropic JSON to <base>/v1/messages.
-	switch protocol {
-	case model.NativeMessages:
-		if channel.Type == model.ProviderAnthropic {
-			return true
-		}
-		for _, capability := range channel.Protocols {
-			if capability == "anthropic_native" {
-				return true
-			}
-		}
+	if IsNativeEndpointCachedUnsupported(channel, protocol) {
 		return false
-	case model.NativeGemini:
-		return model.IsGeminiProvider(channel.Type)
 	}
-	// An explicit capability list is already evidence that an omitted protocol
-	// is unavailable. An empty list is unknown, so try the native endpoint first.
-	if len(channel.Protocols) == 0 {
-		return true
-	}
-	for _, capability := range channel.Protocols {
-		switch protocol {
-		case model.NativeChat:
-			if capability == "*" || capability == "chat" || capability == "openai_chat" {
-				return true
-			}
-		case model.NativeResponses:
-			if capability == "*" || capability == "response" || capability == "responses" || capability == "openai_response" || capability == "openai_responses" {
-				return true
-			}
-		}
-	}
-	return false
+	return model.ResolveChannelCapabilities(channel).SupportsNativeWire(protocol)
 }
 
 func translationError(req *model.ChatCompletionRequest, channel *model.ChannelConfig) error {
@@ -113,11 +87,17 @@ func RewriteNativeModel(body []byte, name string) []byte {
 	if _, exists := object["model"]; exists {
 		object["model"], _ = json.Marshal(name)
 	}
+	if _, exists := object["modelVersion"]; exists {
+		object["modelVersion"], _ = json.Marshal(name)
+	}
 	if nested, ok := object["response"]; ok {
 		object["response"] = RewriteNativeModel(nested, name)
 	}
 	if nested, ok := object["interaction"]; ok {
 		object["interaction"] = RewriteNativeModel(nested, name)
+	}
+	if nested, ok := object["message"]; ok {
+		object["message"] = RewriteNativeModel(nested, name)
 	}
 	out, err := json.Marshal(object)
 	if err != nil {

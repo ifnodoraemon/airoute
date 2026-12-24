@@ -17,6 +17,7 @@ func observeUsageConsumption(c *gin.Context, params AuditRecordParams, totTokens
 	}
 	if keyCfg != nil && keyCfg.TPM > 0 {
 		middleware.GlobalTokenQuota.Consume(keyCfg.Key, keyCfg.TPM, totTokens)
+		enqueueAsyncTPM(keyCfg.Key, totTokens)
 	}
 
 	// A client that hung up is not a gateway failure: counting it as one inflated

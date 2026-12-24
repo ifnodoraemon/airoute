@@ -13,7 +13,7 @@ export default function McpServerCards({
         return (
           <div
             key={server.id}
-            className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${server.enabled ? 'border-light bg-surface shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700' : 'border-[#E4E6E9]/50 dark:border-[#2C3038]/50 bg-slate-50/50 dark:bg-slate-900/30 opacity-70'}`}
+            className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${server.enabled ? 'border-light bg-surface shadow-xs hover:shadow-md hover:border-brand/30' : 'border-light/60 bg-subtle/50 opacity-70'}`}
           >
             <div>
               {/* 卡片头部 */}
@@ -42,12 +42,7 @@ export default function McpServerCards({
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleToggleServer(server.id, server.enabled)}
-                  disabled={isToggling}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${server.enabled ? 'bg-brand' : 'bg-slate-300 dark:bg-slate-600'}`}
-                  title={server.enabled ? (isZh ? '点击停用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}
-                >
+                <button type="button" onClick={() => handleToggleServer(server.id, server.enabled)} disabled={isToggling} className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35 ${server.enabled ? 'bg-brand' : 'bg-border-light dark:bg-subtle'}`} title={server.enabled ? (isZh ? '点击停用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}>
                   <span
                     className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${server.enabled ? 'translate-x-4' : 'translate-x-0'}`}
                   />
@@ -104,8 +99,9 @@ export default function McpServerCards({
 
               {isCustom && (
                 <button
+                  type="button"
                   onClick={() => handleDeleteServer(server.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-500 rounded-xl transition-colors"
+                  className="p-1.5 text-secondary hover:text-rose-500 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35"
                   title={isZh ? '移除自定义 MCP 服务' : 'Remove custom MCP server'}
                 >
                   <Trash2 className="w-3.5 h-3.5" />

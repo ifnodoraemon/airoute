@@ -58,10 +58,20 @@ func supplierChannelQuery(whereClause string) string {
 	return channelQuery
 }
 
-func supplierModelQuery(whereClause string) string {
+func supplierModelQuery(whereClause, dialect string) string {
+	purchase := "json_extract(NULLIF(pricing_snapshot,''), '$.purchase')"
+	writes := "json_extract(NULLIF(pricing_snapshot,''), '$.cache_creation_tokens')"
+	if dialect == "postgres" {
+		purchase = "NULLIF(pricing_snapshot,'')::jsonb ->> 'purchase'"
+		writes = "CAST(NULLIF(pricing_snapshot,'')::jsonb ->> 'cache_creation_tokens' AS BIGINT)"
+	}
+
 	modelQuery := `SELECT
 		COALESCE(channel, '') as ch_name,
 		COALESCE(model, 'unknown') as mdl_name,
+        COALESCE(` + purchase + `, '') AS purchase_history,
+        SUM(CASE WHEN usage_source='estimated' THEN 1 ELSE 0 END),
+        COALESCE(SUM(` + writes + `),0),
 		COUNT(*) as total_reqs,
 		SUM(CASE WHEN status_code >= 200 AND status_code < 400 THEN 1 ELSE 0 END) as succ_reqs,
 		SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) as fail_reqs,
@@ -76,7 +86,7 @@ func supplierModelQuery(whereClause string) string {
 		COALESCE(SUM(completion_tokens) * 1000.0 / NULLIF(SUM(CASE WHEN completion_tokens > 0 THEN (CASE WHEN duration_ms > ttft_ms AND ttft_ms > 0 THEN duration_ms - ttft_ms ELSE duration_ms END) ELSE 0 END), 0), 0) as avg_tps
 	FROM usage_logs
 	WHERE channel IS NOT NULL AND TRIM(channel) != '' ` + whereClause + `
-	GROUP BY channel, model
+	GROUP BY channel, model, purchase_history
 	ORDER BY channel ASC, tot_cost DESC, total_reqs DESC`
 
 	return modelQuery

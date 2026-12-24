@@ -46,9 +46,13 @@ func responsesTranslation(native *model.NativeRequest, req model.ResponseRequest
 	if chat.Extra == nil {
 		chat.Extra = make(model.ExtraFields)
 	}
-	known := map[string]bool{"model": true, "input": true, "instructions": true, "previous_response_id": true, "user": true,
+	known := map[string]bool{
+		"model": true, "input": true, "instructions": true, "previous_response_id": true, "user": true,
 		"stream": true, "temperature": true, "top_p": true, "max_output_tokens": true, "tools": true,
-		"tool_choice": true, "parallel_tool_calls": true, "metadata": true, "reasoning": true, "text": true, "service_tier": true}
+		"tool_choice": true, "parallel_tool_calls": true, "metadata": true, "reasoning": true, "text": true,
+		"service_tier": true, "store": true, "truncation": true, "include": true,
+		"stream_options": true, "prompt_cache_key": true, "safety_identifier": true,
+	}
 	for name := range fields {
 		if !known[name] {
 			native.TranslationError = fmt.Errorf("responses field %q requires a native Responses upstream", name)
@@ -61,29 +65,58 @@ func responsesTranslation(native *model.NativeRequest, req model.ResponseRequest
 			return
 		}
 	}
-	if raw := fields["service_tier"]; len(raw) > 0 {
-		chat.Extra["service_tier"] = raw
+	if err := applyResponsesExtraOptions(fields, chat); err != nil {
+		native.TranslationError = err
 	}
-	if raw := fields["reasoning"]; len(raw) > 0 {
+}
+
+func applyResponsesExtraOptions(fields map[string]json.RawMessage, chat *model.ChatCompletionRequest) error {
+	if raw := fields["truncation"]; len(raw) > 0 && string(raw) != "null" {
+		var mode string
+		if json.Unmarshal(raw, &mode) != nil || (mode != "" && mode != "disabled") {
+			return fmt.Errorf("responses truncation %q requires a native Responses upstream", string(raw))
+		}
+	}
+	if raw := fields["include"]; len(raw) > 0 && string(raw) != "null" {
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil || len(items) > 0 {
+			return fmt.Errorf("responses include requires a native Responses upstream")
+		}
+	}
+	if raw := fields["stream_options"]; len(raw) > 0 && string(raw) != "null" {
+		var opts model.StreamOptions
+		if json.Unmarshal(raw, &opts) == nil {
+			chat.StreamOptions = &opts
+		}
+	}
+	for _, key := range []string{"service_tier", "prompt_cache_key", "safety_identifier"} {
+		if raw := fields[key]; len(raw) > 0 && string(raw) != "null" {
+			chat.Extra[key] = raw
+		}
+	}
+	if raw := fields["reasoning"]; len(raw) > 0 && string(raw) != "null" {
 		var options map[string]json.RawMessage
 		_ = json.Unmarshal(raw, &options)
 		for name, value := range options {
-			if name != "effort" {
-				native.TranslationError = fmt.Errorf("reasoning.%s requires a native Responses upstream", name)
-				return
+			switch name {
+			case "effort":
+				chat.Extra["reasoning_effort"] = value
+			case "summary":
+				// Summary display is Responses-specific and safely omitted on chat.
+			default:
+				return fmt.Errorf("reasoning.%s requires a native Responses upstream", name)
 			}
-			chat.Extra["reasoning_effort"] = value
 		}
 	}
-	if raw := fields["text"]; len(raw) > 0 {
+	if raw := fields["text"]; len(raw) > 0 && string(raw) != "null" {
 		var text map[string]json.RawMessage
 		_ = json.Unmarshal(raw, &text)
 		if len(text) > 1 || (len(text) == 1 && text["format"] == nil) {
-			native.TranslationError = fmt.Errorf("text options require a native Responses upstream")
-			return
+			return fmt.Errorf("text options require a native Responses upstream")
 		}
 		chat.Extra["response_format"] = chatResponseFormat(text["format"])
 	}
+	return nil
 }
 
 func chatResponseFormat(raw json.RawMessage) json.RawMessage {

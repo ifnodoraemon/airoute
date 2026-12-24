@@ -1,8 +1,13 @@
 package middleware
 
 import (
+	"context"
+	"net/http"
 	"testing"
 	"time"
+
+	"github.com/ifnodoraemon/airoute/internal/distributed"
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // B-05 regression suite: the TPM gate is a true 60s sliding window and refuses once
@@ -145,5 +150,20 @@ func TestTokenQuotaCleanupDropsIdleKeys(t *testing.T) {
 	}
 	if _, ok := tr.buckets["k2"]; !ok {
 		t.Fatal("a bucket seen recently was deleted")
+	}
+}
+
+func TestCheckKeyRateLimitsFallsBackToLocalTPMWithoutRedis(t *testing.T) {
+	distributed.InitRedis("")
+	const key = "sk-local-tpm-fallback"
+	GlobalTokenQuota.Consume(key, 100, 100)
+	t.Cleanup(func() {
+		GlobalTokenQuota.mu.Lock()
+		delete(GlobalTokenQuota.buckets, key)
+		GlobalTokenQuota.mu.Unlock()
+	})
+	outcome := CheckKeyRateLimits(context.Background(), &model.APIKeyConfig{Key: key, TPM: 100})
+	if outcome.Denial == nil || outcome.Denial.StatusCode != http.StatusTooManyRequests || outcome.Denial.Code != "token_rate_limit_exceeded" {
+		t.Fatalf("expected local TPM rejection without Redis, got %+v", outcome)
 	}
 }

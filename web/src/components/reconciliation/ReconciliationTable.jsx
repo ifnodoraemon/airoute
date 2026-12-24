@@ -1,3 +1,4 @@
+import { PurchaseCell } from './PurchaseMetrics';
 import { Fragment } from 'react';
 import { Server, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import { getUncachedPromptTokens } from '../../hooks/useSupplierReconciliation';
@@ -125,7 +126,7 @@ function SupplierRow({ supplier, isExpanded, onToggleExpand, onNavigateToLogs, i
 
       <td className="ui-td text-right font-mono tabular-nums whitespace-nowrap">
         <div className="font-bold text-sm text-primary">
-          ¥{(supplier.total_cost || 0).toFixed(4)}
+          <PurchaseCell data={supplier} isZh={isZh} />
         </div>
       </td>
 

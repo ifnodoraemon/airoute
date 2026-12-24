@@ -65,10 +65,14 @@ func geminiPartTranslation(raw []byte) error {
 	for _, key := range []string{"inlineData", "fileData"} {
 		var media struct {
 			MIME string `json:"mimeType"`
+			URI  string `json:"fileUri"`
 		}
 		_ = json.Unmarshal(part[key], &media)
 		if len(part[key]) > 0 && !strings.HasPrefix(media.MIME, "image/") {
 			return fmt.Errorf("%s with MIME type %q requires a native Gemini upstream", key, media.MIME)
+		}
+		if key == "fileData" && len(part[key]) > 0 && !model.IsRemoteContentURL(media.URI) {
+			return fmt.Errorf("fileData with non-HTTP URI requires a native Gemini upstream")
 		}
 	}
 	if err := geminiKnownFields(part["functionCall"], "functionCall", "id name args"); err != nil {

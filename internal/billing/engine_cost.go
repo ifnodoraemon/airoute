@@ -56,10 +56,7 @@ func (e *BillingEngine) IsOffPeak(p *storage.ModelPriceRecord, t time.Time) (boo
 // cacheWritePriceMultiplier is the premium a provider charges for writing a
 // prompt to its cache, relative to the plain input rate (Anthropic: 1.25x).
 //
-// Cache writes used to be billed at the plain prompt rate, which under-charged
-// every cache miss by 20% and made a heavily cache-writing workload look cheaper
-// than the provider invoice. The multiplier is applied to the resolved prompt
-// price, so no new price column (and no migration) is needed.
+// The multiplier is applied to the resolved prompt price without a separate price column.
 const cacheWritePriceMultiplier = 1.25
 
 // CalculateCostForUnitsWithCacheCreation is the single cost-calculation entry
@@ -67,10 +64,7 @@ const cacheWritePriceMultiplier = 1.25
 //
 // It applies one resolved price and its discounts to every fixed-price unit,
 // charges the request's token usage once, and bills cache writes at their
-// premium. The narrower CalculateCost* variants that used to wrap it (group/no
-// group, with/without a timestamp, with/without cache creation) are gone: they
-// were reachable only from tests, and picking the wrong one silently dropped
-// fixed-price units or the cache-write premium.
+// premium so every caller accounts for fixed-price units and cache writes consistently.
 //
 // promptTokens must include the cache-read and cache-write tokens (that is how
 // Anthropic's input_tokens, cache_read_input_tokens and

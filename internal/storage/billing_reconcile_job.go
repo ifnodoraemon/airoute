@@ -253,7 +253,7 @@ func (b *BillingReconciler) repairSettlementGap() (int, error) {
 // which is a pipeline symptom, not a money error. The settlement-vs-audit gap is
 // reported separately by auditLag.
 //
-// A per-key comparison of api_keys.used_cost_units against SUM(usage_logs) used to
+// Compare api_keys.used_cost_units against billing_settlements rather than usage_logs so
 // exist as Repository.ReconcileMoney and was only ever called from tests. It has
 // been removed rather than wired in: usage_logs is pruned at the retention window
 // and only a global pruned-units baseline is kept, so after the first prune every

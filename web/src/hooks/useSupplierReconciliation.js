@@ -84,14 +84,37 @@ function exportReconciliationCsv(report, isZh, showToast) {
 
   // RFC 4180 escaping + formula-injection guard via the shared helper
   const csvContent = toCSV(buildCsvHeaders(isZh), rows);
+  downloadCsv(csvContent, 'reconciliation');
+  showToast(isZh ? '已导出供应商对账单 CSV' : 'Reconciliation CSV exported', 'success');
+}
+
+export function purchaseCsv(suppliers) {
+  const headers = [
+    'channel', 'model', 'upstream_model', 'requests', 'success_requests', 'estimated_requests',
+    'prompt_tokens', 'cached_tokens', 'cache_write_tokens', 'completion_tokens', 'revenue_currency',
+    'input_cost_units_per_million', 'output_cost_units_per_million', 'cache_read_cost_units_per_million',
+    'cache_write_cost_units_per_million', 'fixed_cost_units', 'revenue', 'quote_status', 'billing_mode', 'purchase_currency', 'estimated_cost',
+    'estimated_profit', 'margin_percent',
+  ];
+  return toCSV(headers, suppliers.flatMap((s) => (s.models || []).map((m) => [
+    s.channel_name, m.model, m.upstream_model, m.total_requests, m.success_requests, m.estimated_requests,
+    m.prompt_tokens, m.cached_tokens, m.cache_write_tokens, m.completion_tokens, 'CNY',
+    m.quote?.input_cost_units_per_million, m.quote?.output_cost_units_per_million,
+    m.quote?.cache_read_cost_units_per_million, m.quote?.cache_write_cost_units_per_million,
+    m.quote?.fixed_cost_units, m.total_cost, m.quote_status, m.billing_mode, m.purchase_currency, m.estimated_cost,
+    m.estimated_profit, m.margin_percent,
+  ])));
+}
+
+function downloadCsv(csvContent, name) {
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `airoute_supplier_reconciliation_${new Date().toISOString().slice(0, 10)}.csv`;
+  anchor.download = `airoute_supplier_${name}_${new Date().toISOString().slice(0, 10)}.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
-  showToast(isZh ? '已导出供应商对账单 CSV' : 'Reconciliation CSV exported', 'success');
+
 }
 
 function matchesSupplierFilters(supplier, channelStatusFilter, trafficStatusFilter, searchQuery) {
@@ -185,10 +208,6 @@ export default function useSupplierReconciliation({ adminFetch, showToast, isZh 
     setExpandedSuppliers((prev) => ({ ...prev, [channelName]: !prev[channelName] }));
   }, []);
 
-  const handleExportCSV = useCallback(() => {
-    exportReconciliationCsv(report, isZh, showToast);
-  }, [report, isZh, showToast]);
-
   const handleResetFilters = useCallback(() => {
     setTimePreset('all');
     setCustomStart('');
@@ -218,6 +237,9 @@ export default function useSupplierReconciliation({ adminFetch, showToast, isZh 
       matchesSupplierFilters(s, channelStatusFilter, trafficStatusFilter, searchQuery)
     ))
   ), [report, channelStatusFilter, trafficStatusFilter, searchQuery]);
+
+  const handleExportCSV = () => exportReconciliationCsv({ suppliers }, isZh, showToast);
+  const handleExportCosts = () => downloadCsv(purchaseCsv(suppliers), 'costs');
 
   const hasActiveFilters = timePreset !== 'all'
     || channelFilter !== 'all'
@@ -255,6 +277,7 @@ export default function useSupplierReconciliation({ adminFetch, showToast, isZh 
     toggleExpand,
     fetchReconciliation,
     handleExportCSV,
+    handleExportCosts,
     handleResetFilters,
   };
 }

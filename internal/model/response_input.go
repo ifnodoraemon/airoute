@@ -120,7 +120,7 @@ func responseItemToChatMessages(item map[string]any) ([]ChatMessage, error) {
 			return nil, nil
 		}
 		return []ChatMessage{message}, nil
-	case "input_text", "text", "output_text", "input_image", "image_url":
+	case "input_text", "text", "output_text", "input_image", "image_url", "input_audio":
 		// Content parts are normally nested inside a message item, but some
 		// clients send a bare part as an item. Treat it as a user message part.
 		content, ok, err := responseContentToChatContent([]any{item})

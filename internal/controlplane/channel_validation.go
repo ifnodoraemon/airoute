@@ -31,6 +31,9 @@ func validateNewChannel(rec *storage.ChannelRecord) error {
 	if err := model.ValidateChannelThinking(rec.Type, rec.ModelCapabilities); err != nil {
 		return &ValidationError{Message: err.Error()}
 	}
+	if err := model.ValidateChannelProtocols(rec.Type, rec.Protocols); err != nil {
+		return &ValidationError{Message: err.Error()}
+	}
 	return validateChannelCapacity(rec)
 }
 
@@ -63,9 +66,7 @@ func normalizeChannelTimeout(seconds int) (int, error) {
 
 // normalizeChannelStatus enforces the two-state contract.
 //
-// It returns "" for an unrecognised value so callers must decide what to do; it
-// used to coerce anything that was not exactly "disabled" to "active", which made
-// a misspelled disable silently ENABLE the channel (BUG-CP-03).
+// Returns "" for unrecognised values so callers reject invalid statuses explicitly.
 func normalizeChannelStatus(status string) string {
 	status = strings.ToLower(strings.TrimSpace(status))
 	if status == "" {
@@ -121,6 +122,25 @@ func mergeChannelUpdate(existing *storage.ChannelRecord, patch *channelPatch) er
 	if patch.Protocols != nil {
 		existing.Protocols = patch.Protocols
 	}
+	mergeChannelRoutingAndLimits(existing, patch)
+	if patch.Status != "" {
+		// An unknown status is rejected rather than stored: the data plane treats
+		// every value except "" and "active" as disabled, so a typo ("disable"),
+		// or a value from an older client, silently took a channel out of service
+		// (or accidentally enabled it).
+		status := strings.ToLower(strings.TrimSpace(patch.Status))
+		if !validToggleStatus(status) {
+			return &ValidationError{Message: "无效的状态，仅支持 active 或 disabled"}
+		}
+		existing.Status = status
+	}
+	if err := model.ValidateChannelProtocols(existing.Type, existing.Protocols); err != nil {
+		return &ValidationError{Message: err.Error()}
+	}
+	return nil
+}
+
+func mergeChannelRoutingAndLimits(existing *storage.ChannelRecord, patch *channelPatch) {
 	if patch.Priority != nil {
 		existing.Priority = *patch.Priority
 	}
@@ -139,16 +159,4 @@ func mergeChannelUpdate(existing *storage.ChannelRecord, patch *channelPatch) er
 	if patch.QueueWaitSeconds != nil {
 		existing.QueueWaitSeconds = *patch.QueueWaitSeconds
 	}
-	if patch.Status != "" {
-		// An unknown status is rejected rather than stored: the data plane treats
-		// every value except "" and "active" as disabled, so a typo ("disable"),
-		// or a value from an older client, silently took a channel out of service
-		// (or, through the batch endpoint, silently enabled it). See BUG-CP-03.
-		status := strings.ToLower(strings.TrimSpace(patch.Status))
-		if !validToggleStatus(status) {
-			return &ValidationError{Message: "无效的状态，仅支持 active 或 disabled"}
-		}
-		existing.Status = status
-	}
-	return nil
 }

@@ -1,3 +1,4 @@
+import { SupportForm } from './SupportTickets';
 import { useMemo, useState } from 'react';
 import { Activity, Trash2, X } from 'lucide-react';
 import { requestConfirm } from '../lib/confirmBus';
@@ -16,8 +17,7 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 
 export default function LogDetailModal({
   log,
-  onClose,
-  onCopy,
+  onClose, onCopy,
   onFilterBySession,
   onDeleteLog,
   onNavigate,
@@ -122,6 +122,7 @@ export default function LogDetailModal({
 
         {/* Scrollable body */}
         <div className="p-6 space-y-5 overflow-y-auto flex-1 text-sm">
+          {log.trace_id && <SupportForm key={log.trace_id} traceId={log.trace_id} isZh={isZh} />}
           <LogDetailWaterfall
             log={log}
             channelChain={channelChain}

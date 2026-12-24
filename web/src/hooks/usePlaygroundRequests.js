@@ -1,9 +1,19 @@
 import { thinkingRequest, assistantHistory } from '../lib/thinking';
-import { getGatewayOrigin } from '../config';
-import { API_KEY_PLACEHOLDER } from '../lib/apiKey';
+import { audioRequest, formatCurl } from '../lib/playgroundProtocol';
+
+const CURL_SUPPORTED_MODALITIES = new Set([
+  'audio_transcription', 'chat', 'images', 'audio_speech', 'embeddings', 'rerank', 'videos',
+]);
+
+function getUnsupportedReasonFor(playModality, isZh) {
+  if (CURL_SUPPORTED_MODALITIES.has(playModality)) return '';
+  return isZh
+    ? '该模态在本面板尚未提供请求参数，无法生成可复现的 cURL'
+    : 'This modality exposes no request parameters here, so a reproducible cURL cannot be generated';
+}
 
 export default function usePlaygroundRequests({
-  abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
+  sttModel, sttLanguage, abortRef, arenaModelB, chatInput, copyToClipboard, embedInput, embedModel, imgModel, imgPrompt, imgQuality,
   imgSize, isZh, maxTokens, messages, playModality, playMode, playModel, playStream, rerankDocs, rerankModel,
   rerankQuery, selectedKeyObj, setPlayStopped, systemPrompt, temperature, thinkingByModel,
   thinkingCapabilities, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt
@@ -98,61 +108,29 @@ export default function usePlaygroundRequests({
     }
   };
 
-  /* -------------------------------------------------------------------------
-     Copy cURL — mirrors the payload the current modality would actually send.
-     ------------------------------------------------------------------------- */
-  const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-
-  const formatCurl = (request, extraFlags) => {
-    const lines = [
-      `curl -X ${request.method} "${getGatewayOrigin()}${request.path}"`,
-      '  -H "Content-Type: application/json"',
-    ];
-    // Export the public SDK request with a placeholder; a console login cookie
-    // and the selected key identifier never belong in a shareable command.
-    lines.push(`  -H "Authorization: Bearer ${API_KEY_PLACEHOLDER}"`);
-    if (extraFlags) lines.push(`  ${extraFlags}`);
-    lines.push(`  -d ${shellQuote(JSON.stringify(request.body))}`);
-    return lines.join(' \\\n');
-  };
-
-  // A multipart upload (STT) or a modality without request parameters cannot be
-  // reproduced faithfully, so the button is disabled instead of emitting a
-  // misleading chat request.
-  const getCurlUnsupportedReason = () => {
-    if (playModality === 'chat' || playModality === 'images' || playModality === 'audio_speech') return '';
-    if (playModality === 'audio_transcription') {
-      return isZh
-        ? '语音转写需要上传音频文件 (multipart/form-data)，无法用一条 cURL 表达'
-        : 'Speech-to-text uploads an audio file (multipart/form-data) and cannot be expressed as a single cURL';
-    }
-    return isZh
-      ? '该模态在本面板尚未提供请求参数，无法生成可复现的 cURL'
-      : 'This modality exposes no request parameters here, so a reproducible cURL cannot be generated';
-  };
+  const getCurlUnsupportedReason = () => getUnsupportedReasonFor(playModality, isZh);
 
   const handleCopyCurl = () => {
     if (getCurlUnsupportedReason()) return;
-
-    let calls = [];
+    const single = {
+      audio_transcription: () => audioRequest('/v1/audio/transcriptions', sttModel, null, sttLanguage),
+      images: buildImageRequest,
+      embeddings: buildEmbeddingRequest,
+      rerank: buildRerankRequest,
+      videos: buildVideoRequest,
+    }[playModality];
+    let calls;
     if (playModality === 'chat') {
       const pending = chatInput.trim();
-      const history=pending ? [...messages, {role:'user',content:pending}] : messages;
-      const targets = playMode === 'arena' && arenaModelB && arenaModelB !== playModel
-        ? [playModel, arenaModelB]
-        : [playModel];
-      calls = targets.map(m => ({ request: buildChatRequest(m, withSystemPrompt(history,m)), flags: playStream ? '-N' : '' }));
-    } else if (playModality === 'images') {
-      calls = [{ request: buildImageRequest(), flags: '' }];
+      const history = pending ? [...messages, { role: 'user', content: pending }] : messages;
+      const targets = playMode === 'arena' && arenaModelB && arenaModelB !== playModel ? [playModel, arenaModelB] : [playModel];
+      calls = targets.map((m) => ({ request: buildChatRequest(m, withSystemPrompt(history, m)), flags: playStream ? '-N' : '' }));
     } else {
-      calls = [{ request: buildTtsRequest(), flags: '' }];
+      calls = [{ request: (single || buildTtsRequest)(), flags: '' }];
     }
-
-    // The tenant is bound to the key; keep it as a comment rather than inventing
-    // a header the request never sends.
     const tenant = selectedKeyObj?.tenant_id;
     const tenantNote = tenant ? `# tenant: ${tenant}\n` : '';
-    copyToClipboard(`${tenantNote}${calls.map(c => formatCurl(c.request, c.flags)).join('\n\n')}`, 'cURL');
+    copyToClipboard(`${tenantNote}${calls.map((c) => formatCurl(c.request, c.flags)).join('\n\n')}`, 'cURL');
   };
   return {
     buildChatRequest, buildEmbeddingRequest, buildHeaders, buildImageRequest, buildRerankRequest,

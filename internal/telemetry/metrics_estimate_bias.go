@@ -24,18 +24,12 @@ func (s estimateBiasSample) weight() int64 {
 // tokenizer guess), and the unlabelled total is its sample-weighted mean, so
 // neither number is decided by whichever request happened to be observed last.
 //
-// Two properties the previous implementation lacked:
-//
-//   - the model key is bounded like modelRequests: the name comes from the
-//     client's request, so without modelLabelCap the map (and the Prometheus label
-//     set) grew without bound for the process lifetime;
-//   - the weighted mean is maintained incrementally (subtract the previous value,
-//     add the new one), so this call is O(1) instead of re-summing every model on
-//     each upstream usage report.
+// Invariants:
+//   - model keys are bounded by modelLabelCap to keep memory and Prometheus labels finite;
+//   - the sample-weighted mean is updated incrementally in O(1).
 func (m *Metrics) SetEstimateBias(model string, ppm int64, samples uint64) {
 	if model == "" {
-		// An empty label carries no information; the previous implementation also
-		// stored nothing for it, which left the mean untouched.
+		// Empty model labels are ignored and leave the aggregate mean unchanged.
 		return
 	}
 	m.mu.Lock()

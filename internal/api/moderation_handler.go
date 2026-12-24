@@ -42,6 +42,19 @@ type ModerationResponse struct {
 	Results []ModerationResult `json:"results"`
 }
 
+const moderationMaxResponseBytes int64 = 8 << 20
+
+func readModerationBody(stream io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(stream, moderationMaxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > moderationMaxResponseBytes {
+		return nil, fmt.Errorf("moderation upstream response exceeds %d byte limit", moderationMaxResponseBytes)
+	}
+	return body, nil
+}
+
 // HandleModerations handles POST /v1/moderations for OpenAI moderation API clients.
 func (h *Handler) HandleModerations(c *gin.Context) {
 	var req ModerationRequest
@@ -75,17 +88,13 @@ func (h *Handler) HandleModerations(c *gin.Context) {
 	}
 
 	sessionID := resolveGenericSessionID(c, "mod")
-	// B-13: this is an existence check, not a routing decision. Asking the
+	// Existence check only; use the read-only selector to avoid advancing WRR or canary state.
 	// selector here advanced the smooth-weighted-round-robin state (and could take
 	// a half-open canary slot) for a request that may never be dispatched, so it
 	// must use the read-only variant.
 	channels := h.dispatcher.ListChannelsForModel(modModel, "moderation")
 	if len(channels) > 0 {
-		// C-13: moderation is a billable provider call and was the only charged
-		// ingress without the pricing-currency pre-flight gate. A legacy
-		// non-CNY rate card made every other endpoint answer 422 before doing
-		// upstream work; here it dispatched, paid the provider, and then zeroed the
-		// charge at settlement.
+		// Enforce the pricing-currency pre-flight gate before dispatching a billable moderation call.
 		if !validateModelCurrency(c, modModel) {
 			return
 		}
@@ -118,7 +127,7 @@ func (h *Handler) HandleModerations(c *gin.Context) {
 
 		dur := time.Since(start)
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			body, readErr := io.ReadAll(resp.Stream)
+			body, readErr := readModerationBody(resp.Stream)
 			if readErr != nil {
 				recordFailedRequestWithError(c, sessionID, modModel, dur, http.StatusBadGateway, readErr)
 				RespondOpenAIError(c, http.StatusBadGateway, "Failed to read the moderation response", "upstream_error", "moderation_upstream_error")

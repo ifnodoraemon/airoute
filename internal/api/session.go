@@ -131,10 +131,7 @@ func truncateRunes(s string, n int) string {
 // sessionIdentity derives a stable, authenticated identity for the caller.
 //
 // The value namespaces the session-affinity routing key, so a client-supplied
-// session identifier can only ever address a namespace it owns. Before this, the
-// routing key was the bare client value and the Redis pin
-// (airoute:session:<model>:<sessionID>) carried no tenant dimension, which let
-// one tenant pre-seed — or collide with — another tenant's channel pin (A18).
+// session identifier can only address its own tenant namespace in local and Redis pins.
 func sessionIdentity(c *gin.Context) string {
 	if key := getAPIKeyConfig(c); key != nil {
 		if key.TenantID != "" || key.UserID > 0 || key.Key != "" {
@@ -151,7 +148,7 @@ func sessionIdentity(c *gin.Context) string {
 //
 // It exists so non-HTTP callers (MCP tool invocations, which carry a resolved
 // caller but no gin.Context) namespace the session key exactly like the HTTP
-// data plane instead of falling back to the bare client value (A18 follow-up).
+// data plane.
 // The order — tenant, then owner, then key digest — mirrors sessionIdentity.
 func sessionIdentityFor(tenantID string, userID int64, apiKey string) string {
 	if tenantID != "" {
@@ -201,7 +198,7 @@ func resolveSessionID(c *gin.Context, modelName string, messages []model.ChatMes
 }
 
 // publishSession exposes the client-visible session id to the response headers,
-// the sticky cookie and the tracing hook (A12).
+// the sticky cookie and the tracing hook.
 func publishSession(c *gin.Context, sID string) {
 	if sID == "" {
 		return
@@ -216,8 +213,7 @@ func publishSession(c *gin.Context, sID string) {
 		secure = true
 	}
 	c.SetCookie(llmSessionCookie, sID, 1800, "/", "", secure, true)
-	// A12: the trace archiver reads the session from the gin context; it was
-	// previously only placed into the dispatch context, so every trace row had an
+	// Set session on the gin context so the trace archiver always records it instead of an
 	// empty session_id.
 	c.Set(ContextKeyLLMSessionID, sID)
 }

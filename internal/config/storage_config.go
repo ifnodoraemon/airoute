@@ -28,7 +28,7 @@ type S3Config struct {
 }
 
 // defaultStorageConfig is the safe baseline: local disk storage with no
-// credentials. It used to contain hardcoded S3 access/secret values that also
+// credentials; no default S3 access/secret values are embedded.
 // appear in this repository, so an S3 deployment that forgot to configure
 // credentials silently authenticated with a published secret.
 func defaultStorageConfig() StorageConfig {

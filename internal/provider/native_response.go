@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
@@ -16,11 +15,12 @@ func nativeUnary(ctx context.Context, client *http.Client, req *model.ChatComple
 		return nil, done, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, err := readChatBody(resp.Body)
 	if err != nil {
 		return nil, true, err
 	}
 	if nativeReplyWrongProtocol(req.Native.Protocol, body) {
+		markNativeEndpointUnsupported(channel, req.Native.Protocol)
 		return nil, false, nil
 	}
 	result, err := nativeReply(req.Native.Protocol, body)

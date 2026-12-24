@@ -1,10 +1,11 @@
+import { audioRequest } from '../lib/playgroundProtocol';
 import { consoleFetch } from '../api/console';
 
 export default function usePlaygroundMedia({
   abortRef, buildEmbeddingRequest, buildHeaders, buildImageRequest, buildRerankRequest, buildTtsRequest,
   buildVideoRequest, embedModel, imgModel, isAbortError, isZh, rerankModel, resolveCallCredentials,
   setEmbedResult, setImgResult, setPlayDurationMs, setPlayLoading, setPlayStopped, setRerankResult,
-  setSttResult, setTtsAudioUrl, setVideoResult, setVideoTaskId, showToast, sttFile, sttLanguage, sttModel,
+  setSttResult, setTtsAudioUrl, setVideoResult, showToast, sttFile, sttLanguage, sttModel,
   ttsModel, videoModel
 }) {
   const handleGenerateImage = async () => {
@@ -94,15 +95,10 @@ export default function usePlaygroundMedia({
     abortRef.current = controller;
     const start = Date.now();
     try {
-      const form = new FormData();
-      form.append('file', sttFile);
-      form.append('model', sttModel);
-      if (sttLanguage.trim()) form.append('language', sttLanguage.trim());
-      const res = await consoleFetch('/v1/audio/transcriptions', credentials.keyId, {
-        method: 'POST',
-        // No Content-Type header: the browser must set the multipart boundary.
-        headers: {},
-        body: form,
+      const request = audioRequest('/v1/audio/transcriptions', sttModel, sttFile, sttLanguage);
+      const res = await consoleFetch(request.path, credentials.keyId, {
+        method: request.method,
+        body: request.body,
         signal: controller.signal
       });
       const data = await res.json().catch(() => ({}));
@@ -127,8 +123,7 @@ export default function usePlaygroundMedia({
     if (!credentials) return;
     setPlayLoading(true);
     setPlayStopped(false);
-    setVideoResult(null);
-    setVideoTaskId('');
+    setVideoResult({ keyId: credentials.keyId, submitting: true });
     const controller = new AbortController();
     abortRef.current = controller;
     const start = Date.now();
@@ -140,48 +135,19 @@ export default function usePlaygroundMedia({
         body: JSON.stringify(request.body),
         signal: controller.signal
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => null);
+      controller.signal.throwIfAborted();
       setPlayDurationMs(Date.now() - start);
-      if (!res.ok) {
-        if (showToast) showToast(isZh ? `视频生成失败: ${data.error?.message || res.statusText}` : `Video generation failed: ${data.error?.message || res.statusText}`, 'error');
-        return;
-      }
-      const taskId = data.id || data.task_id || data.data?.id || data.data?.task_id;
-      if (taskId) {
-        setVideoTaskId(taskId);
-        await pollVideoTask(taskId, request.body.model, controller.signal, credentials.keyId);
-      } else {
-        setVideoResult(data);
-      }
+      if (!res.ok || !data) throw new Error(data?.error?.message || `Video request failed (HTTP ${res.status})`);
+      setVideoResult({ keyId: credentials.keyId, data, model: request.body.model, start });
     } catch (e) {
-      if (!isAbortError(e) && showToast) showToast(e.message, 'error');
+      setVideoResult(isAbortError(e) ? null : { keyId: credentials.keyId, error: e.message, start });
     } finally {
-      setPlayLoading(false);
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        setPlayLoading(false);
+        abortRef.current = null;
+      }
     }
-  };
-
-  const pollVideoTask = async (taskId, taskModel, signal, callKeyId) => {
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await new Promise((resolve, reject) => {
-        const abort = () => { clearTimeout(timer); reject(new DOMException('Stopped', 'AbortError')); };
-        const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, 3000);
-        if (signal.aborted) { abort(); return; }
-        signal.addEventListener('abort', abort, { once: true });
-      });
-      signal.throwIfAborted();
-      const res = await consoleFetch(`/v1/videos/tasks/${encodeURIComponent(taskId)}?model=${encodeURIComponent(taskModel)}`, callKeyId, {
-        headers: buildHeaders(), signal,
-      });
-      const data = await res.json();
-      signal.throwIfAborted();
-      if (!res.ok) throw new Error(data.error?.message || `Video task query failed (HTTP ${res.status})`);
-      const status = String(data.status || data.data?.status || '').toLowerCase();
-      setVideoResult(data.data || data);
-      if (['succeeded', 'completed', 'success'].includes(status)) return;
-      if (['failed', 'error', 'cancelled', 'canceled'].includes(status)) throw new Error(data.error?.message || (isZh ? '视频任务失败或已取消' : 'Video task failed or was cancelled'));
-    }
-    showToast?.(isZh ? '视频任务仍在处理中，请稍后查询' : 'Video task still running; check again later', 'warning');
   };
 
   // Embeddings

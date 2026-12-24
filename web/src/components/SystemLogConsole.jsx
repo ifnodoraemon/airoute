@@ -1,3 +1,4 @@
+import ChangeHistory from './logs/ChangeHistory';
 import useSystemLogStream, { MAX_LOG_BUFFER } from '../hooks/useSystemLogStream';
 import SystemLogToolbar from './logs/SystemLogToolbar';
 import SystemLogStream from './logs/SystemLogStream';
@@ -48,8 +49,7 @@ function SystemLogStatusBar({
 }
 
 export default function SystemLogConsole({
-  adminFetch,
-  initialTraceId = '',
+  adminFetch, initialTraceId = '',
   onClose,
   showToast,
   lang = 'zh',
@@ -59,6 +59,7 @@ export default function SystemLogConsole({
 
   return (
     <div className="flex flex-col h-[750px] max-h-[85vh] bg-code-bg text-code-text rounded-2xl border border-slate-800 shadow-2xl overflow-hidden font-mono text-xs">
+      <ChangeHistory adminFetch={adminFetch} isZh={isZh} />
       <SystemLogToolbar
         connected={stream.connected}
         reconnectAttempt={stream.reconnectAttempt}

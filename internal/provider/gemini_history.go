@@ -71,17 +71,23 @@ func restoreGeminiHistory(ctx context.Context, req *model.ChatCompletionRequest,
 		if !geminiHistoryMatches(msg, history, ref) {
 			return nil, &UnsupportedTranslationError{Reason: "signed Gemini tool history was modified or truncated"}
 		}
-		copy.Messages[i].GeminiParts, _ = json.Marshal(history.Parts)
+		rawParts := make([]json.RawMessage, 0, len(history.Parts))
+		for _, part := range history.Parts {
+			if encoded, err := json.Marshal(part); err == nil {
+				rawParts = append(rawParts, encoded)
+			}
+		}
+		copy.Messages[i].SetRawBlocks(model.ProtocolGemini, rawParts...)
 		copy.Messages[i].ToolCalls = append([]model.ToolCall(nil), msg.ToolCalls...)
 		for j, call := range copy.Messages[i].ToolCalls {
 			original := history.Calls[j].ID
 			ids[call.ID] = original
-			copy.Messages[i].ToolCalls[j].ID = original
+			copy.Messages[i].RewriteToolCallID(j, original)
 		}
 	}
 	for i, msg := range copy.Messages {
-		if id := ids[msg.ToolCallID]; id != "" {
-			copy.Messages[i].ToolCallID = id
+		if id, ok := ids[msg.ToolCallID]; ok {
+			copy.Messages[i].RewriteToolResultID(msg.ToolCallID, id)
 		}
 	}
 	return &copy, nil

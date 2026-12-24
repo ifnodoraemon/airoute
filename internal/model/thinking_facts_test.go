@@ -76,14 +76,14 @@ func TestThinkingDeclarationsCanExtendCatalogForNamedParameters(t *testing.T) {
 	unknown := map[string]ModelCapabilityConfig{"custom-name": {Thinking: &ThinkingConfig{Efforts: []string{"high"}}}}
 	require.NoError(t, ValidateChannelThinking(ProviderGPUStack, unknown))
 	profile, _ := ResolveUpstreamThinkingProfile(&ChannelConfig{Type: ProviderGPUStack, ModelCapabilities: unknown}, "custom-name")
-	require.Equal(t, "openai", profile.Wire)
+	require.Equal(t, "reasoning-effort", profile.Wire)
 	require.Equal(t, []string{"high"}, profile.Efforts)
 	unknown["custom-name"] = ModelCapabilityConfig{Thinking: &ThinkingConfig{Profile: "vllm-deepseek41", Efforts: []string{"high"}}}
 	require.NoError(t, ValidateChannelThinking(ProviderGPUStack, unknown))
 }
 
 func TestThinkingDeclarationsRequireEncodableControls(t *testing.T) {
-	for _, profile := range []string{"claude-budget", "vllm-deepseek41", "qwen-toggle"} {
+	for _, profile := range []string{"claude-budget", "gemini-budget", "qwen-toggle"} {
 		config := map[string]ModelCapabilityConfig{"model": {Thinking: &ThinkingConfig{Profile: profile, Efforts: []string{"ultra"}}}}
 		require.Error(t, ValidateChannelThinking(ProviderCustom, config), profile)
 	}
@@ -127,7 +127,7 @@ func TestManualThinkingFactsDoNotInheritUnconfirmedDialectDefaults(t *testing.T)
 }
 
 func TestNamedThinkingAdaptersAllowAllLevelsWithoutChangingCatalogFacts(t *testing.T) {
-	for _, id := range []string{"openai-toggle", "deepseek", "glm53", "claude-adaptive", "gemini-levels", "gemini-summary", "ollama-levels"} {
+	for _, id := range []string{"openai-toggle", "chat-effort", "vllm-deepseek41", "deepseek", "glm53", "claude-adaptive", "gemini-levels", "gemini-summary", "ollama-levels"} {
 		profile, ok := FindThinkingProfile(id)
 		require.True(t, ok, id)
 		original := profile.Capability("catalog")

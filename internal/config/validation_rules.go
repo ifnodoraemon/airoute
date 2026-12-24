@@ -43,7 +43,7 @@ func (c *Config) GetValidationRule(modelName, protocol string) (string, *ModelVa
 
 		// One pattern language for the whole repository: the glob implementation
 		// lives in internal/model (MatchModelPattern) and is shared with pricing.
-		// The rules used to carry their own prefix/suffix/exact matcher, which
+		// Reuse model.MatchModelPattern so validation and pricing share one matcher.
 		// drifted from pricing's definition (and rejected infix patterns like
 		// "gpt-4o*mini" by treating them as exact names). An empty pattern still
 		// means "all models", which is how these rules have always behaved.

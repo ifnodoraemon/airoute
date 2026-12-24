@@ -113,6 +113,7 @@ func (h *AdminHandler) GetUserRechargeOrder(c *gin.Context) {
 		c.JSON(404, gin.H{"error": "订单不存在"})
 		return
 	}
+	verification := "local"
 	if cfg, err := loadStripeConfig(); err == nil && cfg.enabled() && o.PaymentMode == cfg.Mode {
 		if err := h.repo.BindPaymentMode(cfg.Mode); err != nil {
 			c.JSON(503, gin.H{"error": "支付环境与数据库不一致"})
@@ -122,7 +123,15 @@ func (h *AdminHandler) GetUserRechargeOrder(c *gin.Context) {
 		defer cancel()
 		if updated, err := h.syncStripeOrder(ctx, o.OrderNo, cfg, false, ""); err == nil {
 			o = updated
+			verification = "verified"
+		} else if errors.Is(err, storage.ErrPaymentBusy) {
+			verification = "scheduled"
+			if o.LastSyncError != "" {
+				verification = "delayed"
+			}
+		} else {
+			verification = "delayed"
 		}
 	}
-	c.JSON(200, gin.H{"code": 0, "data": o})
+	c.JSON(200, gin.H{"code": 0, "data": o, "verification": verification})
 }

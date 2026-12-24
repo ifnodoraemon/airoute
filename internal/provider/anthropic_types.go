@@ -56,11 +56,12 @@ type AnthropicUsage struct {
 
 // AnthropicResponse represents Claude Messages API non-streaming response.
 type AnthropicResponse struct {
-	ID         string                  `json:"id"`
-	Type       string                  `json:"type"`
-	Role       string                  `json:"role"`
-	Content    []AnthropicContentBlock `json:"content"`
-	Model      string                  `json:"model"`
-	StopReason string                  `json:"stop_reason"`
-	Usage      AnthropicUsage          `json:"usage"`
+	ID           string                  `json:"id"`
+	Type         string                  `json:"type"`
+	Role         string                  `json:"role"`
+	Content      []AnthropicContentBlock `json:"content"`
+	Model        string                  `json:"model"`
+	StopReason   string                  `json:"stop_reason"`
+	StopSequence string                  `json:"stop_sequence,omitempty"`
+	Usage        AnthropicUsage          `json:"usage"`
 }

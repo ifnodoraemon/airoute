@@ -163,6 +163,7 @@ func (c *nativeThinkingClaim) readReasoning(raw json.RawMessage) {
 func (c *nativeThinkingClaim) readOutputConfig(raw json.RawMessage) {
 	if object, ok := rawObject(raw); ok {
 		if effort, ok := rawString(object["effort"]); ok {
+			c.setMode("on")
 			c.setEffort(effort)
 		}
 	}

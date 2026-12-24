@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
-func applyGeminiConfig(request *provider.GeminiRequest, chat *model.ChatCompletionRequest) {
+func applyGeminiConfig(request *model.GeminiRequest, chat *model.ChatCompletionRequest) {
 	chat.ToolChoice = geminiCanonicalToolChoice(request.ToolConfig)
 	cfg := request.GenerationConfig
 	if cfg == nil {
@@ -35,7 +34,7 @@ func applyGeminiConfig(request *provider.GeminiRequest, chat *model.ChatCompleti
 	}
 }
 
-func geminiCanonicalToolChoice(config *provider.GeminiToolConfig) any {
+func geminiCanonicalToolChoice(config *model.GeminiToolConfig) any {
 	if config == nil || config.FunctionCallingConfig == nil {
 		return nil
 	}

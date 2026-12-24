@@ -41,7 +41,7 @@ func calibratedPromptEstimate(modelName string, localEstimate int) int {
 //
 // It goes through the canonical estimator (message text, multimodal parts and
 // tool definitions) exactly like the unary path, so the same request is billed
-// identically whether it streamed or not. The chat stream handler used to count
+// identically whether it streamed or not instead of counting
 // message text only, which silently dropped the tools block from the bill.
 func streamFallbackPromptTokens(req *model.ChatCompletionRequest) int {
 	return calibratedPromptEstimate(modelNameOf(req), estimateCanonicalPromptTokens(req))

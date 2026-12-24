@@ -1,14 +1,20 @@
-import { MessageSquare, Image as ImageIcon, Volume2, Mic, Video, Cpu, Sliders, Sparkles, Split } from 'lucide-react';
+import { Languages, ShieldCheck, MessageSquare, Image as ImageIcon, Volume2, Mic, Video, Cpu, Sliders, Sparkles, Split } from 'lucide-react';
 
-export default function PlaygroundModalityBar({
-  isZh, playModality, playMode, setPlayModality, setPlayMode, setPlayStopped
-}) {
+const protocolTabs = (isZh) => [
+  { id: 'responses', label: 'Responses', icon: MessageSquare, activeColor: 'bg-brand text-white' },
+  { id: 'messages', label: 'Messages', icon: MessageSquare, activeColor: 'bg-brand text-white' },
+  { id: 'moderation', label: isZh ? '内容审核' : 'Moderation', icon: ShieldCheck, activeColor: 'bg-brand text-white' },
+  { id: 'audio_translation', label: isZh ? '音频翻译' : 'Audio translation', icon: Languages, activeColor: 'bg-brand text-white' },
+];
+
+export default function PlaygroundModalityBar({ isZh, playModality, playMode, setPlayModality, setPlayMode, setPlayStopped }) {
   return (
     <div className="bg-surface border border-light rounded-2xl p-1.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {[
           { id: 'gemini', label: isZh ? 'Gemini 原生' : 'Gemini Native', icon: Sparkles, activeColor: 'bg-brand text-white' },
           { id: 'chat', label: isZh ? 'Chat 对话' : 'Chat', icon: MessageSquare, activeColor: 'bg-brand text-white' },
+          ...protocolTabs(isZh),
           { id: 'images', label: isZh ? 'Images 绘图' : 'Images', icon: ImageIcon, activeColor: 'bg-brand text-white' },
           { id: 'audio_speech', label: isZh ? 'TTS 语音合成' : 'TTS Speech', icon: Volume2, activeColor: 'bg-brand text-white' },
           { id: 'audio_transcription', label: isZh ? 'STT 语音转写' : 'STT Audio', icon: Mic, activeColor: 'bg-brand text-white' },

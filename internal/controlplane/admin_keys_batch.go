@@ -54,7 +54,7 @@ func (h *AdminHandler) BatchStatusAPIKeys(c *gin.Context) {
 
 	// An administrator's bulk status change is a revocation decision and must be
 	// durable; a tenant's is self-service and must not resurrect a key an operator
-	// disabled (BUG-CP-01). The two are distinct repository operations.
+	// disabled. The two are distinct repository operations.
 	claims, _ := GetClaimsFromContext(c)
 	callerIsAdmin := claims != nil && claims.Role == "admin"
 

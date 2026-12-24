@@ -17,6 +17,7 @@ var ErrChannelNotFound = errors.New("channel not found")
 
 // ChannelRecord represents the database row for channels.
 type ChannelRecord struct {
+	OperationID       int64                                  `json:"-"`
 	ID                int64                                  `json:"id"`
 	Name              string                                 `json:"name"`
 	Type              model.ProviderType                     `json:"type"`
@@ -112,6 +113,9 @@ func (r *Repository) PatchChannel(id int64, fn func(*ChannelRecord) error) (*Cha
 		return nil, err
 	}
 
+	if err = linkOperation(tx, id, rec.OperationID); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -138,7 +142,11 @@ func (r *Repository) UpdateChannel(rec *ChannelRecord) error {
 	if err := updateChannelTx(tx, rec); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.RefreshPurchaseQuotes()
+	return nil
 }
 
 // DeleteChannel deletes a channel by ID.
@@ -192,7 +200,7 @@ func (r *Repository) pruneChannelsFromModelRoutes(tx *Tx, ids ...int64) error {
 	}
 	// The read-modify-write stays inside the delete transaction and locks the
 	// route rows on PostgreSQL, so a concurrent ApplyModelRouteBundle cannot have
-	// its edit silently rolled back (the old out-of-transaction prune could).
+	// its edit silently rolled back.
 	query := `SELECT model, providers FROM model_routes WHERE providers IS NOT NULL AND providers != ''`
 	if tx.db != nil && tx.db.Dialect() == "postgres" {
 		query += ` FOR UPDATE`
@@ -251,14 +259,33 @@ func (r *Repository) pruneChannelsFromModelRoutes(tx *Tx, ids ...int64) error {
 
 // BatchUpdateChannelStatus updates status ('active'/'disabled') for multiple channels.
 func (r *Repository) BatchUpdateChannelStatus(ids []int64, status string) (int64, error) {
+	return r.BatchStatusAudited(ids, status, 0)
+}
+func (r *Repository) BatchStatusAudited(ids []int64, status string, op int64) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
 	placeholders, args := inClause[int64]([]any{status}, ids)
 	q := fmt.Sprintf(`UPDATE channels SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id IN (%s)`, placeholders)
-	res, err := r.db.Exec(q, args...)
+	tx, err := r.db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	defer tx.Rollback()
+	res, err := tx.Exec(q, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if op != 0 {
+		marks, params := inClause[int64]([]any{op}, ids)
+		_, err = tx.Exec("UPDATE channel_versions SET operation_id=? WHERE id IN (SELECT MAX(v.id) FROM channel_versions v JOIN channels c ON c.id=v.channel_id WHERE c.id IN ("+marks+") GROUP BY v.channel_id)", params...)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return n, tx.Commit()
 }

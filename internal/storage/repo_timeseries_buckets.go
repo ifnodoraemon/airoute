@@ -55,9 +55,7 @@ func (r *Repository) readTimeSeriesBuckets(window timeSeriesWindow, buckets []*T
 
 	// 1. Per-bucket aggregates computed by the database.
 	//
-	// The previous implementation pulled every row in the window into Go (48k rows
-	// for 7d on the live cluster, growing linearly with traffic) only to fold them
-	// into fixed-width buckets. GROUP BY does the same work inside the database and
+	// GROUP BY aggregates rows inside the database and
 	// returns at most window.numBuckets rows, so the cost no longer depends on volume.
 	intervalSeconds := int64(window.interval / time.Second)
 	if intervalSeconds <= 0 {

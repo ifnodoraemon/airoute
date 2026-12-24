@@ -6,6 +6,7 @@
 
 export function inferClientModality(modelName) {
   const lower = (modelName || '').toLowerCase();
+  if (lower.includes('moderation')) return 'moderation';
   if (lower.includes('rerank') || lower.includes('bge-reranker')) return 'rerank';
   if (lower.includes('embed') || lower.includes('bge-') || lower.includes('text-embedding')) return 'embeddings';
   // Transcription must be tested before the speech/voice branch: "SenseVoice" is

@@ -21,7 +21,7 @@ func isEmailVerificationRequired() bool {
 	return config.GetGlobalConfig().IsEmailVerificationRequired()
 }
 
-// sendVerificationEmail sends a 6-digit verification code via SMTP if configured.
+// sendVerificationEmail sends a verification code via SMTP if configured.
 func sendVerificationEmail(targetEmail, code, purpose string) error {
 	smtpHost := strings.TrimSpace(os.Getenv("SMTP_HOST"))
 	if smtpHost == "" {
@@ -55,22 +55,7 @@ func sendVerificationEmail(targetEmail, code, purpose string) error {
 		}
 	}
 
-	subject := "Airoute 验证码"
-	actionName := "注册新账号"
-	if purpose == "reset" {
-		subject = "Airoute 密码重置验证码"
-		actionName = "重置登录密码"
-	}
-
-	body := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+
-		"<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.6;color:#333;\">"+
-		"<div style=\"max-width:540px;margin:20px auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;\">"+
-		"<h2 style=\"color:#4f46e5;margin-top:0;\">Airoute 智能网关安全验证</h2>"+
-		"<p>您正在进行 <strong>%s</strong> 操作，本次安全验证码为：</p>"+
-		"<div style=\"font-size:32px;font-weight:bold;letter-spacing:6px;color:#1e293b;background:#f1f5f9;padding:16px;text-align:center;border-radius:12px;margin:20px 0;\">%s</div>"+
-		"<p style=\"color:#64748b;font-size:13px;\">验证码在 10 分钟内有效。如非本人操作，请忽略此邮件。</p>"+
-		"</div></body></html>", smtpFrom, targetEmail, subject, actionName, code)
-
+	body := verificationMessage(smtpFrom, targetEmail, code, purpose)
 	addr := fmt.Sprintf("%s:%s", smtpHost, smtpPort)
 	var auth smtp.Auth
 	if smtpUser != "" && smtpPass != "" {
@@ -83,7 +68,7 @@ func sendVerificationEmail(targetEmail, code, purpose string) error {
 // SendVerificationCodeRequest defines request to send email verification code.
 type SendVerificationCodeRequest struct {
 	Email   string `json:"email" binding:"required"`
-	Purpose string `json:"purpose"` // "register" or "reset"
+	Purpose string `json:"purpose"` // "register" or empty
 }
 
 // SendVerificationCode generates and stores a 6-digit email verification code.
@@ -98,37 +83,26 @@ func (h *AdminHandler) SendVerificationCode(c *gin.Context) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if !strings.Contains(email, "@") || !strings.Contains(email, ".") {
+	if !validAccountEmail(email) || !strings.Contains(email, ".") {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "error": "邮箱格式不正确"})
 		return
 	}
 
-	// Rate limiting: max 5 sends per minute per IP, max 1 send per minute per email
-	// Resolved client address: forwarding headers are only believed when they
-	// arrive from a configured trusted proxy.
-	clientIP := middleware.ResolveClientIP(c)
-	if !middleware.GlobalRateLimiter.GetBucket("vcode:ip:"+clientIP, 5).Allow() {
-		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "验证码发送过于频繁，请稍后再试"})
+	const purpose = "register"
+	if req.Purpose != "" && req.Purpose != purpose {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "仅支持注册验证码"})
 		return
 	}
-	if !middleware.GlobalRateLimiter.GetBucket("vcode:email:"+email, 1).Allow() {
-		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "该邮箱发送验证码过于频繁，请1分钟后再试"})
+	if !allowRegistrationEmail(c, email) {
 		return
 	}
-
-	purpose := req.Purpose
-	if purpose == "" {
-		purpose = "register"
-	}
-
 	// Generate 6-digit secure numeric code
 	n, err := rand.Int(rand.Reader, big.NewInt(900000))
-	var code string
 	if err != nil {
-		code = fmt.Sprintf("%06d", time.Now().UnixMicro()%1000000)
-	} else {
-		code = fmt.Sprintf("%06d", n.Int64()+100000)
+		c.JSON(503, gin.H{"error": "暂时无法生成验证码"})
+		return
 	}
+	code := fmt.Sprintf("%06d", n.Int64()+100000)
 
 	// Store code with 10-minute expiry
 	if err := h.repo.SaveVerificationCode(email, code, purpose, 10*time.Minute); err != nil {
@@ -162,4 +136,46 @@ func devCodeExposed() bool {
 		return true
 	}
 	return os.Getenv("AIROUTE_DEV_VERIFICATION_CODE") == "true"
+}
+
+func verificationMessage(smtpFrom, targetEmail, code, purpose string) string {
+	subject := "Airoute 验证码"
+	actionName := "注册新账号"
+	if purpose == "close" {
+		subject = "Airoute 账号注销确认"
+		actionName = "永久注销账号并撤销所有密钥"
+	} else if purpose == "verify" {
+		subject = "Airoute 找回邮箱验证"
+		actionName = "验证账号找回邮箱"
+	} else if purpose == "reset" {
+		subject = "Airoute 密码重置验证码"
+		actionName = "重置登录密码"
+	}
+
+	return fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+
+		"<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.6;color:#333;\">"+
+		"<div style=\"max-width:540px;margin:20px auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;\">"+
+		"<h2 style=\"color:#4f46e5;margin-top:0;\">Airoute 智能网关安全验证</h2>"+
+		"<p>您正在进行 <strong>%s</strong> 操作，本次安全验证码为：</p>"+
+		"<div style=\"font-size:32px;font-weight:bold;letter-spacing:6px;color:#1e293b;background:#f1f5f9;padding:16px;text-align:center;border-radius:12px;margin:20px 0;\">%s</div>"+
+		"<p style=\"color:#64748b;font-size:13px;\">验证码在 10 分钟内有效。如非本人操作，请忽略此邮件。</p>"+
+		"</div></body></html>", smtpFrom, targetEmail, subject, actionName, code)
+
+}
+
+func allowRegistrationEmail(c *gin.Context, email string) bool {
+	// Rate limiting: max 5 sends per minute per IP, max 1 send per minute per email
+	// Resolved client address: forwarding headers are only believed when they
+	// arrive from a configured trusted proxy.
+	clientIP := middleware.ResolveClientIP(c)
+	if !middleware.GlobalRateLimiter.GetBucket("vcode:ip:"+clientIP, 5).Allow() {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "验证码发送过于频繁，请稍后再试"})
+		return false
+	}
+	if !middleware.GlobalRateLimiter.GetBucket("vcode:email:"+email, 1).Allow() {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "该邮箱发送验证码过于频繁，请1分钟后再试"})
+		return false
+	}
+
+	return true
 }

@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
@@ -88,22 +86,7 @@ func (h *AdminHandler) TestChannel(c *gin.Context) {
 		return
 	}
 
-	testModel := "gpt-3.5-turbo"
-	if len(target.Models) > 0 {
-		testModel = target.Models[0]
-		// Prefer a chat-capable model if the channel has a mixed catalog
-		for _, m := range target.Models {
-			lower := strings.ToLower(m)
-			if !strings.Contains(lower, "embed") && !strings.Contains(lower, "bge") &&
-				!strings.Contains(lower, "image") && !strings.Contains(lower, "dall-e") &&
-				!strings.Contains(lower, "whisper") && !strings.Contains(lower, "tts") &&
-				!strings.Contains(lower, "video") {
-				testModel = m
-				break
-			}
-		}
-	}
-
+	testModel := selectChannelProbeModel(target)
 	chCfg := model.ChannelConfig{
 		Name:           target.Name,
 		Type:           target.Type,
@@ -115,56 +98,10 @@ func (h *AdminHandler) TestChannel(c *gin.Context) {
 		TimeoutSeconds: 15,
 	}
 
-	var prov provider.Provider
-	switch target.Type {
-	case model.ProviderAnthropic:
-		prov = provider.NewAnthropicProvider(nil)
-	case model.ProviderGemini, model.ProviderVertex:
-		prov = provider.NewGeminiProvider(nil)
-	default:
-		prov = provider.NewOpenAIProvider(nil)
-	}
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 	defer cancel()
 
-	// If the targeted test model is an embedding model and provider supports it, test embedding
-	if embedProv, ok := prov.(provider.EmbeddingProvider); ok {
-		lowerModel := strings.ToLower(testModel)
-		if strings.Contains(lowerModel, "embed") || strings.Contains(lowerModel, "bge") {
-			start := time.Now()
-			embResp, err := embedProv.Embed(ctx, &model.EmbeddingRequest{Model: testModel, Input: "ping"}, &chCfg)
-			latencyMs := time.Since(start).Milliseconds()
-			if err != nil {
-				c.JSON(http.StatusOK, gin.H{
-					"code":       1,
-					"success":    false,
-					"latency_ms": latencyMs,
-					"error":      err.Error(),
-				})
-				return
-			}
-			c.JSON(http.StatusOK, gin.H{
-				"code":       0,
-				"success":    true,
-				"latency_ms": latencyMs,
-				"response":   fmt.Sprintf("Embedding generated successfully (%d items)", len(embResp.Data)),
-			})
-			return
-		}
-	}
-
-	testReq := &model.ChatCompletionRequest{
-		Model: testModel,
-		Messages: []model.ChatMessage{
-			{Role: "user", Content: "ping"},
-		},
-	}
-
-	start := time.Now()
-	resp, err := prov.ChatComplete(ctx, testReq, &chCfg)
-	latencyMs := time.Since(start).Milliseconds()
-
+	summary, latencyMs, err := runChannelConnectivityProbe(ctx, &chCfg, testModel)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"code":       1,
@@ -175,20 +112,10 @@ func (h *AdminHandler) TestChannel(c *gin.Context) {
 		return
 	}
 
-	if resp == nil || len(resp.Choices) == 0 {
-		c.JSON(http.StatusOK, gin.H{
-			"code":       1,
-			"success":    false,
-			"latency_ms": latencyMs,
-			"error":      "上游返回了空的 choices 数组，无法验证生成结果",
-		})
-		return
-	}
-
 	c.JSON(http.StatusOK, gin.H{
 		"code":       0,
 		"success":    true,
 		"latency_ms": latencyMs,
-		"response":   resp.Choices[0].Message.GetContentString(),
+		"response":   summary,
 	})
 }

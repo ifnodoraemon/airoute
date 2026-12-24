@@ -12,10 +12,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
+	"github.com/ifnodoraemon/airoute/internal/validator"
 )
+
+const contextSkipResponseStore = "skip_response_store"
 
 const (
 	// responseContextStoreTimeout bounds the previous-response context lookup and
@@ -54,8 +56,14 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 		RespondOpenAIError(c, http.StatusForbidden, fmt.Sprintf("Model '%s' not allowed for this key", req.Model), "forbidden", "model_not_allowed")
 		return
 	}
+	valRes := validator.ValidateResponsesRequest(&req, getAPIKeyConfig(c))
+	if !valRes.Valid && valRes.Error != nil {
+		rejectInvalidRequest(c, valRes.Error)
+		return
+	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncResponsesNativeBody(native, &req) })
 
-	// B-06: the canonical request is tagged with the response protocol so channel
+	// Tag the canonical request with the response protocol so channel
 	// selection prefers response-native upstreams instead of routing this as a
 	// plain chat turn.
 	chatReq, err := responsesChatRequest(req)
@@ -68,25 +76,8 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 			return
 		}
 	}
-	chatReq.Native = native
-	responsesTranslation(native, req, chatReq)
-
-	// A follow-up that references a previous turn must actually replay that
-	// conversation. Silently ignoring previous_response_id made every such request
-	// answer with no history at all, which looked like the model had amnesia.
-	if previousID := strings.TrimSpace(req.PreviousResponseID); previousID != "" {
-		previousMessages, ok := restoreResponseContext(c, previousID)
-		if !ok {
-			return
-		}
-		chatReq.Messages = model.MergeResponseConversation(chatReq.Messages, previousMessages)
-		if value, ok := c.Get(contextNativeResponse); ok {
-			marker := value.(nativeContinuation)
-			native.PinnedIdentity, native.PriorTokens = marker.Identity, marker.Tokens
-			native.TranslationError = fmt.Errorf("previous_response_id belongs to a native Responses upstream")
-		} else {
-			native.TranslateOnly = true
-		}
+	if !applyResponsesContextState(c, req, chatReq, native) {
+		return
 	}
 
 	telemetry.GlobalMetrics.IncActiveConns()
@@ -99,13 +90,8 @@ func (h *Handler) HandleResponses(c *gin.Context) {
 		sessionID = "resp_" + sessionID
 		publishSession(c, sessionID)
 	}
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	start := time.Now()
 
@@ -137,23 +123,14 @@ func (h *Handler) handleResponsesNonStreaming(
 	}
 
 	dur := time.Since(start)
-	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(chatReq, resp)
+	pTokens, cTokens, _, _ := recordUnaryIngressUsage(c, chatReq, resp, req.Model, resp.ID, sessionID, dur, 0)
 
-	RecordUsage(c, AuditRecordParams{
-		ChatID:           resp.ID,
-		Channel:          resp.Channel,
-		SessionID:        sessionID,
-		Model:            req.Model,
-		PromptTokens:     pTokens,
-		CompletionTokens: cTokens,
-		CachedTokens:     cachedTokens,
-		Duration:         dur,
-		StatusCode:       http.StatusOK,
-		UsageSource:      usageSource,
-	})
-
+	writeThinkingHeader(c, resp)
+	shouldStore := req.Store == nil || *req.Store
 	if len(resp.NativeResponse) > 0 {
-		persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
+		if shouldStore {
+			persistNativeResponseContext(c, resp.ID, resp.NativeIdentity, pTokens+cTokens)
+		}
 		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
@@ -161,7 +138,9 @@ func (h *Handler) handleResponsesNonStreaming(
 	// Persist before the client sees the response id: a follow-up that uses
 	// previous_response_id can arrive immediately, and it must already resolve.
 	// A persistence failure is logged, never surfaced: the answer itself is valid.
-	persistResponseContext(c, result.ID, chatReq.Messages, model.AssistantMessageFromChatResponse(resp))
+	if shouldStore {
+		persistResponseContext(c, result.ID, chatReq.Messages, model.AssistantMessageFromChatResponse(resp))
+	}
 	c.JSON(http.StatusOK, result)
 }
 
@@ -200,6 +179,29 @@ func restoreResponseContext(c *gin.Context, previousID string) ([]model.ChatMess
 		return nil, false
 	}
 	return messages, true
+}
+
+func applyResponsesContextState(c *gin.Context, req model.ResponseRequest, chatReq *model.ChatCompletionRequest, native *model.NativeRequest) bool {
+	if req.Store != nil && !*req.Store {
+		c.Set(contextSkipResponseStore, true)
+	}
+	chatReq.Native = native
+	responsesTranslation(native, req, chatReq)
+	if previousID := strings.TrimSpace(req.PreviousResponseID); previousID != "" {
+		previousMessages, ok := restoreResponseContext(c, previousID)
+		if !ok {
+			return false
+		}
+		chatReq.Messages = model.MergeResponseConversation(chatReq.Messages, previousMessages)
+		if value, ok := c.Get(contextNativeResponse); ok {
+			marker := value.(nativeContinuation)
+			native.PinnedIdentity, native.PriorTokens = marker.Identity, marker.Tokens
+			native.TranslationError = fmt.Errorf("previous_response_id belongs to a native Responses upstream")
+		} else {
+			native.TranslateOnly = true
+		}
+	}
+	return true
 }
 
 // persistResponseContext stores the conversation of a completed response under

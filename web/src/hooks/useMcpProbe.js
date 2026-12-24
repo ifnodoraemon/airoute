@@ -1,4 +1,6 @@
 
+const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+
 export default function useMcpProbe({
   getDefaultArgsForTool, getInitialToken, isZh, lastSentPayload, messagesUrl, probeMethod, probeServer,
   probeToken, probeToolArgs, probeToolName, setLastSentPayload, setProbeHttpStatus, setProbeLatency,
@@ -152,7 +154,7 @@ export default function useMcpProbe({
   const getCurlRequestText = () => {
     const payload = lastSentPayload || getCurrentRpcPayload();
     const token = probeToken?.trim() || 'YOUR_AIROUTE_KEY';
-    return `curl -X POST "${messagesUrl}" \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${token}" \\\n  -d '${JSON.stringify(payload)}'`;
+    return `curl -X POST ${shellQuote(messagesUrl)} \\\n  -H "Content-Type: application/json" \\\n  -H ${shellQuote(`Authorization: Bearer ${token}`)} \\\n  -d ${shellQuote(JSON.stringify(payload))}`;
   };
   return {
     getCurlRequestText, getCurrentRpcPayload, getWireRequestText, handleOpenProbe, handleRunProbe,

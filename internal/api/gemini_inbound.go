@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -11,8 +13,6 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/adapter"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
-	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 	"github.com/ifnodoraemon/airoute/internal/validator"
 )
@@ -45,10 +45,7 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		return
 	}
 
-	// A08: :embedContent is a real embeddings call, not a chat completion. It
-	// must be parsed and dispatched through the embeddings path; previously the
-	// canonical chat converter silently turned it into a generateContent request
-	// and the client received chat candidates.
+	// :embedContent is an embeddings call and must be dispatched via the embeddings path.
 	if action == "batchGenerateContent" || action == "asyncBatchEmbedContent" || action == "batchEmbedContents" {
 		h.handleGeminiBatchAction(c, modelName, action)
 		return
@@ -68,7 +65,7 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		return
 	}
 
-	var geminiReq provider.GeminiRequest
+	var geminiReq model.GeminiRequest
 	native, err := bindNativeJSON(c, &geminiReq, model.NativeGemini)
 	if err != nil {
 		if isRequestBodyTooLarge(err) {
@@ -103,21 +100,14 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncGeminiNativeBody(native, &geminiReq) })
 
 	canonicalReq := convertInboundGeminiToCanonical(modelName, &geminiReq, isStream)
 	canonicalReq.Native = native
 
 	sessionID := resolveSessionID(c, canonicalReq.Model, canonicalReq.Messages, "")
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	telemetry.GlobalMetrics.IncActiveConns()
 	defer telemetry.GlobalMetrics.DecActiveConns()
@@ -144,37 +134,28 @@ func (h *Handler) handleGeminiUnary(c *gin.Context, reqCtx context.Context, cano
 		return
 	}
 
-	geminiResp := convertCanonicalToGeminiResponse(resp)
-	dur := time.Since(start)
-	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-	RecordUsage(c, AuditRecordParams{
-		SessionID:        sessionID,
-		ChatID:           resp.ID,
-		Channel:          resp.Channel,
-		Model:            modelName,
-		PromptTokens:     pTokens,
-		CompletionTokens: cTokens,
-		CachedTokens:     cachedTokens,
-		Duration:         dur,
-		TTFT:             dur,
-		StatusCode:       http.StatusOK,
-		UsageSource:      usageSource,
-	})
 	if len(resp.NativeResponse) > 0 {
 		if err := h.retainGeneratedFiles(c, modelName, resp.NativeIdentity, resp.NativeResponse); err != nil {
-			RespondGeminiError(c, 503, "Cannot retain generated media ownership", "UNAVAILABLE")
+			recordFailedRequestWithError(c, sessionID, modelName, time.Since(start), http.StatusServiceUnavailable, err)
+			RespondGeminiError(c, http.StatusServiceUnavailable, "Cannot retain generated media ownership", "UNAVAILABLE")
 			return
 		}
+	}
+
+	dur := time.Since(start)
+	recordUnaryIngressUsage(c, canonicalReq, resp, modelName, resp.ID, sessionID, dur, dur)
+	writeThinkingHeader(c, resp)
+	if len(resp.NativeResponse) > 0 {
 		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
-	c.JSON(http.StatusOK, geminiResp)
+	c.JSON(http.StatusOK, convertCanonicalToGeminiResponse(resp))
 }
 
-func convertInboundGeminiToCanonical(modelName string, geminiReq *provider.GeminiRequest, stream bool) *model.ChatCompletionRequest {
+func convertInboundGeminiToCanonical(modelName string, geminiReq *model.GeminiRequest, stream bool) *model.ChatCompletionRequest {
 	req, err := adapter.GeminiToCanonical(geminiReq)
 	if err != nil {
-		return &model.ChatCompletionRequest{Model: modelName, Stream: stream}
+		return &model.ChatCompletionRequest{Protocol: model.ProtocolGemini, Model: modelName, Stream: stream}
 	}
 	req.Model = modelName
 	req.Stream = stream
@@ -213,4 +194,21 @@ func geminiErrorStatus(statusCode int) string {
 	default:
 		return "UNAVAILABLE"
 	}
+}
+
+func writeGeminiStreamError(w io.Writer, flusher http.Flusher, err error) {
+	statusCode, _, _, _ := resolveUpstreamFailureStatus(err)
+	if statusCode < http.StatusBadRequest {
+		statusCode = http.StatusBadGateway
+	}
+	errChunk := gin.H{
+		"error": gin.H{
+			"code":    statusCode,
+			"message": sanitizeErrorMessage(err),
+			"status":  geminiErrorStatus(statusCode),
+		},
+	}
+	errBytes, _ := json.Marshal(errChunk)
+	fmt.Fprintf(w, "data: %s\n\n", errBytes)
+	flusher.Flush()
 }

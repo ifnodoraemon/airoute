@@ -7,11 +7,19 @@ import (
 )
 
 // PrepareThinkingRequest applies console intent independently for each route
-// candidate. Legacy SDK requests without thinking_control remain untouched.
+// candidate. Native SDK settings stay intact on matching upstreams.
 func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.ChannelConfig) (*model.ChatCompletionRequest, error) {
 	policy := channel.ThinkingPolicyFor(req.Model)
 	if !policy.Active() {
 		policy = nil
+	}
+	translated := req.AnthropicSource() != nil && model.ChatProviderType(channel, req) != model.ProviderAnthropic
+	if translated {
+		var err error
+		req, err = translatedMessagesThinking(req, channel)
+		if err != nil {
+			return nil, err
+		}
 	}
 	control, active, err := resolveCandidateThinkingControl(req, policy)
 	if err != nil {
@@ -24,18 +32,27 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 	if !model.ThinkingProfileCompatible(model.ChatProviderType(channel, req), profile) {
 		return nil, &UnsupportedTranslationError{Reason: "thinking profile is incompatible with channel protocol"}
 	}
+	// Policy.Resolve has checked the requested effort. Check the mapped
+	// effort again below, including restrictions inherited across fallback.
+	if original := req.AnthropicSource(); translated && original != nil && original.OutputConfig["effort"] != nil {
+		control.Effort = messagesEffort(control.Effort, profile.Efforts)
+	}
 	control, err = restrictThinkingEffort(req, control, profile, policy)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateThinkingCandidate(req, control, profile); err != nil {
+	if err := validateThinkingCandidate(req, channel, control, profile); err != nil {
 		return nil, err
 	}
 	copy := copyThinkingRequest(req, channel, control, profile, source)
 	if err := applyThinkingWire(copy, channel); err != nil {
 		return nil, err
 	}
-	if req.Native != nil {
+	if UsesOpenAIResponsesTranslation(copy, channel) && copy.Native != nil && copy.Native.Protocol != model.NativeResponses {
+		nativeCopy := *copy.Native
+		nativeCopy.TranslateOnly = true
+		copy.Native = &nativeCopy
+	} else if req.Native != nil && !translated {
 		if err := prepareNativeThinking(copy, req.Native); err != nil {
 			return nil, err
 		}
@@ -108,14 +125,16 @@ func restrictThinkingEffort(req *model.ChatCompletionRequest, control model.Thin
 	return control, nil
 }
 
-func validateThinkingCandidate(req *model.ChatCompletionRequest, control model.ThinkingControl, profile model.ThinkingProfile) error {
-	if control.IncludeSummary != nil && *control.IncludeSummary && profile.Output != "summary" && profile.Output != "reasoning" && !(req.Native != nil && req.Native.Protocol == model.NativeResponses && profile.Wire == "openai") {
+func validateThinkingCandidate(req *model.ChatCompletionRequest, channel *model.ChannelConfig, control model.ThinkingControl, profile model.ThinkingProfile) error {
+	canUseResponses := (req.Native != nil && req.Native.Protocol == model.NativeResponses && !req.Native.TranslateOnly) ||
+		(channel != nil && model.ResolveChannelCapabilities(channel).SupportsNativeWire(model.NativeResponses) && !IsNativeEndpointCachedUnsupported(channel, model.NativeResponses))
+	if control.IncludeSummary != nil && *control.IncludeSummary && profile.Output != "summary" && profile.Output != "reasoning" && !(canUseResponses && profile.Wire == "openai") {
 		return &UnsupportedTranslationError{Reason: "upstream cannot return thinking content or a summary for this call"}
 	}
 	if err := profile.Validate(control); err != nil {
 		return &UnsupportedTranslationError{Reason: err.Error()}
 	}
-	if profile.ToolsRequireResponses && control.Mode != "off" && len(req.Tools) > 0 && (req.Native == nil || req.Native.Protocol != model.NativeResponses) {
+	if profile.ToolsRequireResponses && control.Mode != "off" && len(req.Tools) > 0 && !canUseResponses {
 		return &UnsupportedTranslationError{Reason: "this model requires the Responses API for thinking with tools"}
 	}
 	return nil

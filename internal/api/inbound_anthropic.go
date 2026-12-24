@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/adapter"
 	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/router"
+	"github.com/ifnodoraemon/airoute/internal/provider"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 	"github.com/ifnodoraemon/airoute/internal/validator"
 )
@@ -66,9 +67,7 @@ func (h *Handler) HandleAnthropicMessages(c *gin.Context) {
 		rejectInvalidRequest(c, valRes.Error)
 		return
 	}
-	if len(valRes.Warnings) > 0 {
-		c.Header("X-Airoute-Warning", strings.Join(valRes.Warnings, "; "))
-	}
+	applyValidationWarnings(c, valRes.Warnings, func() { syncAnthropicNativeBody(native, &req) })
 
 	telemetry.GlobalMetrics.IncActiveConns()
 	defer telemetry.GlobalMetrics.DecActiveConns()
@@ -76,16 +75,11 @@ func (h *Handler) HandleAnthropicMessages(c *gin.Context) {
 	start := time.Now()
 	canonicalReq := ConvertAnthropicToCanonical(&req)
 	canonicalReq.Native = native
-	canonicalReq.AnthropicBeta = c.GetHeader("anthropic-beta")
+	canonicalReq.SetVendorHeader("anthropic-beta", c.GetHeader("anthropic-beta"))
 
 	sessionID := resolveSessionID(c, canonicalReq.Model, canonicalReq.Messages, "")
-	// The provider call is detached from the downstream request so a customer
-	// disconnect cannot cancel it before its usage report arrives.
-	reqCtx, cancelUpstream := upstreamRequestContext(c)
+	reqCtx, cancelUpstream := prepareIngressContext(c, sessionID)
 	defer cancelUpstream()
-	if sessionID != "" {
-		reqCtx = context.WithValue(reqCtx, router.ContextKeySessionID, sessionAffinityKey(c, sessionID))
-	}
 
 	if !req.Stream {
 		h.handleAnthropicUnary(c, reqCtx, &req, canonicalReq, sessionID, start)
@@ -103,47 +97,82 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	if err != nil {
 		statusCode, errType, _, _ := resolveUpstreamFailureStatus(err)
 		recordFailedRequestWithError(c, sessionID, canonicalReq.Model, time.Since(start), statusCode, err)
-		RespondAnthropicError(c, statusCode, sanitizeErrorMessage(err), errType)
+		RespondAnthropicError(c, statusCode, messagesErrorMessage(err), errType)
 		return
 	}
+	writeThinkingHeader(c, resp)
 	if len(resp.NativeResponse) > 0 {
-		input, output, cached, source := resolveChatUsage(canonicalReq, resp)
-		writes := 0
-		if resp.Usage != nil {
-			writes = resp.Usage.GetCacheCreationTokens()
-		}
-		RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model,
-			PromptTokens: input, CompletionTokens: output, CachedTokens: cached, CacheCreationTokens: writes,
-			Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: source})
+		recordUnaryIngressUsage(c, canonicalReq, resp, req.Model, resp.ID, sessionID, time.Since(start), 0)
 		c.Data(http.StatusOK, "application/json", resp.NativeResponse)
 		return
 	}
-	if len(resp.NativeAnthropicResponse) > 0 {
-		var native map[string]any
-		if err := json.Unmarshal(resp.NativeAnthropicResponse, &native); err == nil {
-			native["model"] = req.Model
-			inputTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-			// C-02: cache writes are priced above the plain input rate. The
-			// streaming path already carried them separately, but this unary path
-			// read only cache_read_input_tokens, so prompt-cache writes were billed
-			// as ordinary prompt tokens (or not at all). The native payload is
-			// authoritative, so take the count from the same field the stream
-			// parser uses.
-			cacheCreationTokens := 0
-			if usage, ok := native["usage"].(map[string]any); ok {
-				cacheCreationTokens = nativeCacheCreationTokens(usage)
-			}
-			// PromptTokens includes cache reads and writes; passing them separately
-			// lets the engine bill each at its own rate instead of the full prompt
-			// rate (this path used to charge ~90% too much for cached prompts).
-			RecordUsage(c, AuditRecordParams{SessionID: sessionID, ChatID: resp.ID, Channel: resp.Channel, Model: req.Model, PromptTokens: inputTokens + cacheCreationTokens, CompletionTokens: outputTokens, CachedTokens: cachedTokens, CacheCreationTokens: cacheCreationTokens, Duration: time.Since(start), StatusCode: http.StatusOK, UsageSource: usageSource})
-			c.JSON(http.StatusOK, native)
-			return
-		}
+
+	writeMessagesWarnings(c, resp.MessagesWarnings)
+	contentBlocks, stopReason, stopSequence := buildAnthropicUnaryContent(resp)
+
+	pTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
+	// When the canonical response carries the prompt-cache write count, pass it
+	// through so the cache-write premium is billed instead of the plain input rate.
+	cacheCreationTokens := 0
+	if resp.Usage != nil {
+		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
+	}
+	// Anthropic's input_tokens excludes prompt-cache reads and writes; our canonical
+	// PromptTokens includes both, so subtract before rendering the response.
+	inputTokens := max(0, pTokens-cachedTokens-cacheCreationTokens)
+
+	usagePayload := gin.H{
+		"input_tokens":  inputTokens,
+		"output_tokens": outputTokens,
+	}
+	if cachedTokens > 0 {
+		usagePayload["cache_read_input_tokens"] = cachedTokens
+	}
+	if cacheCreationTokens > 0 {
+		usagePayload["cache_creation_input_tokens"] = cacheCreationTokens
 	}
 
+	msgID := resp.ID
+	if !strings.HasPrefix(msgID, "msg_") {
+		msgID = "msg_" + msgID
+	}
+
+	var stopSeqValue any
+	if stopSequence != "" {
+		stopSeqValue = stopSequence
+	}
+	anthropicResp := gin.H{
+		"id":            msgID,
+		"type":          "message",
+		"role":          "assistant",
+		"model":         req.Model,
+		"content":       contentBlocks,
+		"stop_reason":   stopReason,
+		"stop_sequence": stopSeqValue,
+		"usage":         usagePayload,
+	}
+
+	RecordUsage(c, AuditRecordParams{
+		SessionID:           sessionID,
+		ChatID:              resp.ID,
+		Channel:             resp.Channel,
+		Model:               req.Model,
+		PromptTokens:        pTokens,
+		CompletionTokens:    outputTokens,
+		CachedTokens:        cachedTokens,
+		CacheCreationTokens: cacheCreationTokens,
+		Duration:            time.Since(start),
+		StatusCode:          http.StatusOK,
+		UsageSource:         usageSource,
+	})
+
+	c.JSON(http.StatusOK, anthropicResp)
+}
+
+func buildAnthropicUnaryContent(resp *model.ChatCompletionResponse) ([]gin.H, string, string) {
 	contentBlocks := make([]gin.H, 0)
 	stopReason := "end_turn"
+	stopSequence := ""
 
 	if len(resp.Choices) > 0 {
 		choice := resp.Choices[0]
@@ -156,92 +185,36 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		// reasoning_content instead, and native Anthropic thinking blocks are
 		// passed through verbatim by the native path above.
 		if replyText := choice.Message.GetContentString(); replyText != "" {
-			contentBlocks = append(contentBlocks, gin.H{
-				"type": "text",
-				"text": replyText,
-			})
+			contentBlocks = append(contentBlocks, gin.H{"type": "text", "text": replyText})
 		}
 		for _, tc := range choice.Message.ToolCalls {
 			var parsedArgs any
 			if err := json.Unmarshal([]byte(tc.Function.Arguments), &parsedArgs); err != nil {
 				parsedArgs = map[string]any{}
 			}
-			contentBlocks = append(contentBlocks, gin.H{
-				"type":  "tool_use",
-				"id":    tc.ID,
-				"name":  tc.Function.Name,
-				"input": parsedArgs,
-			})
+			contentBlocks = append(contentBlocks, gin.H{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": parsedArgs})
 		}
-
-		if len(choice.Message.ToolCalls) > 0 || (choice.FinishReason != nil && *choice.FinishReason == "tool_calls") {
-			stopReason = "tool_use"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "length" {
-			stopReason = "max_tokens"
-		} else if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
-			stopReason = "refusal"
-		}
+		stopReason, stopSequence = model.AnthropicStopFromChoice(choice)
 	}
-
 	if len(contentBlocks) == 0 {
-		contentBlocks = append(contentBlocks, gin.H{
-			"type": "text",
-			"text": "",
-		})
+		contentBlocks = append(contentBlocks, gin.H{"type": "text", "text": ""})
 	}
+	return contentBlocks, stopReason, stopSequence
+}
 
-	pTokens, outputTokens, cachedTokens, usageSource := resolveChatUsage(canonicalReq, resp)
-	// Anthropic's input_tokens excludes prompt-cache reads; our canonical
-	// PromptTokens includes them, so subtract before rendering the response.
-	inputTokens := pTokens - cachedTokens
-	if inputTokens < 0 {
-		inputTokens = 0
+func writeMessagesWarnings(c *gin.Context, warnings []string) {
+	if len(warnings) > 0 {
+		c.Writer.Header().Add("X-Airoute-Warning", strings.Join(warnings, "; "))
 	}
+}
 
-	usagePayload := gin.H{
-		"input_tokens":  inputTokens,
-		"output_tokens": outputTokens,
-	}
-	if cachedTokens > 0 {
-		usagePayload["cache_read_input_tokens"] = cachedTokens
-	}
+var messagesInputOverflow = regexp.MustCompile(`(?i)the input \(([0-9]+) tokens\) is longer than the model's context length \(([0-9]+) tokens\)`)
 
-	msgID := resp.ID
-	if !strings.HasPrefix(msgID, "msg_") {
-		msgID = "msg_" + msgID
+func messagesErrorMessage(err error) string {
+	if upstream, ok := provider.AsUpstreamError(err); ok && upstream.Status == http.StatusBadRequest {
+		if sizes := messagesInputOverflow.FindStringSubmatch(upstream.Body); sizes != nil {
+			return fmt.Sprintf("Input is %s tokens, above the model context limit of %s tokens. Reduce message history or tool definitions. Lowering max_tokens cannot reduce the input.", sizes[1], sizes[2])
+		}
 	}
-
-	anthropicResp := gin.H{
-		"id":          msgID,
-		"type":        "message",
-		"role":        "assistant",
-		"model":       req.Model,
-		"content":     contentBlocks,
-		"stop_reason": stopReason,
-		"usage":       usagePayload,
-	}
-
-	// C-02: when the canonical response carries the prompt-cache write count (an
-	// Anthropic-shaped upstream translated into the canonical struct), pass it
-	// through so the cache-write premium is billed instead of the plain input
-	// rate. Upstreams that do not report it contribute zero.
-	cacheCreationTokens := 0
-	if resp.Usage != nil {
-		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
-	}
-	RecordUsage(c, AuditRecordParams{
-		SessionID:           sessionID,
-		ChatID:              resp.ID,
-		Channel:             resp.Channel,
-		Model:               req.Model,
-		PromptTokens:        inputTokens + cachedTokens + cacheCreationTokens,
-		CompletionTokens:    outputTokens,
-		CachedTokens:        cachedTokens,
-		CacheCreationTokens: cacheCreationTokens,
-		Duration:            time.Since(start),
-		StatusCode:          http.StatusOK,
-		UsageSource:         usageSource,
-	})
-
-	c.JSON(http.StatusOK, anthropicResp)
+	return sanitizeErrorMessage(err)
 }

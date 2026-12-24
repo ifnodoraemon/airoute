@@ -245,3 +245,12 @@ describe('WalletManagementView', () => {
     expect(screen.getByPlaceholderText(/Enter code CARD-/)).toBeInTheDocument();
   });
 });
+
+it('explains when a personal top-up cannot resolve an organization cap', async () => {
+  const adminFetch = vi.fn(async () => jsonResponse({ code: 0, data: {
+    username: 'alice', balance: 123, organization: { name: 'A', role: 'member', status: 'exhausted' },
+  } }));
+  setup({ adminFetch });
+  await screen.findByText(/个人充值无法解除限制/);
+  expect(screen.queryByText(/组织上限/)).toBeNull();
+});

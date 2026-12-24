@@ -46,54 +46,9 @@ type ChannelConfig struct {
 }
 
 // SupportsProtocol checks whether this channel supports the requested inbound/outbound protocol.
-// If Protocols is empty, all protocols are supported by default.
+// If Protocols is empty, non-retired protocols are supported by default.
 func (c *ChannelConfig) SupportsProtocol(proto string) bool {
-	if IsRetiredProtocol(proto) {
-		return false
-	}
-	if len(c.Protocols) == 0 {
-		return true
-	}
-	for _, p := range c.Protocols {
-		if p == "*" || p == proto {
-			return true
-		}
-		if (p == "chat" || p == "openai_chat") && (proto == "chat" || proto == "openai_chat") {
-			return true
-		}
-		if (p == "response" || p == "responses" || p == "openai_response" || p == "openai_responses") && (proto == "response" || proto == "responses" || proto == "openai_response" || proto == "openai_responses") {
-			return true
-		}
-		// Upstream chat providers can seamlessly adapt to openai_response
-		if (p == "chat" || p == "openai_chat") && (proto == "response" || proto == "responses" || proto == "openai_response" || proto == "openai_responses") {
-			return true
-		}
-		if (p == "messages" || p == "anthropic_messages") && (proto == "messages" || proto == "anthropic_messages") {
-			return true
-		}
-		if (p == "images" || p == "image_generation") && (proto == "images" || proto == "image_generation") {
-			return true
-		}
-		if (p == "audio" || p == "audio_speech" || p == "tts") && (proto == "audio" || proto == "audio_speech" || proto == "tts") {
-			return true
-		}
-		if (p == "audio" || p == "audio_transcription" || p == "stt") && (proto == "audio" || proto == "audio_transcription" || proto == "stt") {
-			return true
-		}
-		if (p == "videos" || p == "video_generation") && (proto == "videos" || proto == "video_generation") {
-			return true
-		}
-		if (p == "embeddings" || p == "embedding" || p == "openai_embeddings") && (proto == "embeddings" || proto == "embedding" || proto == "openai_embeddings") {
-			return true
-		}
-		if (p == "rerank" || p == "reranker" || p == "cohere_rerank") && (proto == "rerank" || proto == "reranker" || proto == "cohere_rerank") {
-			return true
-		}
-		if (p == "moderation" || p == "moderations") && (proto == "moderation" || proto == "moderations") {
-			return true
-		}
-	}
-	return false
+	return ResolveChannelCapabilities(c).SupportsIngress(proto)
 }
 
 // SupportsModel checks if this channel can service the requested model (supporting cascading models, wildcards, and prefix stripping).

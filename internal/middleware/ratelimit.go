@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -56,21 +57,24 @@ func (w *rpmWindow) allowAt(now time.Time) bool {
 		return true
 	}
 
-	// Evict admissions at or before now-window: ZREMRANGEBYSCORE key 0 clearBefore
-	// is inclusive, so the window is (now-window, now].
 	cutoff := now.Add(-rpmWindowSpan).UnixNano()
-	kept := w.hits[:0]
-	for _, ts := range w.hits {
-		if ts > cutoff {
-			kept = append(kept, ts)
-		}
+	evict := sort.Search(len(w.hits), func(i int) bool { return w.hits[i] > cutoff })
+	if evict > 0 {
+		w.hits = w.hits[evict:]
 	}
-	w.hits = kept
 
 	if len(w.hits) >= w.rpm {
 		return false
 	}
-	w.hits = append(w.hits, now.UnixNano())
+	ts := now.UnixNano()
+	if n := len(w.hits); n == 0 || ts >= w.hits[n-1] {
+		w.hits = append(w.hits, ts)
+	} else {
+		pos := sort.Search(n, func(i int) bool { return w.hits[i] > ts })
+		w.hits = append(w.hits, 0)
+		copy(w.hits[pos+1:], w.hits[pos:])
+		w.hits[pos] = ts
+	}
 	return true
 }
 
@@ -97,7 +101,7 @@ func (rl *RateLimiter) getBucket(key string, rpm int) *rpmWindow {
 		w.mu.Lock()
 		if w.rpm != rpm {
 			// A hot-updated limit starts a fresh window: keeping admissions counted
-			// against the old limit would make the new limit decision depend on the
+			// against the prior limit would distort enforcement of the new limit.
 			// old configuration. Operators expect a raised limit to apply now.
 			w.rpm = rpm
 			w.hits = nil

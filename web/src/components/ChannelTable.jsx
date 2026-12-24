@@ -13,11 +13,11 @@ export default function ChannelTable({
       <div className="overflow-x-auto w-full">
         <table className="w-full text-left border-collapse min-w-[380px]">
         <thead>
-          <tr className="border-b border-light bg-[#F7F7F5] dark:bg-[#191B1F]">
+          <tr className="border-b border-light bg-subtle/60">
             <th scope="col" className="ui-th w-10 px-2 text-center sm:px-4">
               <input
                 type="checkbox"
-                className="rounded border-[#E4E6E9] text-[#355CFF] focus:ring-[#355CFF] cursor-pointer"
+                className="rounded border-light text-brand-active focus:ring-brand cursor-pointer"
                 aria-label={isZh ? '全选当前列表' : 'Select all visible channels'}
                 checked={allVisibleSelected}
                 onChange={(e) => {
@@ -74,7 +74,7 @@ export default function ChannelTable({
                 <td className="ui-td w-10 px-2 text-center sm:px-4">
                   <input
                     type="checkbox"
-                    className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
+                    className="rounded border-light text-brand-active focus:ring-brand/30 cursor-pointer"
                     checked={selectedChannelIds.includes(ch.id)}
                     onChange={(e) => {
                       e.stopPropagation();
@@ -110,7 +110,7 @@ export default function ChannelTable({
                       <span className="truncate max-w-[220px]">{ch.base_url}</span>
                       <button
                         onClick={() => copyToClipboard(ch.base_url)}
-                        className="text-[#656B75] hover:text-[#355CFF] dark:text-[#A1A7B0] dark:hover:text-[#91A7FF] transition p-0.5 cursor-pointer"
+                        className="text-secondary hover:text-brand-active transition p-0.5 cursor-pointer"
                         title={isZh ? "复制 Base URL" : "Copy Base URL"}
                       >
                         <Copy className="w-3 h-3" />
@@ -195,7 +195,7 @@ export default function ChannelTable({
                       className="inline-flex items-center space-x-1.5 text-xs text-secondary hover:text-primary transition cursor-pointer"
                       title={isZh ? '点击切换启用状态' : 'Toggle enabled state'}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${ch.status === 'active' ? 'bg-emerald-500' : 'bg-[#E4E6E9] dark:bg-[#2C3038]'}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${ch.status === 'active' ? 'bg-emerald-500' : 'bg-secondary/40'}`} />
                       <span>{ch.status === 'active' ? (isZh ? '已启用' : 'Enabled') : (isZh ? '已停用' : 'Disabled')}</span>
                     </button>
                   </td>
@@ -239,9 +239,9 @@ export default function ChannelTable({
                       aria-label={isZh ? '连通性测试' : 'Ping test'}
                     >
                       {testingId === ch.id ? (
-                        <RefreshCw className="w-3 h-3 animate-spin text-[#656B75]" />
+                        <RefreshCw className="w-3 h-3 animate-spin text-secondary" />
                       ) : (
-                        <Play className="w-3 h-3 text-[#656B75]" />
+                        <Play className="w-3 h-3 text-secondary" />
                       )}
                       <span className="hidden sm:inline">Ping</span>
                     </button>
@@ -251,7 +251,7 @@ export default function ChannelTable({
                       title={isZh ? '编辑' : 'Edit'}
                       aria-label={isZh ? '编辑' : 'Edit'}
                     >
-                      <Edit3 className="w-3 h-3 text-[#656B75] sm:hidden" />
+                      <Edit3 className="w-3 h-3 text-secondary sm:hidden" />
                       <span className="hidden sm:inline">{isZh ? '编辑' : 'Edit'}</span>
                     </button>
                     <button

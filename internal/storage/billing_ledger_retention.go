@@ -11,10 +11,7 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
-// The settlement ledger used to only grow: audit rows have a retention policy
-// (usage_retention.go) but billing_settlements has none, so it accumulated every
-// charge forever, together with its indexes. This file adds an opt-in retention
-// policy for it.
+// Opt-in retention policy for billing_settlements (audit rows use usage_retention.go).
 //
 // The ledger is a financial document, so the policy is deliberately conservative:
 //
