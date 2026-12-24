@@ -202,7 +202,7 @@ func (a *ReasoningStreamAdapter) Flush(baseChunk *model.ChatCompletionChunk) []*
 	if len(c.Choices) == 0 {
 		// The last frame before [DONE] is usually a usage-only chunk
 		// (stream_options.include_usage) with an empty choices array. Indexing
-		// Choices[0] here used to panic inside the provider goroutine and take
+		// Guard against empty Choices to avoid panicking inside the provider goroutine.
 		// the whole process down. Rebuild a synthetic choice so the buffered
 		// tail is not silently dropped either.
 		c.Choices = []model.ChunkChoice{{Index: 0}}
@@ -243,9 +243,7 @@ type streamChunkSender func(*model.ChatCompletionChunk) bool
 //
 // Both OpenAI-compatible streaming paths use it (chat completions and the legacy
 // streaming adapter). Keeping one implementation is what makes the unary
-// and streaming rules identical: the text path used to emit its raw text without
-// any reasoning split, so the same upstream reported thinking tokens inline when
-// streamed and as reasoning_content when not (B-12).
+// and streaming reasoning extraction identical across both paths.
 type reasoningStreamPipeline struct {
 	adapter *ReasoningStreamAdapter
 	last    *model.ChatCompletionChunk

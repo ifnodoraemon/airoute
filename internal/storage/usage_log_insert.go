@@ -94,7 +94,7 @@ func (r *Repository) usageLogInsertArgs(rec *UsageLogRecord) []any {
 		rec.TraceID, rec.ChatID, rec.SessionID, rec.APIKey, rec.TenantID, rec.Model, rec.Channel,
 		rec.PromptTokens, rec.CompletionTokens, rec.CachedTokens, rec.TotalTokens, ToUnits(rec.Cost),
 		isOff, discount, rec.DurationMs, rec.TTFTMs, rec.StatusCode, normalizeUsageSource(rec.UsageSource),
-		truncateError(rec.ErrorMessage), encodePricingSnapshot(rec.PricingSnapshot), r.dialectTimePrecise(created),
+		truncateError(rec.ErrorMessage), encodeAuditPricing(rec), r.dialectTimePrecise(created),
 		rec.BillingID, encodeThinkingObservation(rec.Thinking), rec.ChannelTrail,
 	}
 }

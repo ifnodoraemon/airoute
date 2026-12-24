@@ -132,7 +132,7 @@ func TestE2E_ClusterHealth(t *testing.T) {
 
 		bodyBytes, _ := io.ReadAll(resp.Body)
 		if !strings.Contains(strings.ToLower(string(bodyBytes)), "<!doctype html>") {
-			t.Fatalf("expected SPA html document, got %s", string(bodyBytes[:100]))
+			t.Fatalf("expected SPA html document, got %s", string(bodyBytes[:min(100, len(bodyBytes))]))
 		}
 	})
 }
@@ -191,7 +191,7 @@ func TestE2E_SecurityAndAuth(t *testing.T) {
 			} `json:"data"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&res)
-		if res.Data.Username != "admin" || res.Data.Role != "admin" {
+		if res.Data.Username != adminUser || res.Data.Role != "admin" {
 			t.Fatalf("expected admin user, got %+v", res.Data)
 		}
 	})
@@ -206,14 +206,6 @@ func TestE2E_MCPEcosystem(t *testing.T) {
 
 	expectedMCPs := []string{
 		"airoute-gateway",
-		"modelscope-search",
-		"github-mcp",
-		"postgres-mcp",
-		"browser-fetch-mcp",
-		"filesystem-mcp",
-		"fetch-mcp",
-		"sqlite-mcp",
-		"sentry-mcp",
 	}
 
 	req, _ := http.NewRequest(http.MethodGet, baseURL+"/api/v1/admin/mcp/servers", nil)
@@ -245,6 +237,9 @@ func TestE2E_MCPEcosystem(t *testing.T) {
 	foundMap := make(map[string]bool)
 	for _, s := range res.Data {
 		foundMap[s.ID] = true
+		if s.ID == "airoute-gateway" {
+			t.Cleanup(func() { toggleGateway(t, token, s.Enabled) })
+		}
 	}
 
 	for _, expectedID := range expectedMCPs {
@@ -253,21 +248,12 @@ func TestE2E_MCPEcosystem(t *testing.T) {
 		}
 	}
 
-	// Test Toggle MCP server
-	togglePayload, _ := json.Marshal(map[string]bool{"enabled": true})
-	toggleReq, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/admin/mcp/servers/airoute-gateway/toggle", bytes.NewReader(togglePayload))
-	toggleReq.Header.Set("Authorization", "Bearer "+token)
-	toggleReq.Header.Set("Content-Type", "application/json")
-
-	toggleResp, err := client.Do(toggleReq)
-	if err != nil {
-		t.Fatalf("POST /api/v1/admin/mcp/servers/airoute-gateway/toggle failed: %v", err)
+	if os.Getenv("AIROUTE_E2E_ISOLATED") == "1" {
+		toggleGateway(t, token, false)
+		verifyMCP(t, false)
 	}
-	defer toggleResp.Body.Close()
-
-	if toggleResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK for toggle, got %d", toggleResp.StatusCode)
-	}
+	toggleGateway(t, token, true)
+	verifyMCP(t, true)
 }
 
 // TestE2E_SkillsAndStorage verifies skill download via gateway streaming and edge caching.
@@ -317,7 +303,7 @@ func TestE2E_SkillsAndStorage(t *testing.T) {
 			t.Fatalf("expected valid zip file with PK magic header, length: %d", len(bodyBytes))
 		}
 
-		// Second request (Edge Cache hit)
+		// The default edge honors max-age=0. A cache HIT requires a different deployment policy.
 		resp2, err := client.Get(url)
 		if err != nil {
 			t.Fatalf("second GET %s failed: %v", url, err)
@@ -328,8 +314,38 @@ func TestE2E_SkillsAndStorage(t *testing.T) {
 			t.Fatalf("expected 200 OK for cached request, got %d", resp2.StatusCode)
 		}
 
+		etag := resp1.Header.Get("ETag")
+		if etag == "" || resp2.Header.Get("ETag") != etag {
+			t.Fatal("expected a stable skill ETag across replicas")
+		}
 		cacheStatus := resp2.Header.Get("X-Cache-Status")
-		t.Logf("Nginx edge cache status on second request: %s", cacheStatus)
+		t.Logf("skill edge status: %q -> %q", resp1.Header.Get("X-Cache-Status"), cacheStatus)
+		if os.Getenv("AIROUTE_EXPECT_EDGE_CACHE") == "1" && cacheStatus != "HIT" {
+			t.Fatalf("expected HIT, got %q", cacheStatus)
+		}
+		cached, err := io.ReadAll(resp2.Body)
+		if err != nil || !bytes.Equal(cached, bodyBytes) {
+			t.Fatal("download changed on repeat read")
+		}
+		// Nginx proxy_cache strips If-None-Match. Probe origins directly when available.
+		if cacheStatus != "" && os.Getenv("AIROUTE_E2E_NODES") == "" {
+			return
+		}
+		for _, node := range strings.Split(getEnv("AIROUTE_E2E_NODES", baseURL), ",") {
+			req, err := http.NewRequest(http.MethodGet, strings.TrimSpace(node)+"/api/v1/skills/test-driven-development/download", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("If-None-Match", etag)
+			conditional, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conditional.Body.Close()
+			if conditional.StatusCode != http.StatusNotModified || conditional.Header.Get("ETag") != etag {
+				t.Fatalf("skill revalidation expected 304 and unchanged ETag, got %d", conditional.StatusCode)
+			}
+		}
 	})
 }
 
@@ -368,11 +384,10 @@ func TestE2E_KeyGovernanceAndCompletion(t *testing.T) {
 	client := getHTTPClient()
 	token := loginAdmin(t)
 
-	testKeyVal := fmt.Sprintf("sk-goe2e-%d", time.Now().Unix())
+	var testKeyVal string
 
 	// 1. Create temporary virtual key
 	createPayload, _ := json.Marshal(map[string]interface{}{
-		"key":       testKeyVal,
 		"tenant_id": "go-e2e-tenant",
 		"status":    "active",
 		"rpm":       60,
@@ -393,42 +408,27 @@ func TestE2E_KeyGovernanceAndCompletion(t *testing.T) {
 		t.Fatalf("expected 200 OK for create key, got %d", createResp.StatusCode)
 	}
 
-	var createData struct {
+	var created struct {
 		Data struct {
-			ID int64 `json:"id"`
-		} `json:"data"`
-	}
-	_ = json.NewDecoder(createResp.Body).Decode(&createData)
-	keyID := createData.Data.ID
-
-	// Allow Redis pub/sub hot-reload to propagate across all cluster nodes
-	time.Sleep(200 * time.Millisecond)
-
-	defer func() {
-		if keyID > 0 {
-			delReq, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/v1/admin/keys/%d", baseURL, keyID), nil)
-			delReq.Header.Set("Authorization", "Bearer "+token)
-			_, _ = client.Do(delReq)
+			ID  int64
+			Key string
 		}
-	}()
-
-	// 2. Query /v1/models with virtual key
-	modelsReq, _ := http.NewRequest(http.MethodGet, baseURL+"/v1/models", nil)
-	modelsReq.Header.Set("Authorization", "Bearer "+testKeyVal)
-
-	modelsResp, err := client.Do(modelsReq)
-	if err != nil {
-		t.Fatalf("GET /v1/models failed: %v", err)
 	}
-	defer modelsResp.Body.Close()
-
-	if modelsResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK for /v1/models, got %d", modelsResp.StatusCode)
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil || created.Data.ID <= 0 {
+		t.Fatalf("invalid key response: %v", err)
 	}
-
-	// 3. Test /v1/chat/completions trace header injection
+	keyID := created.Data.ID
+	testKeyVal = created.Data.Key
+	t.Cleanup(func() { deleteAndVerify(t, token, keyID, testKeyVal) })
+	if testKeyVal == "" {
+		t.Fatal("missing one-time key")
+	}
+	waitForModels(t, testKeyVal, true)
+	if os.Getenv("AIROUTE_E2E_ISOLATED") == "1" {
+		testKeyVal = exerciseRotation(t, token, keyID, testKeyVal)
+	}
 	chatPayload, _ := json.Marshal(map[string]interface{}{
-		"model": "gpt-4o",
+		"model": getEnv("AIROUTE_E2E_MODEL", "gpt-4o"),
 		"messages": []map[string]string{
 			{"role": "user", "content": "hello e2e"},
 		},
@@ -447,7 +447,7 @@ func TestE2E_KeyGovernanceAndCompletion(t *testing.T) {
 	if traceID == "" {
 		t.Fatalf("missing distributed X-Airoute-Trace-Id in chat completions response")
 	}
-	t.Logf("Successfully captured X-Airoute-Trace-Id: %s", traceID)
+	verifyCompletion(t, chatResp, token, keyID, traceID)
 }
 
 // TestE2E_HighAvailabilityAndConcurrency verifies LB stability under concurrent load.

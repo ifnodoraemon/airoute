@@ -57,7 +57,10 @@ func checkReservationHeadroom(ctx context.Context, tx *Tx, account billingAccoun
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_units), 0), COUNT(*) FROM billing_reservations WHERE user_id = ? AND id <> ?`, account.userID, rec.ID).Scan(&held, &count); err != nil {
 			return err
 		}
-		if rec.AmountUnits > account.balance || held > account.balance-rec.AmountUnits || (maxInflight > 0 && count >= int64(maxInflight)) {
+		if maxInflight > 0 && count >= int64(maxInflight) {
+			return ErrInflightLimit
+		}
+		if rec.AmountUnits > account.balance || held > account.balance-rec.AmountUnits {
 			return ErrWalletReserved
 		}
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/billing"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
@@ -25,7 +26,7 @@ func normalizeUnbillableCurrency(cost, savedCost float64, snapshot *storage.Usag
 
 // The wallet settles only CNY. Reject a legacy foreign rate before work starts.
 //
-// C-14: the gate covers every model settlement may price, not only the requested
+// The gate covers every model settlement may price, not only the requested
 // one. When a channel maps the alias to a served model that has its own rate card,
 // billing charges that rate card (see billingModelFor), so a non-CNY legacy row
 // there would sail past a requested-model-only check and only surface as a zeroed
@@ -37,7 +38,7 @@ func validateModelCurrency(c *gin.Context, modelName string) bool {
 	keyGroup := getKeyGroup(c)
 	for _, candidate := range currencyModelsForBilling(modelName, keyGroup) {
 		if err := storage.ValidatePriceCurrency(billing.GlobalEngine.GetPriceWithGroup(candidate, keyGroup)); err != nil {
-			RespondOpenAIError(c, http.StatusUnprocessableEntity, err.Error(), "invalid_request_error", "unsupported_pricing_currency")
+			middleware.WriteProtocolError(c, http.StatusUnprocessableEntity, err.Error(), "invalid_request_error", "unsupported_pricing_currency")
 			return false
 		}
 	}

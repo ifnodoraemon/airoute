@@ -19,9 +19,9 @@ var errStreamTruncated = errors.New("upstream closed the stream before it comple
 // The commit-time RecordSuccess is only valid as far as "this channel produced a
 // first token". A channel that then dies mid-stream ("connects, emits one token,
 // always truncates long output") is exactly the degradation the breaker exists
-// for, yet the old pipe only forwarded event.Err to the audit layer and never
+// for, so pipeStreamEvents reports post-commit event.Err to the breaker callback
 // wrote it back to the breaker, so such a channel stayed CLOSED forever while the
-// same behaviour tripped it in three unary attempts (B-02).
+// same behaviour trips it in three unary attempts.
 func (d *Dispatcher) recordStreamFailure(ctx context.Context, chName string, err error, attempt int) {
 	if err == nil {
 		return
@@ -126,11 +126,14 @@ func pipeStreamEvents(ctx context.Context, outChan chan<- *model.StreamEvent, pr
 }
 
 func streamEventHasContent(event *model.StreamEvent) bool {
-	if event != nil && event.NativeProtocol != "" {
+	if event == nil {
+		return false
+	}
+	if event.NativeProtocol != "" {
 		return event.NativeContent
 	}
-	if event == nil || event.Chunk == nil {
-		return event != nil && (event.NativeAnthropicType == "content_block_delta" || event.NativeAnthropicType == "content_block_start")
+	if event.Chunk == nil {
+		return false
 	}
 	for _, choice := range event.Chunk.Choices {
 		if choice.Delta.Content != "" || choice.Delta.ReasoningContent != "" || len(choice.Delta.ToolCalls) > 0 || len(choice.Delta.Extra["media"]) > 0 {

@@ -22,8 +22,7 @@ type StatsOverview struct {
 	PeakRPM           int64   `json:"peak_rpm"`    // Peak RPM in recent timeframe
 	PeakTPM           int64   `json:"peak_tpm"`    // Peak TPM in recent timeframe
 	// Status breakdown across ALL usage logs (not just the page the console
-	// happens to have loaded). The dashboard used to compute its SLA and error
-	// figures from the 50-row log page, which made them meaningless.
+	// happens to have loaded) so dashboard SLA and error figures reflect the full window.
 	ClientErrorRequests int64 `json:"client_error_requests"` // 4xx
 	ServerErrorRequests int64 `json:"server_error_requests"` // 5xx + other failures
 	SuccessRequests     int64 `json:"success_requests"`

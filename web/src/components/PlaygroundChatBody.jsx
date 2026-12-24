@@ -12,9 +12,9 @@ export default function PlaygroundChatBody({
     <div className="flex-1 flex flex-col min-h-0">
       {playMode === 'single' ? (
         /* Single Model Chat View */
-        <div className="flex-1 overflow-y-auto space-y-4 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40">
+        <div className="flex-1 overflow-y-auto space-y-4 p-4 rounded-xl border border-light bg-subtle/50">
           {messages.length === 0 && !playLoading && !playOutput && !playReasoningOutput && (
-            <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center py-16 text-slate-400 dark:text-slate-500">
+            <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center py-16 text-secondary">
               <MessageSquare className="w-10 h-10 mb-3 opacity-30 stroke-1" />
               <p className="text-xs font-medium">{isZh ? '输入提示词开始调试演练' : 'Enter a prompt to start testing'}</p>
               <p className="text-[11px] opacity-75 mt-1">{isZh ? '支持流式输出、思考内容与摘要显示与多模型竞技场对比' : 'Supports streaming responses, reasoning traces, and model arena'}</p>
@@ -33,8 +33,8 @@ export default function PlaygroundChatBody({
               <div
                 className={`max-w-[85%] rounded-2xl p-3.5 text-xs leading-relaxed ${
                   msg.role === 'user'
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 shadow-sm'
+                    ? 'bg-brand text-white'
+                    : 'bg-surface text-primary border border-light shadow-sm'
                 }`}
               >
                 <ThinkingStatus observation={msg.thinking} reasoning={msg.reasoning} lang={lang} />
@@ -63,9 +63,9 @@ export default function PlaygroundChatBody({
             <div className="flex flex-col items-start w-full">
               <div className="ui-meta font-mono mb-1 flex items-center space-x-1.5">
                 <span>{playModel} (Assistant)</span>
-                {playLoading && <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />}
+                {playLoading && <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand animate-pulse" />}
               </div>
-              <div className="max-w-[85%] w-full rounded-2xl p-3.5 text-xs bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 shadow-sm leading-relaxed">
+              <div className="max-w-[85%] w-full rounded-2xl p-3.5 text-xs bg-surface text-primary border border-light shadow-sm leading-relaxed">
                 <ThinkingStatus observation={playThinking} reasoning={playReasoningOutput} complete={!playLoading} lang={lang} />
                 {playReasoningOutput && (
                   <div className="mb-2.5 p-2.5 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 rounded-xl text-xs text-amber-950 dark:text-amber-200">
@@ -83,7 +83,7 @@ export default function PlaygroundChatBody({
                 ) : (
                   playLoading && !playReasoningOutput && (
                     <div className="flex items-center space-x-2 ui-meta py-1 font-mono">
-                      <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping" />
+                      <span className="w-2 h-2 rounded-full bg-brand animate-ping" />
                       <span>{isZh ? '正在思考与组织响应...' : 'Thinking and generating response...'}</span>
                     </div>
                   )
@@ -96,9 +96,9 @@ export default function PlaygroundChatBody({
         /* Side-by-Side Arena Split View */
         <div className="flex-1 grid grid-cols-2 gap-3 min-h-0">
           {/* Left Contender: Model A */}
-          <div className="flex flex-col rounded-xl border border-[#355CFF]/30 dark:border-[#355CFF]/40 bg-[#EEF2FF]/30 dark:bg-[#242D48]/20 p-3 overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#355CFF]/20 dark:border-[#355CFF]/30 text-xs">
-              <span className="font-bold text-[#355CFF] dark:text-[#91A7FF] font-mono">
+          <div className="flex flex-col rounded-xl border border-brand/30 bg-brand-selected/30 p-3 overflow-y-auto space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-brand/20 text-xs">
+              <span className="font-bold text-brand-active font-mono">
                 Model A: {playModel}
               </span>
               <div className="ui-meta font-mono space-x-2">
@@ -111,7 +111,7 @@ export default function PlaygroundChatBody({
                 {playReasoningOutput}
               </div>
             )}
-            <div className="text-xs text-[#202124] dark:text-[#F1F2F4] leading-relaxed">
+            <div className="text-xs text-primary leading-relaxed">
               {playOutput ? (
                 <MarkdownRenderer content={playOutput} lang={lang} />
               ) : (
@@ -123,9 +123,9 @@ export default function PlaygroundChatBody({
           </div>
 
           {/* Right Contender: Model B */}
-          <div className="flex flex-col rounded-xl border border-[#E4E6E9] dark:border-[#2C3038] bg-[#F0F1F2]/60 dark:bg-[#22252B]/40 p-3 overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E4E6E9] dark:border-[#2C3038] text-xs">
-              <span className="font-bold text-[#202124] dark:text-[#F1F2F4] font-mono">
+          <div className="flex flex-col rounded-xl border border-light bg-subtle/50 p-3 overflow-y-auto space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-light text-xs">
+              <span className="font-bold text-primary font-mono">
                 Model B: {arenaModelB}
               </span>
               <div className="ui-meta font-mono space-x-2">
@@ -142,7 +142,7 @@ export default function PlaygroundChatBody({
                 {arenaReasoningB}
               </div>
             )}
-            <div className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">
+            <div className="text-xs text-primary leading-relaxed">
               {arenaOutputB ? (
                 <MarkdownRenderer content={arenaOutputB} lang={lang} />
               ) : (
@@ -160,7 +160,7 @@ export default function PlaygroundChatBody({
         <div className="flex items-center space-x-2">
           <span className="font-mono">
             {isZh ? '预估输入 Tokens: ~' : 'Est. Prompt Tokens: ~'}
-            <span className="font-bold text-slate-700 dark:text-slate-300">
+            <span className="font-bold text-primary">
               {Math.max(0, Math.round((chatInput.length + (showSystemPrompt ? systemPrompt.length : 0)) / 3.2))}
             </span>
           </span>
@@ -172,7 +172,7 @@ export default function PlaygroundChatBody({
         </div>
         {offPeak ? (
           <div
-            className="flex items-center space-x-1 text-indigo-600 dark:text-indigo-400 font-medium"
+            className="flex items-center space-x-1 text-brand-active font-medium"
             title={isZh
               ? `模型 [${activeChatModel}] 配置了闲时折扣；是否生效取决于当前时刻与优惠时段设置。`
               : `Model [${activeChatModel}] has an off-peak discount; whether it applies now depends on the configured time windows.`}
@@ -185,7 +185,7 @@ export default function PlaygroundChatBody({
             </span>
           </div>
         ) : (
-          <div className="flex items-center space-x-1 text-slate-400 dark:text-slate-500 font-medium">
+          <div className="flex items-center space-x-1 text-secondary font-medium">
             <Clock className="w-3 h-3" />
             <span>{isZh ? '该模型未配置闲时折扣' : 'No off-peak discount configured'}</span>
           </div>
@@ -216,7 +216,7 @@ export default function PlaygroundChatBody({
           type="button"
           onClick={handleOptimizeChatInput}
           disabled={!chatInput.trim()}
-          className="ui-btn px-2.5 py-2.5 shrink-0 border border-purple-200 dark:border-purple-800/80 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/60"
+          className="ui-btn px-2.5 py-2.5 shrink-0 border border-brand/25 bg-brand-selected text-brand-active hover:opacity-85"
           title={isZh ? '使用 AI 将输入 Prompt 升格为专业技术规格' : 'AI Prompt Engineering Enhancement'}
         >
           <Sparkles className="w-4 h-4 text-amber-500" />

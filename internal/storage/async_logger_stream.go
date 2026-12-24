@@ -10,8 +10,7 @@ import (
 )
 
 // ensureLogConsumerGroup creates the audit-log consumer group, retrying with
-// backoff. It reports the last error instead of discarding it: a consumer without
-// its group can never read again, and that used to be completely silent.
+// backoff. It returns the last error because a consumer without its group cannot read.
 func (al *AsyncLogger) ensureLogConsumerGroup(ctx context.Context, client *distributed.Client) error {
 	var lastErr error
 	backoff := usageLogGroupEnsureBackoff

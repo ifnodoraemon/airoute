@@ -8,8 +8,8 @@ package router
 // data-plane helpers dial a channel directly instead, because they do not fit the
 // dispatch contract: /v1/messages/count_tokens is an Anthropic-wire-only auxiliary
 // endpoint (it is not billed, has no model fallback and no first-token window), and
-// admin probes are deliberately out-of-band. Those callers used to bypass the
-// breaker entirely (B-07): they hammered OPEN channels and never reported the
+// admin probes are deliberately out-of-band. Direct callers must consult the
+// breaker so they respect OPEN channels and report
 // outcome back, so a channel could only be healed or tripped by real traffic.
 //
 // These four methods are the minimal bridge for such callers. They are thin

@@ -6,9 +6,9 @@ export default function WalletRedemptionCards({
   return (
     <div className="space-y-6">
       <div className="ui-card p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#E4E6E9] dark:border-[#2C3038] pb-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-light pb-4">
           <div>
-            <h3 className="font-semibold text-sm text-[#202124] dark:text-[#F1F2F4]">{isZh ? '额度兑换卡批次管理' : 'Gift Cards Batch Management'}</h3>
+            <h3 className="font-semibold text-sm text-primary">{isZh ? '额度兑换卡批次管理' : 'Gift Cards Batch Management'}</h3>
             <p className="ui-meta mt-0.5">{isZh ? '生成、分发及注销平台额度礼品卡密' : 'Generate, distribute and manage platform gift card codes'}</p>
           </div>
           <div className="flex items-center space-x-2">
@@ -33,8 +33,8 @@ export default function WalletRedemptionCards({
         {redemptionsError && <div role="alert" className="ui-panel p-4 text-sm">{redemptionsError}</div>}
         {redemptions.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#202124] dark:text-[#F1F2F4]">
-              <thead className="bg-[#F0F1F2]/60 dark:bg-[#22252B]/60 text-[#656B75] dark:text-[#A1A7B0] text-xs font-semibold border-b border-[#E4E6E9] dark:border-[#2C3038]">
+            <table className="w-full text-left text-xs text-primary">
+              <thead className="bg-subtle/60 text-secondary text-xs font-semibold border-b border-light">
                 <tr>
                   <th className="ui-th">{isZh ? '兑换卡密 (Code)' : 'Card Code'}</th>
                   <th className="ui-th">{isZh ? '名称' : 'Name'}</th>
@@ -45,10 +45,10 @@ export default function WalletRedemptionCards({
                   <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E4E6E9] dark:divide-[#2C3038]">
+              <tbody className="divide-y divide-light">
                 {redemptions.map((r) => (
                   <tr key={r.id} className="ui-tr-hover">
-                    <td className="ui-td font-mono font-semibold text-[#355CFF] dark:text-[#91A7FF] flex items-center space-x-2">
+                    <td className="ui-td font-mono font-semibold text-brand-active flex items-center space-x-2">
                       <span>{r.code}</span>
                       <button
                         onClick={() => copyText(r.code, isZh ? '卡密' : 'Card Code')}
@@ -58,28 +58,28 @@ export default function WalletRedemptionCards({
                         <Copy className="w-3.5 h-3.5" />
                       </button>
                     </td>
-                    <td className="ui-td text-[#202124] dark:text-[#F1F2F4] font-medium">{r.name || (isZh ? '额度兑换卡' : 'Gift Card')}</td>
-                    <td className="ui-td font-semibold font-mono tabular-nums text-[#202124] dark:text-[#F1F2F4]">¥ {Number(r.amount).toFixed(2)}</td>
+                    <td className="ui-td text-primary font-medium">{r.name || (isZh ? '额度兑换卡' : 'Gift Card')}</td>
+                    <td className="ui-td font-semibold font-mono tabular-nums text-primary">¥ {Number(r.amount).toFixed(2)}</td>
                     <td className="ui-td">
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
                           r.status === 'active'
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                            : 'bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] border border-[#E4E6E9] dark:border-[#2C3038]'
+                            : 'bg-subtle text-secondary border border-light'
                         }`}
                       >
                         {r.status === 'active' ? (isZh ? '未使用 (可用)' : 'Unused (Available)') : (isZh ? '已兑换使用' : 'Redeemed')}
                       </span>
                     </td>
-                    <td className="ui-td font-medium text-[#202124] dark:text-[#F1F2F4]">{r.used_by || '-'}</td>
-                    <td className="ui-td text-[#656B75] dark:text-[#A1A7B0] font-mono text-xs">
+                    <td className="ui-td font-medium text-primary">{r.used_by || '-'}</td>
+                    <td className="ui-td text-secondary font-mono text-xs">
                       {r.used_at ? new Date(r.used_at).toLocaleString(isZh ? 'zh-CN' : 'en-US') : '-'}
                     </td>
                     <td className="ui-td text-right">
                       <button
                         onClick={() => handleDeleteRedemption(r.id)}
                         disabled={r.status !== 'active'}
-                        className="p-1.5 hover:bg-rose-500/10 rounded-lg text-[#656B75] dark:text-[#A1A7B0] hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="p-1.5 hover:bg-rose-500/10 rounded-lg text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         title={r.status === 'active' ? (isZh ? '删除兑换卡' : 'Delete card') : (isZh ? '已兑换记录保留用于核账' : 'Redeemed records are retained for reconciliation')}
                       >
                         <Trash2 className="w-4 h-4" />

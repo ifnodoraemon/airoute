@@ -26,9 +26,22 @@ function writeStored(key, value) {
   }
 }
 
+function readInitialTheme() {
+  const stored = readStored(THEME_KEY, '');
+  if (stored === 'dark' || stored === 'light') return stored;
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches) {
+      return 'dark';
+    }
+  } catch {
+    // Fallback to light when matchMedia is unavailable.
+  }
+  return 'light';
+}
+
 export function useUiPreferences({ translations }) {
   const [lang, setLang] = useState(() => readStored(LANG_KEY, 'zh'));
-  const [theme, setTheme] = useState(() => readStored(THEME_KEY, 'light'));
+  const [theme, setTheme] = useState(readInitialTheme);
 
   const t = translations[lang] || translations.zh;
   const isZh = lang === 'zh';
@@ -45,8 +58,8 @@ export function useUiPreferences({ translations }) {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  // Applies the theme class and the localised title together: they are set from the
-  // same two values, so one effect keeps them consistent.
+  // Applies the theme class, document lang, persisted preferences and localised
+  // title together so direct `setLang` callers (such as #/status) persist too.
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -56,7 +69,9 @@ export function useUiPreferences({ translations }) {
       root.classList.remove('dark');
       root.classList.add('light');
     }
+    root.lang = lang === 'zh' ? 'zh-CN' : 'en';
     writeStored(THEME_KEY, theme);
+    writeStored(LANG_KEY, lang);
     document.title = lang === 'zh' ? 'Airoute · AI路由器' : 'Airoute';
   }, [theme, lang]);
 

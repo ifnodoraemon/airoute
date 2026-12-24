@@ -33,10 +33,11 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 4, len(skills))
 
-	// 1.1 ModelScope-style MCP servers listing
+	// 1.1 Built-in MCP server listing (unsafe external seeds were retired)
 	mcpServers, err := repo.ListMCPServers()
 	assert.NoError(t, err)
-	assert.GreaterOrEqual(t, len(mcpServers), 6)
+	assert.Equal(t, 1, len(mcpServers))
+	assert.Equal(t, "airoute-gateway", mcpServers[0].ID)
 
 	// 1.2 Test MCP 2026-07-28 server/discover (Stateless Discovery RPC)
 	discRPCReq := map[string]interface{}{
@@ -52,7 +53,7 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	assert.Equal(t, http.StatusOK, wDiscRPC.Code)
 	assert.Equal(t, "2026-07-28", wDiscRPC.Header().Get("MCP-Protocol-Version"))
 	assert.Contains(t, wDiscRPC.Body.String(), "2026-07-28")
-	assert.Contains(t, wDiscRPC.Body.String(), "AI路由器")
+	assert.Contains(t, wDiscRPC.Body.String(), `"name":"Airoute"`)
 
 	// 2. Query MCP tools/list - active tools should be present
 	mcpReq := map[string]interface{}{
@@ -194,7 +195,7 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	assert.True(t, toolNameSet["read_query"])
 	assert.True(t, toolNameSet["sequentialthinking"])
 
-	// 4.2 Test airoute_recommend_model with task_type fallback argument
+	// 4.2 Verify fabricated tool airoute_recommend_model was removed
 	recCallReq := map[string]interface{}{
 		"jsonrpc": "2.0",
 		"id":      4,
@@ -211,7 +212,9 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	wRec := httptest.NewRecorder()
 	engine.ServeHTTP(wRec, reqRec)
 	assert.Equal(t, http.StatusOK, wRec.Code)
-	assert.Contains(t, wRec.Body.String(), "deepseek-chat")
+	assert.Contains(t, wRec.Body.String(), "Unknown tool")
+	assert.False(t, toolNameSet["airoute_recommend_model"])
+	assert.False(t, toolNameSet["airoute_deep_search"])
 
 	// 4.3 Test /api/v1/admin/mcp/toggle endpoint
 	adminToken, err := tokenForTestUser("admin", "admin", 24*time.Hour)

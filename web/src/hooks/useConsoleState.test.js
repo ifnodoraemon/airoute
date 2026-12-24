@@ -165,12 +165,25 @@ describe('useUiPreferences', () => {
   it('localises the document title', () => {
     const { result } = renderHook(() => useUiPreferences({ translations }));
     expect(document.title).toContain('AI路由器');
+    expect(document.documentElement.lang).toBe('zh-CN');
 
     act(() => {
       result.current.toggleLang();
     });
 
     expect(document.title).toBe('Airoute');
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('persists language changes triggered via setLang', () => {
+    const { result } = renderHook(() => useUiPreferences({ translations }));
+
+    act(() => {
+      result.current.setLang('en');
+    });
+
+    expect(localStorage.getItem('airoute_lang')).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
   });
 
   it('falls back to Chinese for an unknown language', () => {

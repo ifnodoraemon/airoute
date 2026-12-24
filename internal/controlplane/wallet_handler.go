@@ -74,6 +74,7 @@ func (h *AdminHandler) UpdateUserStatus(c *gin.Context) {
 
 // UpdateUserBalanceRequest defines balance adjustment payload.
 type UpdateUserBalanceRequest struct {
+	Reason  string   `json:"reason"`
 	Balance *float64 `json:"balance"` // exact balance
 	Delta   *float64 `json:"delta"`   // delta balance
 }
@@ -91,18 +92,22 @@ func (h *AdminHandler) UpdateUserBalance(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "error": "请提供调整额度参数 (balance 或 delta)"})
 		return
 	}
+	if len(req.Reason) > 600 {
+		c.JSON(400, gin.H{"error": "调整原因过长"})
+		return
+	}
 	if (req.Balance == nil) == (req.Delta == nil) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "error": "请提供且仅提供 balance 或 delta 其中一个参数"})
 		return
 	}
 
 	if req.Balance != nil {
-		if err := h.repo.SetUserBalance(targetUsername, *req.Balance); err != nil {
+		if err := h.repo.SetUserBalanceWithReason(targetUsername, *req.Balance, strings.TrimSpace(req.Reason)); err != nil {
 			respondUserUpdateError(c, err, "更新额度失败")
 			return
 		}
 	} else if req.Delta != nil {
-		if err := h.repo.UpdateUserBalance(targetUsername, *req.Delta); err != nil {
+		if err := h.repo.UpdateUserBalanceWithReason(targetUsername, *req.Delta, strings.TrimSpace(req.Reason)); err != nil {
 			respondUserUpdateError(c, err, "调整额度失败")
 			return
 		}
@@ -233,6 +238,11 @@ func (h *AdminHandler) GetUserWallet(c *gin.Context) {
 		return
 	}
 
+	organization, err := h.repo.OrganizationWallet(c.Request.Context(), user.ID)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询组织预算失败"})
+		return
+	}
 	orders, err := h.repo.ListRechargeOrders(user.Username)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询充值记录失败"})
@@ -247,14 +257,14 @@ func (h *AdminHandler) GetUserWallet(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"code": 0,
 		"data": gin.H{
-			"username":          user.Username,
-			"email":             user.Email,
-			"role":              user.Role,
-			"status":            user.Status,
-			"balance":           user.Balance,
-			"is_admin":          strings.EqualFold(user.Role, "admin"),
-			"group_name":        user.GroupName,
-			"orders":            orders,
+			"username":   user.Username,
+			"email":      user.Email,
+			"role":       user.Role,
+			"status":     user.Status,
+			"balance":    user.Balance,
+			"is_admin":   strings.EqualFold(user.Role, "admin"),
+			"group_name": user.GroupName,
+			"orders":     orders, "organization": organization,
 			"stripe_enabled":    paymentEnabled,
 			"stripe_min_amount": paymentConfig.MinAmount,
 		},

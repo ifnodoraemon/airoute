@@ -25,7 +25,11 @@ type thinkingProbeResponse struct {
 func buildThinkingProbeRequest(ch *model.ChannelConfig, name string, profile model.ThinkingProfile, control model.ThinkingControl) (string, []byte, error) {
 	limit := 128
 	if profile.Wire == "claude-budget" && control.Mode == "on" {
-		limit += profile.Budgets[profile.DefaultEffort]
+		effort := control.Effort
+		if effort == "" {
+			effort = profile.DefaultEffort
+		}
+		limit += profile.Budgets[effort]
 	}
 	raw, _ := json.Marshal(control)
 	req := &model.ChatCompletionRequest{Model: name, MaxTokens: &limit, Messages: []model.ChatMessage{{Role: "user", Content: "Calculate 17 times 23. Reply with the number only."}}, Extra: model.ExtraFields{"thinking_control": raw}}
@@ -74,30 +78,30 @@ func nativeThinkingProbe(protocol string, body map[string]any) *model.NativeRequ
 	return &model.NativeRequest{Protocol: protocol, Body: raw}
 }
 
-func invalidThinkingProbe(body []byte, profile model.ThinkingProfile, kind model.ProviderType) ([]byte, string) {
+func thinkingProbeWithEffort(body []byte, profile model.ThinkingProfile, kind model.ProviderType, effort string) ([]byte, string) {
 	var fields map[string]any
 	_ = json.Unmarshal(body, &fields)
 	parameter := "reasoning_effort"
 	switch profile.Wire {
 	case "claude-adaptive":
 		parameter = "effort"
-		fields["output_config"] = map[string]string{"effort": invalidProbeEffort}
+		fields["output_config"] = map[string]string{"effort": effort}
 	case "gemini-level", "gemini-summary":
 		parameter = "thinkingLevel"
 		if model.IsGeminiProvider(kind) {
-			fields["generationConfig"].(map[string]any)["thinkingConfig"] = map[string]string{"thinkingLevel": invalidProbeEffort}
+			fields["generationConfig"].(map[string]any)["thinkingConfig"] = map[string]string{"thinkingLevel": effort}
 		} else {
-			fields["extra_body"] = map[string]any{"google": map[string]any{"thinking_config": map[string]string{"thinking_level": invalidProbeEffort}}}
+			fields["extra_body"] = map[string]any{"google": map[string]any{"thinking_config": map[string]string{"thinking_level": effort}}}
 			parameter = "thinking_level"
 		}
 	case "deepseek-template":
-		fields["chat_template_kwargs"].(map[string]any)["reasoning_effort"] = invalidProbeEffort
+		fields["chat_template_kwargs"].(map[string]any)["reasoning_effort"] = effort
 	default:
 		if reasoning, ok := fields["reasoning"].(map[string]any); ok {
-			reasoning["effort"] = invalidProbeEffort
+			reasoning["effort"] = effort
 			parameter = "effort"
 		} else {
-			fields[parameter] = invalidProbeEffort
+			fields[parameter] = effort
 		}
 	}
 	raw, _ := json.Marshal(fields)

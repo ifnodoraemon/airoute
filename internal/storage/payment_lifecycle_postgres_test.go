@@ -3,8 +3,10 @@
 package storage
 
 import (
+	"fmt"
 	"github.com/stretchr/testify/require"
 	"testing"
+	"time"
 )
 
 func TestPostgresPaymentLifecycle(t *testing.T) {
@@ -12,4 +14,6 @@ func TestPostgresPaymentLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	paymentStorageSuite(t, db)
+	checkPaymentQueues(t, db, fmt.Sprintf("queue-%d", time.Now().UnixNano()))
+	testKeyRotation(t, NewRepository(db), NewBillingID())
 }

@@ -47,7 +47,7 @@ func resolveChatUsage(req *model.ChatCompletionRequest, resp *model.ChatCompleti
 // the upstream returned no usage. String inputs are measured by length; token-id
 // arrays are already token counts.
 //
-// C-04: the estimate goes through the per-model calibrator like every chat
+// The estimate goes through the per-model calibrator like every chat
 // estimate does, and a real upstream count feeds the calibrator instead of only
 // being billed. Before this the two modality estimators were the only prompt
 // estimates in the gateway that ignored the learned tokenizer ratio, so the same
@@ -80,7 +80,7 @@ func resolveEmbeddingTokens(req *model.EmbeddingRequest, usage model.EmbeddingUs
 // resolveRerankTokens approximates prompt tokens for a rerank request (query plus
 // every candidate document) when the upstream returned no usage.
 //
-// C-04: same calibration contract as embedding and chat — estimate, learn from a
+// Same calibration contract as embedding and chat — estimate, learn from a
 // real upstream count, otherwise apply the learned ratio.
 func resolveRerankTokens(req *model.RerankRequest, usage model.RerankUsage) (int, string) {
 	if req == nil {

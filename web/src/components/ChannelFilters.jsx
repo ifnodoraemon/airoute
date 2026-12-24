@@ -9,7 +9,7 @@ export default function ChannelFilters({
     <div className="flex flex-col gap-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[180px] max-w-sm">
-          <Search className="w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] absolute left-3 top-2.5" />
+          <Search className="w-3.5 h-3.5 text-secondary absolute left-3 top-2.5" />
           <input
             type="text"
             value={searchQuery}
@@ -35,8 +35,8 @@ export default function ChannelFilters({
         </select>
 
         {/* Enablement filter: only on/off, says nothing about health. */}
-        <div className="inline-flex items-center bg-[#F0F1F2] dark:bg-[#22252B] p-0.5 rounded-lg border border-[#E4E6E9] dark:border-[#2C3038]">
-          <span className="hidden sm:inline px-1.5 text-xs text-[#656B75] dark:text-[#A1A7B0]">
+        <div className="inline-flex items-center bg-subtle p-0.5 rounded-lg border border-light">
+          <span className="hidden sm:inline px-1.5 text-xs text-secondary">
             {isZh ? '启用' : 'Enabled'}
           </span>
           <button type="button" onClick={() => setFilters({ status: 'all' })} className={statusChipClass('all')}>
@@ -52,7 +52,7 @@ export default function ChannelFilters({
 
         {/* Health filter: breaker state + last probe result, counted honestly. */}
         <label className="inline-flex items-center gap-1.5">
-          <span className="text-xs text-[#656B75] dark:text-[#A1A7B0]">{isZh ? '健康' : 'Health'}</span>
+          <span className="text-xs text-secondary">{isZh ? '健康' : 'Health'}</span>
           <select
             value={healthFilter}
             onChange={(e) => setFilters({ health: e.target.value })}

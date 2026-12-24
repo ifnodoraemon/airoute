@@ -2,6 +2,7 @@
 // Zero hardcoded host, ports, or protocols.
 
 let _publicGatewayUrl = '';
+let _publicGatewayModels = [];
 
 /**
  * Update the public gateway URL dynamically (e.g. from /api/v1/public/status or server settings).
@@ -10,6 +11,27 @@ export function setPublicGatewayUrl(url) {
   if (url && typeof url === 'string') {
     _publicGatewayUrl = url.trim().replace(/\/+$/, '');
   }
+}
+
+/**
+ * Cache the sanitized public model catalog returned by /api/v1/public/status.
+ */
+export function setPublicGatewayModels(models) {
+  if (!Array.isArray(models)) {
+    _publicGatewayModels = [];
+    return;
+  }
+  _publicGatewayModels = models
+    .filter((item) => item && typeof item.model === 'string' && item.model.trim() !== '')
+    .map((item) => ({
+      model: item.model.trim(),
+      modality: typeof item.modality === 'string' ? item.modality.trim().toLowerCase() : 'chat',
+      status: typeof item.status === 'string' ? item.status.trim().toLowerCase() : 'operational',
+    }));
+}
+
+export function getPublicGatewayModels() {
+  return _publicGatewayModels;
 }
 
 /**

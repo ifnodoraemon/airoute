@@ -10,17 +10,18 @@ import (
 
 // UserRecord represents an administrator, operator, or standard user account.
 type UserRecord struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	Role         string    `json:"role"`          // "admin" or "user"
-	Status       string    `json:"status"`        // "active" or "locked"
-	Balance      float64   `json:"balance"`       // Wallet balance in CNY (derived for API display)
-	BalanceUnits int64     `json:"balance_units"` // Wallet balance in 1e-9 CNY (authoritative integer ledger)
-	GroupName    string    `json:"group_name"`    // "default", "vip", "enterprise"
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	EmailVerifiedOnSignup bool      `json:"-"`
+	ID                    int64     `json:"id"`
+	Username              string    `json:"username"`
+	Email                 string    `json:"email"`
+	PasswordHash          string    `json:"-"`
+	Role                  string    `json:"role"`          // "admin" or "user"
+	Status                string    `json:"status"`        // "active" or "locked"
+	Balance               float64   `json:"balance"`       // Wallet balance in CNY (derived for API display)
+	BalanceUnits          int64     `json:"balance_units"` // Wallet balance in 1e-9 CNY (authoritative integer ledger)
+	GroupName             string    `json:"group_name"`    // "default", "vip", "enterprise"
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // resolveBalanceUnits derives the public balance from the integer ledger.
@@ -38,7 +39,7 @@ func (u *UserRecord) resolveBalanceUnits() {
 // everywhere else: the login throttle lower-cases the username before building
 // its lockout bucket (controlplane.login_guard), and allowing "Admin" and "admin"
 // to be two accounts let an attacker own the case variant of a victim's name and
-// reset the victim's failure counter by logging in (BUG-CP-02). Migration 44
+// reset the victim's failure counter by logging in. Migration 44
 // enforces the same rule as a unique index on LOWER(username); ORDER BY id keeps
 // the result deterministic on databases where that index is still deferred
 // because duplicate rows exist.

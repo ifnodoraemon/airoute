@@ -131,8 +131,7 @@ func (r *Repository) SetModelFallbacks(fallbacks map[string]string) error {
 // ListModelPrices returns all configured model pricing rates.
 //
 // It reads through Reader(): the billing engine reloads this list on cache misses,
-// and on SQLite it used to queue behind the single settlement writer (one slow
-// flush delayed every price lookup on the request path).
+// avoiding contention with the single SQLite settlement writer.
 func (r *Repository) ListModelPrices() ([]*ModelPriceRecord, error) {
 	rows, err := r.db.Reader().Query(r.db.Rebind(`SELECT ` + modelPriceColumns + ` FROM model_prices ORDER BY id ASC`))
 	if err != nil {
@@ -194,8 +193,7 @@ func normalizeModelPrice(rec *ModelPriceRecord) {
 	}
 	// Never synthesise an off-peak slot list here.
 	//
-	// This used to write [{"start":"00:00","end":"08:30","discount":0.5}] whenever
-	// a row enabled off-peak without explicit slots. billing.CustomOffPeakStrategy
+	// billing.CustomOffPeakStrategy
 	// evaluates the legacy single window (off_peak_start/off_peak_end) only when
 	// the slot list is EMPTY, so the synthetic slot silently replaced the
 	// operator's window: a configured 22:00-06:00 @0.25 window charged full price
@@ -208,7 +206,7 @@ func normalizeModelPrice(rec *ModelPriceRecord) {
 		rec.OffPeakEnd = "08:30"
 	}
 	if rec.OffPeakDiscount <= 0 || rec.OffPeakDiscount > 1.0 {
-		// 0 (or an unset field) means "no discount". It used to become 0.5, so a
+		// 0 (or an unset field) means "no discount" rather than defaulting to 0.5, so a
 		// rule the operator created without a coefficient silently billed half
 		// price. An out-of-range factor is clamped to full price for the same
 		// reason: never invent a discount.

@@ -127,6 +127,10 @@ export default function useWalletData({
         const data = await res.json();
         if (cancelled) return;
         if (res.ok && data.code === 0 && data.data) {
+          if (['local', 'delayed'].includes(data.verification)) {
+            setCheckoutMessage(isZh ? '支付核验暂不可用，当前为本地记录。请稍后查单，避免重复支付。' : 'Verification unavailable. Showing local records. Check later before paying again.');
+            return;
+          }
           const status = data.data.status;
           const terminal = ['paid', 'expired', 'failed', 'refunded', 'partially_refunded', 'refund_pending', 'disputed'].includes(status);
           if (status === 'paid') {
@@ -143,11 +147,7 @@ export default function useWalletData({
             await fetchWallet();
           }
           if (terminal) {
-            clearCheckoutIntent(checkoutReturn.order);
-            const url = new URL(window.location.href);
-            url.searchParams.delete('recharge');
-            url.searchParams.delete('order_no');
-            window.history.replaceState(window.history.state, '', url);
+            finishCheckout(checkoutReturn.order, clearCheckoutIntent);
             return;
           }
         } else if (res.status === 404 || res.status === 401 || res.status === 403) {
@@ -182,4 +182,12 @@ export default function useWalletData({
   return {
     fetchRedemptions, fetchWallet
   };
+}
+
+function finishCheckout(order, clearCheckoutIntent) {
+  clearCheckoutIntent(order);
+  const url = new URL(window.location.href);
+  url.searchParams.delete('recharge');
+  url.searchParams.delete('order_no');
+  window.history.replaceState(null, '', url);
 }

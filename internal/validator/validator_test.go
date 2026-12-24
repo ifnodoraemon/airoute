@@ -5,7 +5,6 @@ import (
 
 	"github.com/ifnodoraemon/airoute/internal/config"
 	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
 func TestOpenAIValidation_Strict(t *testing.T) {
@@ -157,10 +156,10 @@ func TestAnthropicValidation_Lenient(t *testing.T) {
 
 func TestGeminiValidation_Strict(t *testing.T) {
 	// 1. Role 'assistant' instead of 'model'
-	req := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
-			{Role: "user", Parts: []provider.GeminiPart{{Text: "Hi"}}},
-			{Role: "assistant", Parts: []provider.GeminiPart{{Text: "Hello"}}},
+	req := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
+			{Role: "user", Parts: []model.GeminiPart{{Text: "Hi"}}},
+			{Role: "assistant", Parts: []model.GeminiPart{{Text: "Hello"}}},
 		},
 	}
 	res := ValidateGemini(req, nil, LevelStrict)
@@ -169,9 +168,9 @@ func TestGeminiValidation_Strict(t *testing.T) {
 	}
 
 	// 2. Empty parts
-	req2 := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
-			{Role: "user", Parts: []provider.GeminiPart{}},
+	req2 := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
+			{Role: "user", Parts: []model.GeminiPart{}},
 		},
 	}
 	res2 := ValidateGemini(req2, nil, LevelStrict)
@@ -182,14 +181,14 @@ func TestGeminiValidation_Strict(t *testing.T) {
 
 func TestGeminiValidation_Lenient(t *testing.T) {
 	tempOOB := 2.5
-	req := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
-			{Role: "system", Parts: []provider.GeminiPart{{Text: "System Instruction"}}},
-			{Role: "user", Parts: []provider.GeminiPart{{Text: "Part 1"}}},
-			{Role: "user", Parts: []provider.GeminiPart{{Text: "Part 2"}}},
-			{Role: "assistant", Parts: []provider.GeminiPart{{Text: "Reply"}}},
+	req := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
+			{Role: "system", Parts: []model.GeminiPart{{Text: "System Instruction"}}},
+			{Role: "user", Parts: []model.GeminiPart{{Text: "Part 1"}}},
+			{Role: "user", Parts: []model.GeminiPart{{Text: "Part 2"}}},
+			{Role: "assistant", Parts: []model.GeminiPart{{Text: "Reply"}}},
 		},
-		GenerationConfig: &provider.GeminiGenerationConfig{
+		GenerationConfig: &model.GeminiGenerationConfig{
 			Temperature: &tempOOB,
 		},
 	}
@@ -263,18 +262,18 @@ func TestGeminiValidation_DisallowsTemperature(t *testing.T) {
 		DisallowTemperature: true,
 	}
 	custom := 0.7
-	req := &provider.GeminiRequest{
-		Contents:         []provider.GeminiContent{{Role: "user", Parts: []provider.GeminiPart{{Text: "Hi"}}}},
-		GenerationConfig: &provider.GeminiGenerationConfig{Temperature: &custom},
+	req := &model.GeminiRequest{
+		Contents:         []model.GeminiContent{{Role: "user", Parts: []model.GeminiPart{{Text: "Hi"}}}},
+		GenerationConfig: &model.GeminiGenerationConfig{Temperature: &custom},
 	}
 	res := ValidateGemini(req, rule, LevelStrict)
 	if res.Valid || res.Error == nil || res.Error.Field != "generationConfig.temperature" {
 		t.Fatalf("expected a generationConfig.temperature rejection, got %+v", res)
 	}
 
-	lenient := &provider.GeminiRequest{
-		Contents:         []provider.GeminiContent{{Role: "user", Parts: []provider.GeminiPart{{Text: "Hi"}}}},
-		GenerationConfig: &provider.GeminiGenerationConfig{Temperature: &custom},
+	lenient := &model.GeminiRequest{
+		Contents:         []model.GeminiContent{{Role: "user", Parts: []model.GeminiPart{{Text: "Hi"}}}},
+		GenerationConfig: &model.GeminiGenerationConfig{Temperature: &custom},
 	}
 	resLenient := ValidateGemini(lenient, rule, LevelLenient)
 	if !resLenient.Valid {

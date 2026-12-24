@@ -5,68 +5,59 @@ export default function DashboardHeader({
   refreshing, setShowChannelModal
 }) {
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-4 @container">
       <div>
         <h2 className="ui-page-title">
           {isZh ? '运营总览' : 'Dashboard'}
         </h2>
-        <p className="ui-page-subtitle mt-1">
-          {isZh
-            ? '并发、首字延迟、模态分布与缓存节省'
-            : 'Concurrency, TTFT, modality mix and cache savings'}
-        </p>
+        {lastRefreshed && (
+          <span
+            className="mt-1 block ui-meta font-mono tabular-nums"
+            title={isZh ? '最近一次手动刷新的时间' : 'Time of the last manual refresh'}
+          >
+            {isZh ? '更新于 ' : 'Updated '}
+            {lastRefreshed.toLocaleTimeString([], { hour12: false })}
+          </span>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 @xl:flex @xl:flex-wrap gap-2 w-full @xl:w-auto [&>button]:px-2 @xl:[&>button]:px-4 [&>button]:min-h-9">
         {onOpenTopology && (
-          <button
+          <button type="button"
             onClick={onOpenTopology}
             className="ui-btn-secondary"
             title={isZh ? '打开全链路动态路由与容灾演练' : 'Open visual routing & failover topology'}
           >
-            <Layers className="w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0]" />
-            <span>{isZh ? '运行时容灾拓扑' : 'Live Routing Topology'}</span>
+            <Layers className="w-3.5 h-3.5 text-secondary" />
+            <span>{isZh ? '容灾拓扑' : 'Topology'}</span>
           </button>
         )}
 
-        {/* The executive report was written but never reachable: no button called
-            it, so the generator and its copied-state indicator were both dead. */}
-        <button
+        <button type="button"
           onClick={handleExportExecutiveReport}
           className="ui-btn-secondary"
           title={isZh ? '复制一份包含 KPI、SLA 与建议的 Markdown 运营报告' : 'Copy a Markdown operations report with KPIs, SLA and recommendations'}
         >
-          <FileText className="w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0]" />
+          <FileText className="w-3.5 h-3.5 text-secondary" />
           <span>
             {copiedReport
               ? (isZh ? '已复制报告' : 'Report copied')
-              : (isZh ? '导出运营报告' : 'Export Report')}
+              : (isZh ? '复制运营报告' : 'Copy Report')}
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="ui-btn-secondary"
-            title={isZh ? '重新拉取统计、渠道与日志数据' : 'Re-fetch stats, channels and logs'}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? (isZh ? '刷新中…' : 'Refreshing…') : (isZh ? '刷新' : 'Refresh')}</span>
-          </button>
-          {lastRefreshed && (
-            <span
-              className="ui-meta font-mono tabular-nums"
-              title={isZh ? '最近一次手动刷新的时间' : 'Time of the last manual refresh'}
-            >
-              {isZh ? '更新于 ' : 'Updated '}
-              {lastRefreshed.toLocaleTimeString([], { hour12: false })}
-            </span>
-          )}
-        </div>
+        <button type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="ui-btn-secondary"
+          title={isZh ? '重新拉取统计、渠道与日志数据' : 'Re-fetch stats, channels and logs'}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-secondary ${refreshing ? 'animate-spin' : ''}`} />
+          <span>{refreshing ? (isZh ? '刷新中…' : 'Refreshing…') : (isZh ? '刷新' : 'Refresh')}</span>
+        </button>
 
         {adminUser?.role === 'admin' && setShowChannelModal && (
-          <button
+          <button type="button"
             onClick={() => setShowChannelModal(true)}
             className="ui-btn-primary"
           >

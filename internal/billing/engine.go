@@ -83,6 +83,7 @@ func (e *BillingEngine) ReloadPrices() error {
 	if e.repo == nil {
 		return nil
 	}
+	e.repo.RefreshPurchaseQuotes()
 	list, err := e.repo.ListModelPrices()
 	if err != nil {
 		return err
@@ -100,37 +101,7 @@ func (e *BillingEngine) ReloadPrices() error {
 		}
 	}
 
-	// Build a deterministic wildcard index: most specific pattern first. Any
-	// pattern containing "*" is a wildcard rule - trailing only ("gpt-4o-*") used
-	// to be the sole supported form, which made "*o1" and "gpt-4o*mini" savable but
-	// permanently unmatched.
-	wildcards := make([]wildcardRule, 0)
-	for _, rec := range list {
-		grp := strings.ToLower(strings.TrimSpace(rec.GroupName))
-		if grp == "" {
-			grp = "default"
-		}
-		pattern := strings.ToLower(strings.TrimSpace(rec.Model))
-		if strings.Contains(pattern, "*") {
-			wildcards = append(wildcards, wildcardRule{
-				group:   grp,
-				pattern: pattern,
-				price:   rec,
-			})
-		}
-	}
-	sort.SliceStable(wildcards, func(i, j int) bool {
-		literalI, starsI := patternSpecificity(wildcards[i].pattern)
-		literalJ, starsJ := patternSpecificity(wildcards[j].pattern)
-		if literalI != literalJ {
-			return literalI > literalJ
-		}
-		if starsI != starsJ {
-			return starsI < starsJ
-		}
-		return wildcards[i].pattern < wildcards[j].pattern
-	})
-
+	wildcards := buildWildcardIndex(list)
 	multipliers := map[string]float64{"default": 1.0, "vip": 0.8, "enterprise": 1.5}
 	if e.repo != nil {
 		raw := e.repo.GetSetting("billing_group_multipliers", "")
@@ -268,4 +239,39 @@ func (e *BillingEngine) ResolvePriceSource(modelName, groupName string) string {
 	}
 	_, source := e.resolvePriceWithSource(modelName, groupName)
 	return source
+}
+
+func buildWildcardIndex(list []*storage.ModelPriceRecord) []wildcardRule {
+	// Build a deterministic wildcard index: most specific pattern first. Any
+	// pattern containing "*" is a wildcard rule - trailing only ("gpt-4o-*") used
+	// to be the sole supported form, which made "*o1" and "gpt-4o*mini" savable but
+	// permanently unmatched.
+	wildcards := make([]wildcardRule, 0)
+	for _, rec := range list {
+		grp := strings.ToLower(strings.TrimSpace(rec.GroupName))
+		if grp == "" {
+			grp = "default"
+		}
+		pattern := strings.ToLower(strings.TrimSpace(rec.Model))
+		if strings.Contains(pattern, "*") {
+			wildcards = append(wildcards, wildcardRule{
+				group:   grp,
+				pattern: pattern,
+				price:   rec,
+			})
+		}
+	}
+	sort.SliceStable(wildcards, func(i, j int) bool {
+		literalI, starsI := patternSpecificity(wildcards[i].pattern)
+		literalJ, starsJ := patternSpecificity(wildcards[j].pattern)
+		if literalI != literalJ {
+			return literalI > literalJ
+		}
+		if starsI != starsJ {
+			return starsI < starsJ
+		}
+		return wildcards[i].pattern < wildcards[j].pattern
+	})
+
+	return wildcards
 }

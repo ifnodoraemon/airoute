@@ -103,11 +103,7 @@ func (p *DownstreamProber) Probe(ctx context.Context, req *ProbeRequest) (result
 
 	// If every catalogue probe failed, the host may still be reachable — a proxy
 	// that requires a credential answers 401/404/405 to all of them. Confirm that
-	// with one request to the service root before reporting anything: the old code
-	// returned a best-effort success-looking result unconditionally, so an offline
-	// proxy (DNS failure, connection refused, timeout) also produced a result the
-	// console treated as a usable channel. A host that never answered now fails
-	// the probe, which the handler renders as 400.
+	// with one request to the service root; unreachable hosts fail the probe with HTTP 400.
 	reachStatus, reachErr := p.probeReachability(ctx, baseURL)
 	if reachErr != nil {
 		return nil, fmt.Errorf("无法连接下游服务 %s: %w", baseURL, reachErr)

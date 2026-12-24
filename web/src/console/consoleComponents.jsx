@@ -71,7 +71,7 @@ export const AiCopilot = lazy(() => import('../components/AiCopilot'));
 export function ViewLoader({ lang = 'zh' }) {
   const t = translations[lang] || translations.zh;
   return (
-    <div className="flex flex-col items-center justify-center p-16 text-[#656B75] dark:text-[#A1A7B0]">
+    <div className="flex flex-col items-center justify-center p-16 text-secondary">
       <div className="w-7 h-7 border-2 border-[#355CFF] border-t-transparent rounded-full animate-spin mb-3"></div>
       <span className="text-xs font-medium tracking-wide">{t.loadingModule}</span>
     </div>

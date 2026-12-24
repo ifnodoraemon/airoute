@@ -42,6 +42,7 @@ type usageSpill struct {
 	maxBytes int64
 	path     string // this process's spill file
 	mu       sync.Mutex
+	claimSeq uint64
 }
 
 // newUsageSpill resolves the spill location from the environment.

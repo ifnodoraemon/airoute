@@ -9,12 +9,12 @@ export default function PricingRateTable({
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs border-collapse">
         <thead>
-          <tr className="border-b border-[#E4E6E9] dark:border-[#2C3038] text-[#656B75] dark:text-[#A1A7B0] font-medium bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
+          <tr className="border-b border-light text-secondary font-medium bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
             {isAdmin && (
               <th className="ui-th w-10 text-center">
                 <input
                   type="checkbox"
-                  className="rounded border-[#E4E6E9] dark:border-[#2C3038] text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
+                  className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
                   checked={filteredPrices.length > 0 && selectedKeys.length === filteredPrices.length}
                   onChange={(e) => {
                     if (e.target.checked) {
@@ -36,7 +36,7 @@ export default function PricingRateTable({
             {isAdmin && <th className="ui-th text-right">{isZh ? '操作' : 'Actions'}</th>}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E4E6E9]/60 dark:divide-[#2C3038]/60 text-[#202124] dark:text-[#F1F2F4]">
+        <tbody className="divide-y divide-light/60 text-primary">
           {filteredPrices.map((p) => {
             const itemKey = `${p.group_name || 'default'}::${p.model}`;
             const isOff = p.is_currently_off_peak;
@@ -71,7 +71,7 @@ export default function PricingRateTable({
                   <td className="ui-td text-center" onClick={(e) => e.stopPropagation()}>
                     <input
                       type="checkbox"
-                      className="rounded border-[#E4E6E9] dark:border-[#2C3038] text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
+                      className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
                       checked={selectedKeys.includes(itemKey)}
                       onChange={(e) => {
                         e.stopPropagation();
@@ -84,7 +84,7 @@ export default function PricingRateTable({
                     />
                   </td>
                 )}
-                <td className="ui-td font-mono font-bold text-[#202124] dark:text-[#F1F2F4]">
+                <td className="ui-td font-mono font-bold text-primary">
                   <div className="flex items-center space-x-2">
                     <span>{p.model}</span>
                     {p.model !== '*' && (
@@ -133,7 +133,7 @@ export default function PricingRateTable({
                   <div>
                     {currencySym}{Number(p.cache_read_price || 0).toFixed(2)}
                     {p.prompt_price > 0 && (
-                      <span className="text-xs text-[#656B75] dark:text-[#A1A7B0] ml-1">
+                      <span className="text-xs text-secondary ml-1">
                         ({Math.round(((p.prompt_price - p.cache_read_price) / p.prompt_price) * 100)}% {isZh ? '节省' : 'Saved'})
                       </span>
                     )}
@@ -150,9 +150,9 @@ export default function PricingRateTable({
                           return (
                             <span
                               key={sIdx}
-                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-[#EEF2FF] dark:bg-[#242D48] border border-[#355CFF]/20 text-[#355CFF] dark:text-[#91A7FF] text-xs font-semibold"
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-brand-selected border border-[#355CFF]/20 text-brand-active text-xs font-semibold"
                             >
-                              <Moon className="w-3 h-3 text-[#355CFF] dark:text-[#91A7FF]" />
+                              <Moon className="w-3 h-3 text-brand-active" />
                               <span>
                                 {slot.name ? `${slot.name}: ` : ''}
                                 {daysStr ? `${daysStr} ` : ''}
@@ -164,13 +164,13 @@ export default function PricingRateTable({
                       </div>
                       {p.weekend_all_day && (
                         <div className="ui-meta flex items-center space-x-1">
-                          <Calendar className="w-3 h-3 text-[#656B75] dark:text-[#A1A7B0]" />
+                          <Calendar className="w-3 h-3 text-secondary" />
                           <span>{isZh ? '周六日全天享受优惠' : 'Weekend all-day discount active'}</span>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <span className="text-[#656B75] dark:text-[#A1A7B0] text-xs">{isZh ? '全天统一定价' : 'Uniform 24/7 Pricing'}</span>
+                    <span className="text-secondary text-xs">{isZh ? '全天统一定价' : 'Uniform 24/7 Pricing'}</span>
                   )}
                 </td>
 
@@ -202,11 +202,11 @@ export default function PricingRateTable({
                       </div>
                     ) : (
                       <div className="space-y-0.5">
-                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] text-xs font-medium">
+                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-subtle text-secondary text-xs font-medium">
                           <span>{isZh ? '基准单价' : 'Standard Rate'}</span>
-                          {showTierTag && <span className="text-[10px] ml-1 font-sans text-[#355CFF] dark:text-[#91A7FF] font-bold">({tierPreviewGroup} {previewMult}x)</span>}
+                          {showTierTag && <span className="text-[10px] ml-1 font-sans text-brand-active font-bold">({tierPreviewGroup} {previewMult}x)</span>}
                         </span>
-                        <div className="text-xs text-[#202124] dark:text-[#F1F2F4] font-medium">
+                        <div className="text-xs text-primary font-medium">
                           {isZh ? '输入' : 'Prompt'} {currencySym}{calcPrompt.toFixed(2)} / {isZh ? '输出' : 'Output'} {currencySym}{calcComp.toFixed(2)}
                         </div>
                       </div>
@@ -225,7 +225,7 @@ export default function PricingRateTable({
                     </button>
                     <button
                       onClick={() => handleDelete(p.model, p.group_name || 'default')}
-                      className="text-xs px-2 py-1 text-[#656B75] dark:text-[#A1A7B0] hover:text-rose-600 dark:hover:text-rose-400 transition font-medium cursor-pointer"
+                      className="text-xs px-2 py-1 text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition font-medium cursor-pointer"
                     >
                       {isZh ? '删除' : 'Delete'}
                     </button>

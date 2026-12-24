@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -42,42 +44,49 @@ func TestAbortPromptEstimateUsesTheCalibration(t *testing.T) {
 	}
 }
 
-// The native Anthropic stream has three accounting quirks: cache writes were
-// billed at the plain prompt rate, and a stream that ends without the closing
-// message_delta recorded zero output tokens even though text was generated.
+// The unified native Anthropic stream path must record cache writes separately
+// from input tokens and estimate completion output when message_stop closes a
+// stream whose deltas omitted an output_tokens count.
 func TestNativeAnthropicStreamBillsCacheWritesAndOutput(t *testing.T) {
 	repo := edgeBillingRepo(t, &storage.ModelPriceRecord{
 		Model: "native-cache-model", GroupName: "default",
 		PromptPrice: 2, CompletionPrice: 4, CacheReadPrice: 0.2, Currency: "CNY",
 	})
 
-	startEvent, err := json.Marshal(map[string]any{"message": map[string]any{
-		"id":    "msg_native_1",
-		"usage": map[string]any{"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400},
-	}})
+	startEvent, err := json.Marshal(map[string]any{
+		"type": "message_start",
+		"message": map[string]any{
+			"id":    "msg_native_1",
+			"usage": map[string]any{"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400},
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := &model.StreamEvent{Channel: "ch-native", NativeAnthropicType: "message_start", NativeAnthropicEvent: startEvent}
-
-	stream := make(chan *model.StreamEvent, 8)
-	// 4 deltas x 100 chars = 400 generated chars => 100 estimated completion tokens
-	// (the shared chars/4 estimator) when no message_delta arrives.
-	for i := 0; i < 4; i++ {
-		delta, err := json.Marshal(map[string]any{
-			"type": "content_block_delta", "index": 0,
-			"delta": map[string]any{"type": "text_delta", "text": strings.Repeat("z", 100)},
-		})
-		if err != nil {
-			t.Fatal(err)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "event: message_start\ndata: %s\n\n", startEvent)
+		for i := 0; i < 4; i++ {
+			delta, _ := json.Marshal(map[string]any{
+				"type": "content_block_delta", "index": 0,
+				"delta": map[string]any{"type": "text_delta", "text": strings.Repeat("z", 100)},
+			})
+			fmt.Fprintf(w, "event: content_block_delta\ndata: %s\n\n", delta)
 		}
-		stream <- &model.StreamEvent{Channel: "ch-native", NativeAnthropicType: "content_block_delta", NativeAnthropicEvent: delta}
-	}
-	close(stream)
+		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	}))
+	defer upstream.Close()
 
-	handler := NewHandler(nil)
+	d := router.NewDispatcher([]model.ChannelConfig{{
+		Name: "ch-native", Type: model.ProviderAnthropic, BaseURL: upstream.URL,
+		Models: []string{"native-cache-model"}, Protocols: []string{"anthropic_messages"},
+		Status: "active", Weight: 1,
+	}})
+	handler := NewHandler(d)
 	c, _ := newTestContext(http.MethodPost, "/v1/messages")
-	handler.handleNativeAnthropicStream(c, stream, first, "native-cache-model", "sess-native", time.Now())
+	c.Set("api_key_config", &model.APIKeyConfig{Key: "sk-native", GroupName: "default"})
+	c.Request.Body = newReadCloser(`{"model":"native-cache-model","stream":true,"max_tokens":128,"messages":[{"role":"user","content":"hi"}]}`)
+	handler.HandleAnthropicMessages(c)
 
 	logs := edgeUsageRows(t, repo, 1)
 	row := logs[0]

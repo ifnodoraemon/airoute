@@ -2,7 +2,6 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +18,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeMessages); done {
 		return stream, err
 	}
+	if openAIReq, fallback, err := fallbackUnsupportedNativeMessages(req, channel); err != nil {
+		return nil, err
+	} else if fallback {
+		return NewOpenAIProvider(p.client).ChatCompleteStream(ctx, openAIReq, channel)
+	}
 	if err := validateAnthropicThinkingTranslation(req); err != nil {
 		return nil, err
 	}
@@ -31,24 +35,9 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 	}
 
 	baseURL := buildAnthropicURL(channel.BaseURL)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create anthropic http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("x-api-key", channel.APIKey)
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-	}
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	if req.AnthropicBeta != "" {
-		httpReq.Header.Set("anthropic-beta", req.AnthropicBeta)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildAnthropicHTTPRequest(ctx, channel, baseURL, payloadBytes, req.VendorHeader("anthropic-beta"), true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to anthropic %s stream error: %w", channel.Name, err)
 	}
@@ -66,7 +55,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 		defer close(eventChan)
 
 		reader := bufio.NewReader(resp.Body)
-		messageID := fmt.Sprintf("chatcmpl-claude-%d", time.Now().Unix())
+		messageID := model.NewID("chatcmpl-claude-")
 		created := time.Now().Unix()
 
 		var history anthropicHistoryState
@@ -145,13 +134,13 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 					continue
 				}
 				// Anthropic can abort a stream with an `event: error` frame at any
-				// point. Handle it for BOTH paths: previously the adapted
+				// point. Handle it for both native and adapted paths
 				// (OpenAI-shaped) path fell through the switch and silently
 				// dropped it, so the downstream client saw a truncated but
 				// "successful" 200 stream.
 				if currentEvent == "error" {
 					// Carry the status so the router classifies a mid-stream abort
-					// with the same rules as a unary failure (B-02).
+					// with the same rules as a unary failure.
 					var errFrame struct {
 						Error struct {
 							Type    string `json:"type"`
@@ -168,15 +157,6 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 					}
 					sendEvent(&model.StreamEvent{Err: NewUpstreamError(channel.Name, status, []byte(message))})
 					return
-				}
-				if req.AnthropicOriginal != nil {
-					if !sendEvent(&model.StreamEvent{NativeAnthropicEvent: []byte(dataStr), NativeAnthropicType: currentEvent, IsDone: currentEvent == "message_stop"}) {
-						return
-					}
-					if currentEvent == "message_stop" {
-						return
-					}
-					continue
 				}
 
 				history.Observe([]byte(dataStr))
@@ -244,18 +224,12 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 							outputTokens = int(out)
 						}
 					}
-					stopReason := "stop"
+					rawStop, stopSeq := "", ""
 					if delta, ok := eventMap["delta"].(map[string]any); ok {
-						if r, ok := delta["stop_reason"].(string); ok {
-							if r == "max_tokens" {
-								stopReason = "length"
-							} else if r == "tool_use" {
-								stopReason = "tool_calls"
-							} else if r == "refusal" {
-								stopReason = "content_filter"
-							}
-						}
+						rawStop, _ = delta["stop_reason"].(string)
+						stopSeq, _ = delta["stop_sequence"].(string)
 					}
+					stopReason := model.OpenAIFinishReasonFromAnthropic(rawStop, false)
 
 					chunk := &model.ChatCompletionChunk{
 						ID:      messageID,
@@ -264,9 +238,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 						Model:   req.Model,
 						Choices: []model.ChunkChoice{
 							{
-								Index:        0,
-								Delta:        model.ChunkDelta{Extra: history.Extra()},
-								FinishReason: &stopReason,
+								Index:              0,
+								Delta:              model.ChunkDelta{Extra: history.Extra()},
+								FinishReason:       &stopReason,
+								UpstreamStopReason: rawStop,
+								StopSequence:       stopSeq,
 							},
 						},
 						Usage: &model.Usage{

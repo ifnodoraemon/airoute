@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"sort"
 	"sync"
 	"time"
 )
@@ -35,27 +36,25 @@ type tokenQuotaBucket struct {
 	mu       sync.Mutex
 	limit    int
 	usage    []tokenUsage
+	total    int
 	lastSeen time.Time
 }
 
 // usedLocked evicts entries at or before now-window and returns the tokens still
-// inside the window.
-//
-// The boundary matches rpmWindow (ratelimit.go) and the Redis ZSET limiter: the
-// window is (now-window, now], so consumption exactly one window old no longer
-// counts.
+// inside the window. The boundary matches rpmWindow and Redis: (now-window, now].
 func (b *tokenQuotaBucket) usedLocked(now time.Time) int {
 	cutoff := now.Add(-tokenWindowSpan).UnixNano()
-	kept := b.usage[:0]
-	total := 0
-	for _, entry := range b.usage {
-		if entry.at > cutoff {
-			kept = append(kept, entry)
-			total += entry.tokens
+	evict := sort.Search(len(b.usage), func(i int) bool { return b.usage[i].at > cutoff })
+	if evict > 0 {
+		for i := 0; i < evict; i++ {
+			b.total -= b.usage[i].tokens
+		}
+		b.usage = b.usage[evict:]
+		if len(b.usage) == 0 {
+			b.total = 0
 		}
 	}
-	b.usage = kept
-	return total
+	return b.total
 }
 
 // allowAt reports whether the bucket may admit one more request under its TPM
@@ -86,7 +85,16 @@ func (b *tokenQuotaBucket) consumeAt(now time.Time, tokens int) {
 	b.lastSeen = now
 	// Evict first so the slice cannot grow past the window's admissions.
 	b.usedLocked(now)
-	b.usage = append(b.usage, tokenUsage{at: now.UnixNano(), tokens: tokens})
+	entry := tokenUsage{at: now.UnixNano(), tokens: tokens}
+	if n := len(b.usage); n == 0 || entry.at >= b.usage[n-1].at {
+		b.usage = append(b.usage, entry)
+	} else {
+		pos := sort.Search(n, func(i int) bool { return b.usage[i].at > entry.at })
+		b.usage = append(b.usage, tokenUsage{})
+		copy(b.usage[pos+1:], b.usage[pos:])
+		b.usage[pos] = entry
+	}
+	b.total += tokens
 }
 
 // remainingAt reports the tokens still available in the trailing window.

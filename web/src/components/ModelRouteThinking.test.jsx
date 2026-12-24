@@ -158,6 +158,15 @@ it('configures public off independently and preserves the selected level', async
   });
 });
 
+it('stores no mode restriction when public off is allowed again', async () => {
+  const { adminFetch } = setup([capability(['low', 'high', 'ultra'], { off: true })]);
+  fireEvent.click(screen.getByLabelText('对外支持关闭思考'));
+  fireEvent.click(screen.getByLabelText('对外支持关闭思考'));
+  fireEvent.click(saveButton());
+  await waitFor(() => expect(adminFetch).toHaveBeenCalled());
+  expect(JSON.parse(adminFetch.mock.calls[0][1].body).thinking_policy.allowed_modes).toBeNull();
+});
+
 it('selects a valid default when narrowing the public levels from automatic', () => {
   setup([capability(['low', 'high', 'ultra'], { off: true })]);
   fireEvent.click(screen.getByLabelText('允许强度 high'));

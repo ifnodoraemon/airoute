@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/router"
 )
 
@@ -46,6 +47,26 @@ func TestModerationsWithoutChannelIsRejected(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), "flagged") {
 		t.Fatal("the rejection response must not contain a moderation verdict")
+	}
+}
+
+func TestModerationsRejectsOversizedUpstreamResponse(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":"` + strings.Repeat("a", int(moderationMaxResponseBytes)+1024) + `"}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	dispatcher := router.NewDispatcher([]model.ChannelConfig{{
+		Name: "mod-ch", Type: model.ProviderOpenAI, BaseURL: upstream.URL,
+		Models: []string{"omni-moderation-latest"}, Protocols: []string{"moderation"}, Status: "active", Weight: 1,
+	}})
+	h := NewHandler(dispatcher)
+	c, w := moderationContext(t, `{"model":"omni-moderation-latest","input":"hello"}`)
+
+	h.HandleModerations(c)
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("status=%d, want 502 for oversized moderation response", w.Code)
 	}
 }
 

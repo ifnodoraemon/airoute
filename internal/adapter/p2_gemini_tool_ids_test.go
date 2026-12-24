@@ -4,20 +4,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ifnodoraemon/airoute/internal/provider"
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // R-11: Gemini functionResponse turns became role=tool messages with an empty
 // tool_call_id, so a follow-up tool turn could not be replayed to an OpenAI or
 // Anthropic upstream (both require the id of the assistant call).
 func TestP2GeminiFunctionResponseKeepsToolCallID(t *testing.T) {
-	req := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
-			{Role: "user", Parts: []provider.GeminiPart{{Text: "weather?"}}},
-			{Role: "model", Parts: []provider.GeminiPart{{FunctionCall: &provider.GeminiFunctionCall{
+	req := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
+			{Role: "user", Parts: []model.GeminiPart{{Text: "weather?"}}},
+			{Role: "model", Parts: []model.GeminiPart{{FunctionCall: &model.GeminiFunctionCall{
 				Name: "get_weather", Args: map[string]any{"city": "x"},
 			}}}},
-			{Role: "user", Parts: []provider.GeminiPart{{FunctionResponse: &provider.GeminiFunctionResponse{
+			{Role: "user", Parts: []model.GeminiPart{{FunctionResponse: &model.GeminiFunctionResponse{
 				Name: "get_weather", Response: map[string]any{"temp": 21},
 			}}}},
 		},
@@ -53,16 +53,16 @@ func TestP2GeminiFunctionResponseKeepsToolCallID(t *testing.T) {
 // Repeated calls to the same tool must keep distinct ids and each response must
 // answer its own call, in order.
 func TestP2GeminiRepeatedToolCallsKeepDistinctIDs(t *testing.T) {
-	req := &provider.GeminiRequest{
-		Contents: []provider.GeminiContent{
-			{Role: "user", Parts: []provider.GeminiPart{{Text: "compare"}}},
-			{Role: "model", Parts: []provider.GeminiPart{
-				{FunctionCall: &provider.GeminiFunctionCall{Name: "lookup", Args: map[string]any{"q": "a"}}},
-				{FunctionCall: &provider.GeminiFunctionCall{Name: "lookup", Args: map[string]any{"q": "b"}}},
+	req := &model.GeminiRequest{
+		Contents: []model.GeminiContent{
+			{Role: "user", Parts: []model.GeminiPart{{Text: "compare"}}},
+			{Role: "model", Parts: []model.GeminiPart{
+				{FunctionCall: &model.GeminiFunctionCall{Name: "lookup", Args: map[string]any{"q": "a"}}},
+				{FunctionCall: &model.GeminiFunctionCall{Name: "lookup", Args: map[string]any{"q": "b"}}},
 			}},
-			{Role: "user", Parts: []provider.GeminiPart{
-				{FunctionResponse: &provider.GeminiFunctionResponse{Name: "lookup", Response: map[string]any{"r": "A"}}},
-				{FunctionResponse: &provider.GeminiFunctionResponse{Name: "lookup", Response: map[string]any{"r": "B"}}},
+			{Role: "user", Parts: []model.GeminiPart{
+				{FunctionResponse: &model.GeminiFunctionResponse{Name: "lookup", Response: map[string]any{"r": "A"}}},
+				{FunctionResponse: &model.GeminiFunctionResponse{Name: "lookup", Response: map[string]any{"r": "B"}}},
 			}},
 		},
 	}

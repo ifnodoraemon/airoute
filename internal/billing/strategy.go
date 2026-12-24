@@ -85,10 +85,7 @@ func (s *CustomOffPeakStrategy) Evaluate(p *storage.ModelPriceRecord, ctx *OffPe
 		sM, startErr := parseClockMinutes(slot.Start)
 		eM, endErr := parseClockMinutes(slot.End)
 		if startErr != nil || endErr != nil {
-			// Rows can predate strict validation. A slot with an unparsable time can
-			// never be honoured as written, so it is skipped instead of being
-			// reinterpreted as some other window (the old lenient parser turned
-			// "8:30pm" into 08:00 and "abc" into midnight).
+			// Skip slots with unparsable times instead of reinterpreting them.
 			telemetry.WarnLogger(telemetry.ScopedLogger("billing"),
 				"offpeak-slot-invalid-time:"+p.Model+":"+slot.Name+":"+slot.Start+"-"+slot.End,
 				60*time.Second,

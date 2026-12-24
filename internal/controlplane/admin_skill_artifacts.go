@@ -66,9 +66,7 @@ func skillZipBytes(skill *storage.SkillRecord) ([]byte, error) {
 
 // skillArtifactFingerprint hashes the bundle content.
 //
-// The identity of a downloadable artifact used to be (id, version), so editing a
-// manifest without bumping the version served the previously cached zip forever.
-// Hashing the bytes makes the identity the content itself.
+// Hashing the bundle bytes ties the artifact identity and ETag directly to content.
 func skillArtifactFingerprint(skill *storage.SkillRecord) (string, error) {
 	zipBytes, err := skillZipBytes(skill)
 	if err != nil {
@@ -95,8 +93,7 @@ func skillArtifactKey(skill *storage.SkillRecord) (string, error) {
 // etagMatches reports whether an If-None-Match header lists etag.
 //
 // The header is a comma-separated list and browsers may send the weak form
-// (W/"..."), so an exact string compare — what the handler used to do — silently
-// misses some revalidations and re-sends the whole zip instead of a 304.
+// (W/"..."), so match weak and strong forms alike for accurate 304 revalidation.
 func etagMatches(ifNoneMatch, etag string) bool {
 	if ifNoneMatch == "" || etag == "" {
 		return false
@@ -163,8 +160,7 @@ func (h *AdminHandler) DownloadSkillZip(c *gin.Context) {
 	// 3. Authoritative Gateway Single-Entrypoint Stream with HTTP Caching & Zero-Leakage.
 	//
 	// The ETag carries the content hash, not just id+version: content can change
-	// without a version bump, and with the old ETag the browser (and the day-long
-	// max-age) kept serving the stale zip after an edit. Responses now revalidate on
+	// without a version bump. Responses revalidate on
 	// every use, and a 304 is only sent for genuinely identical content.
 	etag := fmt.Sprintf("\"skill-%s-%s-%s\"", skill.ID, skill.Version, fingerprint)
 	c.Header("Content-Type", "application/zip")

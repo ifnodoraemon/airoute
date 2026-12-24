@@ -42,7 +42,7 @@ export default function useUserGovernance({
 
     setAdjustingQuota(true);
     try {
-      const payload = quotaMode === 'exact' ? { balance: val } : { delta: val };
+      const payload = adjustmentPayload(e, quotaMode, val);
       const { data, ok: requestSucceeded } = await apiMutation(`/api/v1/admin/users/${encodeURIComponent(quotaTargetUser.username)}/balance`, 'POST', payload, adminFetch);
 
       if (requestSucceeded) {
@@ -108,4 +108,10 @@ export default function useUserGovernance({
   return {
     handleAdjustQuota, handleToggleStatus, handleUpdateGroup, handleUpdateRole
   };
+}
+
+function adjustmentPayload(event, mode, value) {
+  const reason = event?.currentTarget?.elements?.reason?.value?.trim();
+  const body = mode === 'exact' ? { balance: value } : { delta: value };
+  return reason ? { ...body, reason } : body;
 }

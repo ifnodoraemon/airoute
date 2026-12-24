@@ -10,8 +10,7 @@ import (
 // of thumb for mixed English/JSON payloads.
 //
 // This lives in the model package so the API layer and every provider share one
-// number; previously handlers divided by 3 and providers by 4, so the same
-// request was billed differently depending on which path served it.
+// single ratio across handlers and providers.
 const CharsPerToken = 4
 
 // EstimateTokensFromChars converts a character count into an approximate token

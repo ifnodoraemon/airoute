@@ -13,12 +13,8 @@ const traceIDPrefix = "tr-"
 
 // ensureTraceID stamps a correlation id on a usage record that has none.
 //
-// The fallback must be unique and opaque. It used to fall back to the session id,
-// which is wrong on two counts: a session is a routing-affinity hint shared by
-// every request in a conversation (so one session id appeared on dozens of audit
-// rows and in any unique-index hypothetical), and it made the audit trail's
-// trace_id column silently identical across different traces — a lookup by
-// trace_id then returned a whole session rather than one request.
+// The fallback must be unique and opaque rather than borrowing session_id, which
+// spans multiple requests and would collapse unrelated traces under one trace_id.
 //
 // A retried delivery keeps the id it was stamped with, because this helper only
 // fills an empty value.

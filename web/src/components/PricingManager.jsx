@@ -113,7 +113,7 @@ export default function PricingManager({
             className="ui-btn-secondary ui-btn-sm"
             title={isZh ? '刷新费率' : 'Refresh'}
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-secondary ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
@@ -127,8 +127,8 @@ export default function PricingManager({
 
       {/* Batch Action Bar (Admin only) */}
       {isAdmin && selectedKeys.length > 0 && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#EEF2FF] dark:bg-[#242D48] border border-[#355CFF]/30 px-4 py-2.5 rounded-xl animate-in fade-in gap-3">
-          <div className="flex items-center space-x-2 text-xs font-semibold text-[#355CFF] dark:text-[#91A7FF]">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-[#355CFF]/30 px-4 py-2.5 rounded-xl animate-in fade-in gap-3">
+          <div className="flex items-center space-x-2 text-xs font-semibold text-brand-active">
             <span>{isZh ? `已选中 ${selectedKeys.length} 个模型定价规则` : `${selectedKeys.length} pricing rule(s) selected`}</span>
           </div>
           <div className="flex items-center space-x-2">

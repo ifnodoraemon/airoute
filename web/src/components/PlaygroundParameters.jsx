@@ -14,13 +14,13 @@ export default function PlaygroundParameters({
   setShowSystemPrompt, setSttFile, setSttLanguage, setSttModel, setSystemPrompt, setTemperature,
   setThinkingByModel, setTtsInput, setTtsModel, setTtsVoice, setVideoModel, setVideoPrompt, showSystemPrompt,
   sttFile, sttLanguage, sttModel, sttModels, systemPrompt, temperature, thinkingByModel, thinkingCapabilities,
-  ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt, videoTaskId
+  ttsInput, ttsModel, ttsModels, ttsVoice, videoModel, videoModels, videoPrompt
 }) {
   return (
-    <div className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-6 space-y-4 shadow-sm h-fit">
-      <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
-        <h3 className="font-bold text-[#202124] dark:text-[#F1F2F4] text-sm flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-[#355CFF] dark:text-[#91A7FF]" />
+    <div className="bg-surface border border-light rounded-2xl p-6 space-y-4 shadow-sm h-fit">
+      <div className="flex items-center justify-between border-b border-light pb-3">
+        <h3 className="font-bold text-primary text-sm flex items-center space-x-2">
+          <Sparkles className="w-4 h-4 text-brand-active" />
           <span>{isZh ? '参数配置' : 'Hyperparameters'}</span>
         </h3>
       </div>
@@ -30,7 +30,7 @@ export default function PlaygroundParameters({
         <>
           {/* Primary Model */}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-secondary mb-1">
               {playMode === 'arena' ? (isZh ? '对决模型 A (Primary Model)' : 'Contender Model A') : (isZh ? '目标模型' : 'Target Model')}
             </label>
             <select
@@ -47,13 +47,13 @@ export default function PlaygroundParameters({
           {/* Arena Model B */}
           {playMode === 'arena' && (
             <div>
-              <label className="block text-xs font-semibold text-purple-600 dark:text-purple-400 mb-1">
+              <label className="block text-xs font-semibold text-brand-active mb-1">
                 {isZh ? '对决模型 B (Arena Contender)' : 'Contender Model B'}
               </label>
               <select
                 value={arenaModelB}
                 onChange={(e) => setArenaModelB(e.target.value)}
-                className="ui-field font-mono bg-purple-50/50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 focus:border-purple-500"
+                className="ui-field font-mono bg-brand-selected/50 border-brand/30 focus:border-brand"
               >
                 {chatModels.map(m => (
                   <option key={m} value={m}>{m}</option>
@@ -63,12 +63,12 @@ export default function PlaygroundParameters({
           )}
 
           {/* System Prompt Collapsible */}
-          <div className="border border-slate-100 dark:border-slate-800 rounded-xl p-2.5">
+          <div className="border border-light rounded-xl p-2.5">
             <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setShowSystemPrompt(!showSystemPrompt)}
-                className="flex-1 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer mr-2"
+                className="flex-1 flex items-center justify-between text-xs font-semibold text-primary cursor-pointer mr-2"
               >
                 <span>{isZh ? '系统提示词' : 'System Prompt'}</span>
                 {showSystemPrompt ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -76,7 +76,7 @@ export default function PlaygroundParameters({
               <button
                 type="button"
                 onClick={handleOptimizeSystemPrompt}
-                className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:text-purple-700 flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 transition cursor-pointer"
+                className="text-[10px] font-bold text-brand-active hover:opacity-85 flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-brand-selected border border-brand/25 transition cursor-pointer"
                 title={isZh ? '使用 AI 将系统提示词升格为结构化工程模板' : 'AI Prompt Engineering Enhancement'}
               >
                 <Sparkles className="w-3 h-3 text-amber-500" />
@@ -122,14 +122,14 @@ export default function PlaygroundParameters({
       {playModality === 'audio_transcription' && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '语音识别模型' : 'STT Model'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '语音识别模型' : 'STT Model'}</label>
             <select value={sttModel} onChange={(e) => setSttModel(e.target.value)} className="ui-field font-mono">
               {sttModels.length === 0 && <option value="">{isZh ? '未配置 STT 模型' : 'No STT model configured'}</option>}
               {sttModels.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '音频文件 (multipart)' : 'Audio File (multipart)'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '音频文件 (multipart)' : 'Audio File (multipart)'}</label>
             <input
               type="file"
               accept="audio/*"
@@ -139,10 +139,10 @@ export default function PlaygroundParameters({
             {sttFile && <span className="ui-meta mt-1 block font-mono">{sttFile.name} · {Math.round(sttFile.size / 1024)} KB</span>}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '语言 (可选, 如 zh/en)' : 'Language (optional, e.g. zh/en)'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '语言 (可选, 如 zh/en)' : 'Language (optional, e.g. zh/en)'}</label>
             <input value={sttLanguage} onChange={(e) => setSttLanguage(e.target.value)} className="ui-field font-mono" placeholder="zh" />
           </div>
-          <button onClick={handleTranscribe} disabled={playLoading || !sttFile} className="ui-btn w-full bg-teal-600 text-white hover:bg-teal-700 shadow-sm disabled:opacity-50">
+          <button onClick={handleTranscribe} disabled={playLoading || !sttFile} className="ui-btn ui-btn-primary w-full shadow-sm disabled:opacity-50">
             {playLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
             <span>{playLoading ? (isZh ? '转写中...' : 'Transcribing...') : (isZh ? '开始转写' : 'Transcribe')}</span>
           </button>
@@ -153,25 +153,23 @@ export default function PlaygroundParameters({
       {playModality === 'videos' && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '视频生成模型' : 'Video Model'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '视频生成模型' : 'Video Model'}</label>
             <select value={videoModel} onChange={(e) => setVideoModel(e.target.value)} className="ui-field font-mono">
               {videoModels.length === 0 && <option value="">{isZh ? '未配置视频模型' : 'No video model configured'}</option>}
               {videoModels.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '视频提示词 (Prompt)' : 'Prompt'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '视频提示词 (Prompt)' : 'Prompt'}</label>
             <textarea rows={4} value={videoPrompt} onChange={(e) => setVideoPrompt(e.target.value)} className="ui-field resize-y" />
           </div>
-          <button onClick={handleGenerateVideo} disabled={playLoading} className="ui-btn w-full bg-purple-600 text-white hover:bg-purple-700 shadow-sm">
+          <button onClick={handleGenerateVideo} disabled={playLoading || !videoModel || !videoPrompt.trim()} className="ui-btn ui-btn-primary w-full shadow-sm">
             {playLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Video className="w-3.5 h-3.5" />}
-            <span>{playLoading ? (isZh ? '生成中(异步轮询)...' : 'Generating (async polling)...') : (isZh ? '生成视频' : 'Generate Video')}</span>
+            <span>{playLoading ? (isZh ? '提交中…' : 'Submitting…') : (isZh ? '生成视频' : 'Generate Video')}</span>
           </button>
-          {videoTaskId && (
-            <div className="ui-meta font-mono break-all">
-              {isZh ? '任务 ID: ' : 'Task ID: '}{videoTaskId}
-            </div>
-          )}
+          <p className="ui-meta">{isZh
+            ? '任务受理即计费，后续失败或取消不自动退款。查询免费，暂停轮询不会取消任务。'
+            : 'Charged on acceptance. Failure or cancellation does not trigger an automatic refund. Queries are free. Pausing does not cancel the task.'}</p>
         </div>
       )}
 
@@ -179,14 +177,14 @@ export default function PlaygroundParameters({
       {playModality === 'embeddings' && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '向量模型' : 'Embedding Model'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '向量模型' : 'Embedding Model'}</label>
             <select value={embedModel} onChange={(e) => setEmbedModel(e.target.value)} className="ui-field font-mono">
               {embedModels.length === 0 && <option value="">{isZh ? '未配置向量模型' : 'No embedding model configured'}</option>}
               {embedModels.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-secondary mb-1">
               {isZh ? '输入文本（每行一条，批量向量化）' : 'Input (one line per item, batch embedding)'}
             </label>
             <textarea rows={5} value={embedInput} onChange={(e) => setEmbedInput(e.target.value)} className="ui-field resize-y font-mono text-xs" />
@@ -202,18 +200,18 @@ export default function PlaygroundParameters({
       {playModality === 'rerank' && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '重排模型' : 'Rerank Model'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '重排模型' : 'Rerank Model'}</label>
             <select value={rerankModel} onChange={(e) => setRerankModel(e.target.value)} className="ui-field font-mono">
               {rerankModels.length === 0 && <option value="">{isZh ? '未配置重排模型' : 'No rerank model configured'}</option>}
               {rerankModels.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">{isZh ? '查询语句 (Query)' : 'Query'}</label>
+            <label className="block text-xs font-semibold text-secondary mb-1">{isZh ? '查询语句 (Query)' : 'Query'}</label>
             <input value={rerankQuery} onChange={(e) => setRerankQuery(e.target.value)} className="ui-field" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-semibold text-secondary mb-1">
               {isZh ? '候选文档（每行一条）' : 'Documents (one per line)'}
             </label>
             <textarea rows={5} value={rerankDocs} onChange={(e) => setRerankDocs(e.target.value)} className="ui-field resize-y text-xs" />
@@ -226,24 +224,24 @@ export default function PlaygroundParameters({
       )}
 
       {/* Telemetry Summary Footer */}
-      <div className="ui-meta pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+      <div className="ui-meta pt-3 border-t border-light space-y-1.5 tabular-nums">
         <div className="flex justify-between">
           <span>{isZh ? '首字时延 (TTFT):' : 'TTFT Latency:'}</span>
-          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+          <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
             {playTTFTMs ? `${playTTFTMs} ms` : '-'}
           </span>
         </div>
         <div className="flex justify-between">
           <span>{isZh ? '总耗时:' : 'Duration:'}</span>
-          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+          <span className="font-mono font-semibold text-brand-active">
             {playDurationMs ? `${playDurationMs} ms` : '-'}
           </span>
         </div>
         {playTokensPerSec && (
           <div className="flex justify-between">
             <span>{isZh ? '吞吐速度:' : 'Speed:'}</span>
-            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-              ⚡ {playTokensPerSec} tokens/s
+            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+              {playTokensPerSec} tokens/s
             </span>
           </div>
         )}

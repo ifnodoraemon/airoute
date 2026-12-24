@@ -5,13 +5,15 @@ import { notificationJSON } from '../lib/notifications';
 export default function useNotificationCounts({ enabled, userKey, refreshKey = 0, fetcher = apiFetch }) {
   const [result, setResult] = useState({ userKey: null, counts: null });
   useEffect(() => {
-    const setCounts = counts => setResult({ userKey, counts });
-    setResult(old => old.userKey === userKey && enabled ? old : { userKey, counts: null });
+    const setCounts = (counts) => setResult({ userKey, counts });
+    setResult((old) => (old.userKey === userKey && enabled ? old : { userKey, counts: null }));
     if (!enabled) return undefined;
     let controller;
     let disposed = false;
+    let inFlight = false;
     const refresh = async () => {
-      controller?.abort();
+      if (inFlight) return;
+      inFlight = true;
       const request = new AbortController();
       controller = request;
       try {
@@ -21,6 +23,8 @@ export default function useNotificationCounts({ enabled, userKey, refreshKey = 0
         }
       } catch {
         if (!disposed && !request.signal.aborted) setCounts(null);
+      } finally {
+        if (controller === request) inFlight = false;
       }
     };
     const poll = () => { if (!document.hidden) refresh(); };

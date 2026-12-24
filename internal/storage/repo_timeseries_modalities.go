@@ -29,7 +29,7 @@ func (r *Repository) readTimeSeriesModalities(window timeSeriesWindow) (map[stri
 	modalityCounts := map[string]int64{
 		"chat": 0, "images": 0, "audio": 0, "video": 0, "embeddings": 0, "rerank": 0,
 	}
-	modalityRows, err := r.db.Query(`SELECT COALESCE(model, ''), COUNT(*) FROM usage_logs WHERE created_at >= ?`+window.keyCond+` GROUP BY COALESCE(model, '')`, window.windowArgs...)
+	modalityRows, err := r.db.Query(`SELECT COALESCE(model, ''), COUNT(*) FROM usage_logs WHERE `+window.whereClause()+` GROUP BY COALESCE(model, '')`, window.windowArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("query timeseries modality error: %w", err)
 	}

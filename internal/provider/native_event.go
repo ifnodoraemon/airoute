@@ -49,7 +49,7 @@ func nativeStreamEvent(protocol string, frame []byte, modelName, channel string)
 	wire.Write(data)
 	wire.WriteString("\n\n")
 	event.NativeEvent = wire.Bytes()
-	populateNativeEvent(event, protocol, object, data)
+	populateNativeEvent(event, protocol, object, data, channel)
 	event.NativeOutputChars += nativeOutputChars(protocol, object)
 	if raw := object["error"]; len(raw) > 0 && string(raw) != "null" {
 		event.Err = nativeEventError(channel, raw)
@@ -76,7 +76,7 @@ func nativeEventError(channel string, raw []byte) error {
 	return NewUpstreamError(channel, status, []byte(failure.Message))
 }
 
-func populateNativeEvent(event *model.StreamEvent, protocol string, object map[string]json.RawMessage, data []byte) {
+func populateNativeEvent(event *model.StreamEvent, protocol string, object map[string]json.RawMessage, data []byte, channel string) {
 	if protocol == model.NativeGeminiInteractions {
 		populateInteractionEvent(event, object)
 		return
@@ -104,7 +104,7 @@ func populateNativeEvent(event *model.StreamEvent, protocol string, object map[s
 		event.NativeContent = strings.HasSuffix(kind, ".delta") || kind == "response.output_item.added"
 		event.IsDone = kind == "response.completed" || kind == "response.incomplete" || kind == "response.failed"
 		if kind == "response.failed" {
-			event.Err = nativeEventError("", usageObject["error"])
+			event.Err = nativeEventError(channel, usageObject["error"])
 		}
 	case model.NativeMessages:
 		event.NativeContent = kind == "content_block_start" || kind == "content_block_delta"
@@ -126,7 +126,7 @@ func populateNativeEvent(event *model.StreamEvent, protocol string, object map[s
 		}
 	}
 	if raw := object["error"]; len(raw) > 0 && string(raw) != "null" && event.Err == nil {
-		event.Err = NewUpstreamError("", http.StatusBadGateway, raw)
+		event.Err = NewUpstreamError(channel, http.StatusBadGateway, raw)
 	}
 }
 

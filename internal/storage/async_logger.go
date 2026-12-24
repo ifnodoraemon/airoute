@@ -21,9 +21,8 @@ const (
 	logWriteTimeout = 10 * time.Second
 
 	// RedisLogDeadLetterStream receives stream entries the consumer could not
-	// decode. They are acknowledged (so they cannot wedge the billing PEL) but kept
-	// here with their original id, reason and payload, because a dropped record
-	// used to leave no trace at all.
+	// decode. They are acknowledged (so they cannot wedge the billing PEL) and
+	// preserved here with their original id, reason, and payload.
 	RedisLogDeadLetterStream = "airoute:stream:dead"
 	// usageLogDeadLetterMaxLen bounds the dead-letter stream. It is diagnostic, not
 	// billing-bearing (the audit row was never written), so a MAXLEN trim is safe.
@@ -33,9 +32,7 @@ const (
 	usageLogDeadLetterPayloadLimit = 4096
 
 	// defaultUsageSpillReplayInterval is how often the spill file is retried while
-	// the process runs. The replay used to happen exactly once, at startup, so
-	// records spilled by a mid-life database outage stayed on disk until the next
-	// restart - and were dropped once the file hit its size cap.
+	// the process runs so records spilled during a database outage recover promptly.
 	defaultUsageSpillReplayInterval = 60 * time.Second
 
 	// usageLogGroupEnsureAttempts is how many times the consumer retries the
@@ -149,6 +146,10 @@ func (al *AsyncLogger) Record(rec *UsageLogRecord) {
 	// they must not carry a cleartext credential either: normalize before either
 	// transport sees the record.
 	rec.APIKey = NormalizeStoredAPIKeyReference(rec.APIKey)
+	if al.stopped.Load() {
+		al.spillRecords([]*UsageLogRecord{rec}, "logger stopped")
+		return
+	}
 
 	// Try distributed message queue first if active
 	redisClient := distributed.GetClient()
@@ -167,10 +168,6 @@ func (al *AsyncLogger) Record(rec *UsageLogRecord) {
 
 	// Fallback to local memory buffered channel
 	if al.ch == nil {
-		return
-	}
-	if al.stopped.Load() {
-		al.spillRecords([]*UsageLogRecord{rec}, "logger stopped")
 		return
 	}
 	timer := time.NewTimer(500 * time.Millisecond)

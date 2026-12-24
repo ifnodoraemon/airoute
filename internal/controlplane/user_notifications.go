@@ -1,16 +1,33 @@
 package controlplane
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/storage"
+	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
+
+const statusClientClosedRequest = 499
 
 type MarkAllNotificationsReadRequest struct {
 	ThroughSequence int64  `json:"through_sequence"`
 	Kind            string `json:"kind"`
+}
+
+func respondNotificationStoreError(c *gin.Context, op, userMsg string, userID int64, err error) {
+	if errors.Is(err, context.Canceled) || errors.Is(c.Request.Context().Err(), context.Canceled) {
+		c.AbortWithStatus(statusClientClosedRequest)
+		return
+	}
+	telemetry.ScopedLogger("controlplane").Error("notification store operation failed",
+		"op", op,
+		"user_id", userID,
+		"error", err.Error(),
+	)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": userMsg})
 }
 
 func (h *AdminHandler) ListNotifications(c *gin.Context) {
@@ -25,7 +42,7 @@ func (h *AdminHandler) ListNotifications(c *gin.Context) {
 	}
 	page, err := h.repo.ListNotifications(c.Request.Context(), userID, filter)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取消息失败，请稍后重试"})
+		respondNotificationStoreError(c, "list", "读取消息失败，请稍后重试", userID, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": page})
@@ -38,7 +55,7 @@ func (h *AdminHandler) GetNotificationUnreadCount(c *gin.Context) {
 	}
 	counts, err := h.repo.NotificationUnreadCounts(c.Request.Context(), userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取未读消息数量失败"})
+		respondNotificationStoreError(c, "unread_count", "读取未读消息数量失败", userID, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": counts})
@@ -55,7 +72,7 @@ func (h *AdminHandler) MarkNotificationRead(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "标记已读失败，请稍后重试"})
+		respondNotificationStoreError(c, "mark_read", "标记已读失败，请稍后重试", userID, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0})
@@ -73,7 +90,7 @@ func (h *AdminHandler) MarkAllNotificationsRead(c *gin.Context) {
 		return
 	}
 	if err := h.repo.MarkAllNotificationsRead(c.Request.Context(), userID, req.ThroughSequence, req.Kind); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "标记全部已读失败，请稍后重试"})
+		respondNotificationStoreError(c, "mark_all_read", "标记全部已读失败，请稍后重试", userID, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0})

@@ -1,4 +1,4 @@
-import { Gift, RefreshCw, Sparkles } from 'lucide-react';
+import { Gift, RefreshCw, Sparkles, X } from 'lucide-react';
 
 export default function WalletGenerateModal({
   genAmount, genCount, genName, generating, handleGenerateRedemptions, isZh, setGenAmount, setGenCount,
@@ -11,19 +11,21 @@ export default function WalletGenerateModal({
         if (e.target === e.currentTarget) setShowGenModal(false);
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="wallet-generate-modal-title-1" className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
+      <div role="dialog" aria-modal="true" aria-labelledby="wallet-generate-modal-title-1" className="bg-surface border border-light rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between border-b border-light pb-3">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-brand-selected text-brand-active flex items-center justify-center">
               <Gift className="w-4 h-4" />
             </div>
-            <h3 id="wallet-generate-modal-title-1" className="font-semibold text-sm text-[#202124] dark:text-[#F1F2F4]">{isZh ? '批量生成额度兑换卡' : 'Batch Generate Gift Cards'}</h3>
+            <h3 id="wallet-generate-modal-title-1" className="font-semibold text-sm text-primary">{isZh ? '批量生成额度兑换卡' : 'Batch Generate Gift Cards'}</h3>
           </div>
           <button
+            type="button"
             onClick={() => setShowGenModal(false)}
+            aria-label={isZh ? '关闭' : 'Close'}
             className="ui-icon-btn"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -68,7 +70,7 @@ export default function WalletGenerateModal({
             <p className="ui-meta mt-1">{isZh ? '一次最多可生成 100 张随机加密卡密。' : 'Up to 100 encrypted gift codes can be generated per batch.'}</p>
           </div>
 
-          <div className="pt-3 flex items-center justify-end space-x-2 border-t border-[#E4E6E9] dark:border-[#2C3038]">
+          <div className="pt-3 flex items-center justify-end space-x-2 border-t border-light">
             <button
               type="button"
               onClick={() => setShowGenModal(false)}

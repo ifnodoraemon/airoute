@@ -19,6 +19,20 @@
       "output": "none"
     },
     {
+      "id": "chat-effort",
+      "label": "Chat Completions · 顶层 reasoning_effort",
+      "wire": "reasoning-effort",
+      "on": true,
+      "off": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default_effort": "high",
+      "output": "reasoning"
+    },
+    {
       "id": "openai-required",
       "label": "OpenAI · 必须思考",
       "wire": "openai",
@@ -228,7 +242,8 @@
       ],
       "default_effort": "high",
       "output": "reasoning",
-      "source_url": "https://api-docs.deepseek.com/guides/thinking_mode/"
+      "source_url": "https://api-docs.deepseek.com/guides/thinking_mode/",
+      "keep_tool_reasoning": true
     },
     {
       "id": "qwen",
@@ -358,6 +373,7 @@
       "id": "ollama-toggle",
       "label": "Ollama · think 开关",
       "wire": "ollama",
+      "default_effort": "medium",
       "on": true,
       "off": true,
       "efforts": [],
@@ -367,7 +383,7 @@
     {
       "id": "ollama-levels",
       "label": "Ollama · think 档位",
-      "wire": "ollama-level",
+      "wire": "reasoning-effort",
       "on": true,
       "off": false,
       "efforts": [
@@ -381,8 +397,8 @@
     },
     {
       "id": "vllm-deepseek41",
-      "label": "vLLM / GPUStack · DeepSeek V4.1（数值强度）",
-      "wire": "deepseek-template",
+      "label": "vLLM / GPUStack · DeepSeek V4.1（命名档位）",
+      "wire": "reasoning-effort",
       "on": true,
       "off": true,
       "efforts": [
@@ -392,14 +408,9 @@
         "max"
       ],
       "default_effort": "high",
-      "budgets": {
-        "low": 25,
-        "high": 50,
-        "xhigh": 75,
-        "max": 100
-      },
       "output": "reasoning",
-      "source_url": "https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4.1-Flash"
+      "source_url": "https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4.1-Flash",
+      "keep_tool_reasoning": true
     },
     {
       "id": "vllm-deepseek4",
@@ -414,7 +425,8 @@
       ],
       "default_effort": "high",
       "output": "reasoning",
-      "source_url": "https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4-Flash"
+      "source_url": "https://recipes.vllm.ai/deepseek-ai/DeepSeek-V4-Flash",
+      "keep_tool_reasoning": true
     },
     {
       "id": "glm53",

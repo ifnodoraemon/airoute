@@ -199,9 +199,8 @@ func truncateError(msg string) string {
 // normalizeUsageSource clamps the usage provenance marker to a known value.
 //
 // "gateway_auth" marks a client admission rejection (insufficient balance,
-// disabled key, rate limit) recorded by the auth middleware. It used to be
-// silently rewritten to "upstream", which made an operator denial look like an
-// upstream-report row. Anything unknown still falls back to "upstream" so a typo
+// disabled key, rate limit) recorded by the auth middleware and is preserved as-is.
+// Anything unknown falls back to "upstream" so a typo
 // can never invent a provenance the console cannot explain.
 func normalizeUsageSource(src string) string {
 	switch src {

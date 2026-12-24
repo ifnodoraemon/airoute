@@ -124,6 +124,7 @@ func encodePricingSnapshot(snapshot *UsagePricingSnapshot) string {
 
 // UsageLogRecord represents an audit log entry.
 type UsageLogRecord struct {
+	Purchase         *PurchaseSnapshot          `json:"purchase,omitempty"`
 	Thinking         *model.ThinkingObservation `json:"thinking,omitempty"`
 	ID               int64                      `json:"id"`
 	TraceID          string                     `json:"trace_id"`

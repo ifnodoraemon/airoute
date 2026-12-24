@@ -127,7 +127,7 @@ func (s *SWRRSelector) Select(ctx context.Context, group []*model.ChannelConfig,
 // and the highest score wins.
 //
 // This is what makes the affinity actually sticky under configuration changes.
-// The previous implementation was `hash(session:model) % len(group)`: adding or
+// Rendezvous hashing avoids modulo-N churn when adding or
 // removing one channel changed the modulus and remapped ~(N-1)/N of all live
 // sessions (measured 74.8% for 3→4), flushing the upstream prompt cache of almost
 // every conversation. Rendezvous hashing only moves the sessions that the new

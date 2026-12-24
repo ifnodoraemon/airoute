@@ -17,15 +17,16 @@ import { apiFetch } from '../api/client';
 
 import { I18nContext } from '../i18n';
 import { inferClientModality } from '../lib/modelModality';
+import { correlationFilterLabel, normalizeCorrelationField } from '../lib/logsQueryParams';
 
 export default function ConsoleApplication() {
   const {
-    activeLogDetail, activeQuickKey, adminUser, announcementRefreshKey, authTab, closeMobileMenu, copyToClipboard, curlExportCmd, dismissToast, fetchData,
-    fetchLogs, handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
-    resetWorkspaceState, restoringSession, setAccountModalTab, setActiveLogDetail, setActiveQuickKey,
+    activeLogDetail, activeQuickKey, adminUser, announcementRefreshKey, authTab, closeMobileMenu, copyToClipboard, curlExportCmd, dismissToast,
+    focusSessionFilter, handleDeleteSingleLog, isZh, lang, mobileMenuOpen, modelRoutes, models,
+    resetOffset, resetWorkspaceState, restoringSession, setAccountModalTab, setActiveLogDetail, setActiveQuickKey,
     setCurlExportCmd, setCurrentTab, setLang, setNotificationKind, setPlayModality, setPlayModel,
-    setPlaygroundScenario, setSessionFilter, setShowAccountModal, setTraceSnapshotId,
-    setViewMode, showToast, signIn, t, toast, toggleLang, viewMode
+    setPlaygroundScenario, setShowAccountModal, setTraceSnapshotId,
+    setViewMode, showToast, signIn, t, theme, toast, toggleLang, toggleTheme, viewMode
   } = useConsoleContext();
   if (restoringSession && viewMode === 'console') return <ViewLoader lang={lang} />;
 
@@ -38,13 +39,15 @@ export default function ConsoleApplication() {
   if (viewMode === 'auth') {
     return (
       <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
-        <div className="min-h-screen bg-[#F7F7F5] dark:bg-[#111214] text-[#202124] dark:text-[#F1F2F4] font-sans selection:bg-[#355CFF] selection:text-white">
+        <div className="min-h-screen bg-page text-primary font-sans selection:bg-brand selection:text-white">
           <Toast toast={toast} onClose={dismissToast} />
           <Suspense fallback={<ViewLoader lang={lang} />}>
             <AuthPage
               initialTab={authTab}
               lang={lang}
               toggleLang={toggleLang}
+              theme={theme}
+              toggleTheme={toggleTheme}
               onLoginSuccess={(token, user) => {
                 // Every login path must start from a clean workspace: without this
                 // a session begun here inherited the previous account's keys, logs,
@@ -52,8 +55,6 @@ export default function ConsoleApplication() {
                 resetWorkspaceState();
                 signIn(user, { token, tab: user.role === 'admin' ? 'dashboard' : 'wallet' });
                 showToast(isZh ? `欢迎回来，${user.username}！` : `Welcome back, ${user.username}!`, 'success');
-                fetchData(token);
-                fetchLogs({}, token);
               }}
               onBackHome={() => setViewMode('landing')}
             />
@@ -71,7 +72,7 @@ export default function ConsoleApplication() {
 
   return (
     <I18nContext.Provider value={{ lang, setLang, toggleLang, t }}>
-      <div className="flex h-screen overflow-hidden bg-[#F7F7F5] dark:bg-[#111214] text-[#202124] dark:text-[#F1F2F4] font-sans selection:bg-[#355CFF] selection:text-white transition-colors duration-150">
+      <div className="flex h-screen overflow-hidden bg-page text-primary font-sans selection:bg-brand selection:text-white">
       {/* Toast Notification */}
       <Toast toast={toast} onClose={dismissToast} />
 
@@ -96,13 +97,16 @@ export default function ConsoleApplication() {
           onCopy={(txt) => {
             copyToClipboard(txt);
           }}
-          onFilterBySession={(sid) => {
+          onFilterBySession={(sid, field = 'session_id') => {
             // Only update the filter state: the logs-tab effect owns the fetch
             // and resets the page cursor. Fetching here as well issued the same
             // query twice on every click.
-            setSessionFilter(sid, 'trace_id');
+            const correlationType = normalizeCorrelationField(field);
+            focusSessionFilter(sid, correlationType);
+            resetOffset();
             setCurrentTab('logs');
-            showToast(isZh ? `已按 Trace ID: ${sid} 筛选` : `Filtered by Trace ID: ${sid}`, 'info');
+            const label = correlationFilterLabel(correlationType, isZh);
+            showToast(isZh ? `已按 ${label}: ${sid} 筛选` : `Filtered by ${label}: ${sid}`, 'info');
           }}
           onOpenTrace={adminUser?.role === 'admin' ? ((value, field = 'trace_id') => setTraceSnapshotId({ value, field })) : undefined}
           onDeleteLog={adminUser?.role === 'admin' ? handleDeleteSingleLog : undefined}

@@ -183,3 +183,27 @@ it('distinguishes a same-channel retry from channel failover', () => {
   expect(screen.getByText('路由轨迹 · 同渠道重试')).toBeInTheDocument();
   expect(screen.queryByText('路由轨迹 · 跨渠道切换')).not.toBeInTheDocument();
 });
+
+it('passes explicit correlation types for session and trace drilldown actions', () => {
+  const onFilterBySession = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <LogDetailModal
+      log={log({ trace_id: 'tr-1', session_id: 'ctx_abc' })}
+      onClose={onClose}
+      onCopy={vi.fn()}
+      onFilterBySession={onFilterBySession}
+      lang="zh"
+    />
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '筛选此会话' }));
+  expect(onFilterBySession).toHaveBeenLastCalledWith('ctx_abc', 'session_id');
+  expect(onClose).toHaveBeenCalledTimes(1);
+
+  for (const button of screen.getAllByRole('button', { name: '追踪全链路' })) {
+    fireEvent.click(button);
+    expect(onFilterBySession).toHaveBeenLastCalledWith('tr-1', 'trace_id');
+  }
+  expect(onClose).toHaveBeenCalledTimes(3);
+});

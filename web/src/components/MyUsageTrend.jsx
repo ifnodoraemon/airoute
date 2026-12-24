@@ -40,7 +40,7 @@ export default function MyUsageTrend({ adminFetch, balance, dailyCost, isZh }) {
       {!data && !error && <p role="status" className="ui-meta">{copy.loading}</p>}
       {data && <>
         <p className="ui-meta">{copy.requestSummary.replace('{requests}', requests).replace('{failures}', failures)}</p>
-        <svg viewBox="0 0 600 80" role="img" aria-label={copy.requestsPerInterval} className="w-full h-20 text-[#355CFF] dark:text-[#91A7FF]">
+        <svg viewBox="0 0 600 80" role="img" aria-label={copy.requestsPerInterval} className="w-full h-20 text-brand-active">
           {buckets.map((bucket, index) => {
             const height = max > 0 ? 72 * (bucket.requests || 0) / max : 0;
             return <rect key={index} x={600 * index / buckets.length} y={80 - height} width={Math.max(1, 600 / buckets.length - 2)} height={height} fill="currentColor"><title>{bucket.label}: {bucket.requests || 0}</title></rect>;

@@ -23,9 +23,9 @@ export default function McpProbeSelection({
               }
             }
           }}
-          className="ui-field bg-gray-50 dark:bg-gray-900"
+          className="ui-field"
         >
-          <option value="all">{isZh ? '🌐 统一 MCP 聚合网关 (全部已启用服务)' : '🌐 Unified MCP Gateway (All Enabled Services)'}</option>
+          <option value="all">{isZh ? '统一 MCP 聚合网关（全部已启用服务）' : 'Unified MCP Gateway (All Enabled Services)'}</option>
           {servers.map(s => (
             <option key={s.id} value={s.id}>
               {s.name} ({s.id})
@@ -41,7 +41,7 @@ export default function McpProbeSelection({
         <select
           value={probeMethod}
           onChange={(e) => setProbeMethod(e.target.value)}
-          className="ui-field bg-gray-50 dark:bg-gray-900"
+          className="ui-field"
         >
           <option value="server/discover">{isZh ? 'server/discover (服务与能力探测)' : 'server/discover (Discover Capabilities)'}</option>
           <option value="tools/list">{isZh ? 'tools/list (枚举工具列表与 Schema)' : 'tools/list (List Tools & Schema)'}</option>
@@ -57,11 +57,11 @@ export default function McpProbeSelection({
           <select
             value={probeToolName}
             onChange={(e) => handleSelectTool(e.target.value)}
-            className="ui-field bg-gray-50 dark:bg-gray-900 font-mono"
+            className="ui-field font-mono"
           >
             {/* 如果当前指定了服务，将其工具置顶 */}
             {probeServer && probeServer.tools && probeServer.tools.length > 0 && (
-              <optgroup label={isZh ? `★ 当前服务 [${probeServer.name || probeServer.id}] 工具集` : `★ Current Server [${probeServer.name || probeServer.id}] Tools`}>
+              <optgroup label={isZh ? `当前服务 [${probeServer.name || probeServer.id}] 工具集` : `Current Server [${probeServer.name || probeServer.id}] Tools`}>
                 {probeServer.tools.map(t => (
                   <option key={`cur-${t}`} value={t}>
                     {getToolInfo(t).label}

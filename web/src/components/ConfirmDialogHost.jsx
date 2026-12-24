@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import ConfirmDialog from './ConfirmDialog';
 import { subscribeConfirm } from '../lib/confirmBus';
-import { useConsoleContext } from '../console/ConsoleContext';
+import { useConsolePrefs } from '../console/ConsoleContext';
 
 // Renders the single global confirmation dialog driven by confirmBus. Mounted
 // once at the console root so every hook/component can request a confirmation
 // without rendering its own dialog.
-export default function ConfirmDialogHost() {
-  const { isZh } = useConsoleContext();
+function ConfirmDialogHost() {
+  const { isZh } = useConsolePrefs();
   const [request, setRequest] = useState(null);
   useEffect(() => subscribeConfirm((req) => setRequest(req)), []);
   if (!request) return null;
@@ -30,3 +30,5 @@ export default function ConfirmDialogHost() {
     />
   );
 }
+
+export default memo(ConfirmDialogHost);

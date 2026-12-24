@@ -28,6 +28,11 @@ func (s *Synchronizer) loadSnapshot() (*ConfigSnapshot, error) {
 		return nil, fmt.Errorf("load channels from db error: %w", err)
 	}
 
+	if s.repo != nil {
+		if err = s.repo.ApplyTrials(telemetry.LiveNodeID(), channels); err != nil {
+			return nil, fmt.Errorf("load channel trials: %w", err)
+		}
+	}
 	keys, err := s.source.ToModelAPIKeys()
 	if err != nil {
 		return nil, fmt.Errorf("load api keys from db error: %w", err)
@@ -73,8 +78,6 @@ func (s *Synchronizer) ReloadAndBroadcast(ctx context.Context, reason string) er
 		if pubErr := client.PublishReload(ctx, reason); pubErr != nil {
 			telemetry.ScopedLogger("sync").Warn("failed to broadcast reload event to redis cluster", "error", pubErr.Error())
 			err = errors.Join(err, &HotReloadError{Stage: "集群广播", Err: pubErr})
-		} else {
-			telemetry.ScopedLogger("sync").Info("broadcast cluster reload notification via Redis Pub/Sub", "reason", reason)
 		}
 	}
 	return err

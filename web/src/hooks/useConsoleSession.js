@@ -74,6 +74,16 @@ export function useConsoleSession({ initialRoute, onEntered, onEnded }) {
   }, []);
 
   /**
+   * When `/auth/me` fails with a transient 5xx/network error during a rolling
+   * deploy, keep a previously-stored profile active with the cookie marker so
+   * the 8s poll & ConnectionBanner stay alive and auto-recover (or handle 401).
+   */
+  const resumeOfflineSession = useCallback(() => {
+    setRestoringSession(false);
+    setAdminToken((prev) => (prev || !getStoredUser() ? prev : SESSION_MARKER));
+  }, []);
+
+  /**
    * The session is no longer usable: the restore failed, the gateway answered 401,
    * or a profile fetch was rejected. Leaves the console rather than showing a shell
    * whose every panel will fail.
@@ -126,6 +136,7 @@ export function useConsoleSession({ initialRoute, onEntered, onEnded }) {
     setAuthTab,
     signIn,
     restoreSession,
+    resumeOfflineSession,
     patchUser,
     endSession,
     signOutLocal,

@@ -6,13 +6,13 @@ import (
 
 // ChatMessage represents a single chat completion message.
 type ChatMessage struct {
-	GeminiParts      json.RawMessage `json:"-"`
-	Role             string          `json:"role"`
-	Content          any             `json:"content"` // can be string or structured content
-	ReasoningContent string          `json:"reasoning_content,omitempty"`
-	Name             string          `json:"name,omitempty"`
-	ToolCalls        []ToolCall      `json:"tool_calls,omitempty"`
-	ToolCallID       string          `json:"tool_call_id,omitempty"`
+	Role             string         `json:"role"`
+	Content          any            `json:"content"` // can be string or structured content
+	ReasoningContent string         `json:"reasoning_content,omitempty"`
+	Name             string         `json:"name,omitempty"`
+	ToolCalls        []ToolCall     `json:"tool_calls,omitempty"`
+	ToolCallID       string         `json:"tool_call_id,omitempty"`
+	Blocks           []ContentBlock `json:"-"`
 	// Extra preserves JSON fields this struct does not model, so they survive a
 	// same-protocol round trip instead of being silently dropped.
 	Extra ExtraFields `json:"-"`
@@ -83,11 +83,7 @@ type ChatCompletionRequest struct {
 	ThinkingIntent       *ThinkingControl  `json:"-"`
 	ThinkingIntentPolicy *ThinkingPolicy   `json:"-"`
 	Native               *NativeRequest    `json:"-"`
-	// AnthropicOriginal preserves native-only fields and signed content blocks when
-	// a Messages request is routed to another Anthropic endpoint.
-	AnthropicOriginal   *AnthropicInboundRequest `json:"-"`
-	AnthropicNativeOnly bool                     `json:"-"`
-	AnthropicBeta       string                   `json:"-"`
+	Meta                 *RequestMeta      `json:"-"`
 	// Extra preserves unmodeled top-level fields (response_format, seed,
 	// logprobs, parallel_tool_calls, reasoning_effort, service_tier, ...).
 	Extra ExtraFields `json:"-"`
@@ -102,7 +98,7 @@ type PromptTokensDetails struct {
 	// cache_creation_input_tokens). They stay part of PromptTokens, because that
 	// is how the provider invoices them; exposing the write count separately is
 	// what lets billing apply the cache-write premium instead of the plain input
-	// rate (C-02).
+	// rate.
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
 	// Extra preserves unmodeled token-detail fields.
 	Extra ExtraFields `json:"-"`
@@ -171,15 +167,18 @@ func (u *Usage) ReportedReasoningTokens() *int {
 
 // ChatCompletionChoice is an individual completion choice.
 type ChatCompletionChoice struct {
-	Index        int         `json:"index"`
-	Message      ChatMessage `json:"message"`
-	FinishReason *string     `json:"finish_reason"`
+	Index              int         `json:"index"`
+	Message            ChatMessage `json:"message"`
+	FinishReason       *string     `json:"finish_reason"`
+	UpstreamStopReason string      `json:"-"`
+	StopSequence       string      `json:"-"`
 	// Extra preserves unmodeled choice fields (logprobs, ...).
 	Extra ExtraFields `json:"-"`
 }
 
 // ChatCompletionResponse is the standard OpenAI non-streaming response.
 type ChatCompletionResponse struct {
+	MessagesWarnings  []string               `json:"-"`
 	NativeOutputChars int                    `json:"-"`
 	ID                string                 `json:"id"`
 	Object            string                 `json:"object"`
@@ -190,12 +189,10 @@ type ChatCompletionResponse struct {
 
 	// Channel is the name of the upstream channel that actually served this
 	// request. Internal-only metadata for audit logging; never serialized.
-	Channel string `json:"-"`
-	// NativeAnthropicResponse is used only for native Messages ingress/egress.
-	NativeAnthropicResponse json.RawMessage `json:"-"`
-	NativeResponse          json.RawMessage `json:"-"`
-	NativeProtocol          string          `json:"-"`
-	NativeIdentity          string          `json:"-"`
+	Channel        string          `json:"-"`
+	NativeResponse json.RawMessage `json:"-"`
+	NativeProtocol string          `json:"-"`
+	NativeIdentity string          `json:"-"`
 	// Extra preserves unmodeled response fields (system_fingerprint,
 	// service_tier, prompt_filter_results, ...).
 	Extra ExtraFields `json:"-"`
@@ -213,9 +210,11 @@ type ChunkDelta struct {
 
 // ChunkChoice is an individual choice in a streaming chunk.
 type ChunkChoice struct {
-	Index        int        `json:"index"`
-	Delta        ChunkDelta `json:"delta"`
-	FinishReason *string    `json:"finish_reason"`
+	Index              int        `json:"index"`
+	Delta              ChunkDelta `json:"delta"`
+	FinishReason       *string    `json:"finish_reason"`
+	UpstreamStopReason string     `json:"-"`
+	StopSequence       string     `json:"-"`
 	// Extra preserves unmodeled choice fields (logprobs, ...).
 	Extra ExtraFields `json:"-"`
 }
@@ -249,16 +248,15 @@ type ModelListResponse struct {
 
 // StreamEvent is an internal event passed over channels during streaming.
 type StreamEvent struct {
-	BeforeForward        func() error
-	NativeEvent          []byte
-	NativeProtocol       string
-	NativeIdentity       string
-	NativeContent        bool
-	NativeOutputChars    int
-	Chunk                *ChatCompletionChunk
-	Raw                  []byte
-	NativeAnthropicEvent []byte
-	NativeAnthropicType  string
+	MessagesWarnings  []string `json:"-"`
+	BeforeForward     func() error
+	NativeEvent       []byte
+	NativeProtocol    string
+	NativeIdentity    string
+	NativeContent     bool
+	NativeOutputChars int
+	Chunk             *ChatCompletionChunk
+	Raw               []byte
 	// Channel is the name of the upstream channel serving the stream.
 	// Populated by the dispatcher on the first event; internal-only.
 	Channel string

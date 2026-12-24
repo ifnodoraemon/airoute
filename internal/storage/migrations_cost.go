@@ -5,7 +5,7 @@ import "fmt"
 // addSupplierCosts creates the supplier cost table. It is a price reference
 // only: the gateway keeps the contracted per-million-token rates so an operator
 // can compare them with our own list price, and no request cost is derived from
-// them (the margin analytics that used to consume them was cut on 2026-10-28).
+// them.
 func addSupplierCosts(db *DB) error {
 	table := `CREATE TABLE IF NOT EXISTS supplier_costs (
 		id BIGSERIAL PRIMARY KEY,

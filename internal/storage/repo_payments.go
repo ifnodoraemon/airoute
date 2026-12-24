@@ -125,26 +125,7 @@ func (r *Repository) FindRechargeByPaymentIntent(id string) (*RechargeOrderRecor
 }
 
 func (r *Repository) ListRechargeOrders(username string) ([]*RechargeOrderRecord, error) {
-	query, args := `SELECT `+rechargeColumns+` FROM recharge_orders`, []any{}
-	if username != "" {
-		query += ` WHERE username = ?`
-		args = append(args, username)
-	}
-	query += ` ORDER BY id DESC LIMIT 100`
-	rows, err := r.db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	list := []*RechargeOrderRecord{}
-	for rows.Next() {
-		o, err := scanRecharge(rows)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, o)
-	}
-	return list, rows.Err()
+	return r.RechargePage(username, "", 0, 100, false)
 }
 
 // The lease spans the API reads as well as the commit. A fencing version rejects
@@ -183,8 +164,13 @@ func (r *Repository) ReleaseRecharge(number string, version, next int64, message
 	return err
 }
 
-func (r *Repository) DueRechargeOrders(mode string, limit int) ([]string, error) {
-	rows, err := r.db.Query(`SELECT order_no FROM recharge_orders WHERE payment_mode = ? AND idempotency_key <> '' AND next_reconcile_at <= ? AND lease_until <= ? AND status NOT IN ('expired','failed') ORDER BY next_reconcile_at, id LIMIT ?`, mode, time.Now().Unix(), time.Now().Unix(), limit)
+func (r *Repository) DueRechargeQueue(mode, queue string, limit int) ([]string, error) {
+	condition := map[string]string{"pending": "status='pending'", "review": "status IN ('refund_pending','disputed')", "history": "status NOT IN ('pending','expired','failed','refund_pending','disputed')"}[queue]
+	if condition == "" {
+		return nil, fmt.Errorf("invalid recharge queue")
+	}
+	now := time.Now().Unix()
+	rows, err := r.db.Query(`SELECT order_no FROM recharge_orders WHERE payment_mode=? AND idempotency_key<>'' AND next_reconcile_at<=? AND lease_until<=? AND `+condition+` ORDER BY next_reconcile_at,id LIMIT ?`, mode, now, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -248,12 +234,12 @@ func (r *Repository) FinishStripeEvent(id string, processingError error) error {
 	if len(message) > 256 {
 		message = message[:256]
 	}
-	_, err := r.db.Exec(`UPDATE stripe_events SET processed=?, attempts=attempts+1, next_attempt_at=?, last_error=? WHERE id=? AND processed=0`, done, time.Now().Add(time.Minute).Unix(), message, id)
+	_, err := r.db.Exec(`UPDATE stripe_events SET processed=?, attempts=attempts+1, next_attempt_at=? + CASE WHEN attempts>=5 THEN 1800 WHEN attempts>=3 THEN 600 WHEN attempts>=1 THEN 180 ELSE 60 END, last_error=? WHERE id=? AND processed=0`, done, time.Now().Unix(), message, id)
 	return err
 }
 
 func (r *Repository) PendingStripeEvents(mode string, limit int) ([]StripeEventRecord, error) {
-	rows, err := r.db.Query(`SELECT id,event_type,object_id,payment_mode FROM stripe_events WHERE payment_mode=? AND processed=0 AND next_attempt_at<=? ORDER BY created_at,id LIMIT ?`, mode, time.Now().Unix(), limit)
+	rows, err := r.db.Query(`SELECT id,event_type,object_id,payment_mode FROM stripe_events WHERE payment_mode=? AND processed=0 AND next_attempt_at<=? ORDER BY next_attempt_at,created_at,id LIMIT ?`, mode, time.Now().Unix(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -267,4 +253,14 @@ func (r *Repository) PendingStripeEvents(mode string, limit int) ([]StripeEventR
 		list = append(list, e)
 	}
 	return list, rows.Err()
+}
+
+// FailExpiredUncreditedRecharge marks an uncredited expired recharge order as
+// failed only if its optimistic sync_version still matches.
+func (r *Repository) FailExpiredUncreditedRecharge(orderNo string, syncVersion int64) error {
+	_, err := r.db.Exec(
+		`UPDATE recharge_orders SET status='failed',updated_at=CURRENT_TIMESTAMP WHERE order_no=? AND sync_version=? AND credited_cents=0`,
+		orderNo, syncVersion,
+	)
+	return err
 }

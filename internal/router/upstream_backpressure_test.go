@@ -47,7 +47,7 @@ func TestCooldownSkipsLaterRequestsWithoutPoisoningOtherModels(t *testing.T) {
 		t.Fatal("429 opened the breaker")
 	}
 	d.cooldowns.mu.Lock()
-	d.cooldowns.until[cooldownKey(&ch, "m")] = time.Now().Add(-time.Second)
+	d.cooldowns.until[cooldownKey(&ch, "m")] = cooldownEntry{until: time.Now().Add(-time.Second)}
 	d.cooldowns.mu.Unlock()
 	_, _ = d.Dispatch(context.Background(), req)
 	if calls.Load() != 2 {

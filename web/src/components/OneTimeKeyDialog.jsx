@@ -18,7 +18,7 @@ export default function OneTimeKeyDialog({ credential, username, onClose, lang =
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <section role="dialog" aria-modal="true" aria-labelledby="initial-key-title" className="ui-card w-full max-w-lg space-y-4 p-6 bg-white dark:bg-[#191B1F]">
+      <section role="dialog" aria-modal="true" aria-labelledby="initial-key-title" className="ui-card w-full max-w-lg space-y-4 p-6 bg-surface">
         <h2 id="initial-key-title" className="text-base font-semibold">
           {isZh ? '账号已创建，请保存初始 API 密钥' : 'Account created — save the initial API key'}
         </h2>

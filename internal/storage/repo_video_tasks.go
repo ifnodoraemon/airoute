@@ -135,10 +135,23 @@ func (r *Repository) SaveVideoTask(ctx context.Context, task *VideoTask) error {
 			"remediation", "configure the credential as the channel api_key instead of embedding it in base_url",
 		)
 	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO video_tasks
+	tx, err := r.db.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO video_tasks
 		(id, upstream_id, owner, model, channel_id, channel_name, base_url) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		task.ID, task.UpstreamID, task.Owner, task.Model, task.ChannelID, task.ChannelName, baseURL)
 	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(task.Owner, "user:") {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,next_at) VALUES(?,?)`, task.ID, time.Now().Unix()+15); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit(); err != nil {
 		return err
 	}
 	r.maybePruneVideoTasks()
@@ -151,4 +164,30 @@ func (r *Repository) GetVideoTask(ctx context.Context, id, owner string) (*Video
 		FROM video_tasks WHERE id = ? AND owner = ?`, id, owner).Scan(
 		&task.ID, &task.UpstreamID, &task.Owner, &task.Model, &task.ChannelID, &task.ChannelName, &task.BaseURL)
 	return &task, err
+}
+
+// VideoTaskSummary excludes provider identifiers and channel credentials.
+type VideoTaskSummary struct {
+	ID        string    `json:"id"`
+	Model     string    `json:"model"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (r *Repository) ListVideoTasks(ctx context.Context, owner string) ([]VideoTaskSummary, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, model, created_at, COALESCE(u.status,'pending') FROM video_tasks LEFT JOIN video_task_updates u ON u.task_id=video_tasks.id
+ WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 50`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tasks := make([]VideoTaskSummary, 0)
+	for rows.Next() {
+		var task VideoTaskSummary
+		if err := rows.Scan(&task.ID, &task.Model, &task.CreatedAt, &task.Status); err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, rows.Err()
 }

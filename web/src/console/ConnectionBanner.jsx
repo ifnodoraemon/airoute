@@ -1,12 +1,13 @@
+import { memo } from 'react';
 import { WifiOff, RefreshCw } from 'lucide-react';
-import { useConsoleContext } from './ConsoleContext';
+import { useConsoleConnection } from './ConsoleContext';
 import { translations } from '../i18n';
 
 // Global stale-data banner. The 8s poll already tracks success/failure; this
 // surfaces it so operators are not misled by silently stale channels/keys/stats
 // during a gateway outage, and offers a one-click retry.
-export default function ConnectionBanner() {
-  const { connection, fetchData, isZh } = useConsoleContext();
+function ConnectionBanner() {
+  const { connection, fetchData, isZh } = useConsoleConnection();
   const copy = translations[isZh ? 'zh' : 'en'].common;
   if (!connection || (connection.ok && !connection.offline)) return null;
   const updated = connection.lastUpdated
@@ -36,3 +37,6 @@ export default function ConnectionBanner() {
     </div>
   );
 }
+
+export default memo(ConnectionBanner);
+

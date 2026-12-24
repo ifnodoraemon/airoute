@@ -42,10 +42,7 @@ func (h *Handler) HandleAnthropicCountTokens(c *gin.Context) {
 		RespondAnthropicError(c, http.StatusForbidden, "model is not permitted for this API key", "permission_error")
 		return
 	}
-	// A14: a model that is not routed at all must be a 404, not a local estimate.
-	// Without this, count_tokens answered 200 with a plausible token count for
-	// models the gateway does not serve, so SDK clients kept going and only the
-	// real inference call failed.
+	// Return 404 for unrouted models instead of serving a synthetic token estimate.
 	if len(h.dispatcher.ListChannelsForModel(req.Model, "")) == 0 {
 		RespondAnthropicError(c, http.StatusNotFound,
 			fmt.Sprintf("model '%s' does not exist or is not available", req.Model), "not_found_error")
@@ -53,7 +50,7 @@ func (h *Handler) HandleAnthropicCountTokens(c *gin.Context) {
 	}
 	channels := h.dispatcher.ResolveCandidateChannels(c.Request.Context(), req.Model, "anthropic_messages")
 	var lastErr error
-	// B-07: count_tokens dials the channel directly instead of going through
+	// count_tokens dials the channel directly instead of going through
 	// Dispatch*, so its circuit-breaker bookkeeping is bridged explicitly. The
 	// classification matches the dispatch paths: transport/5xx/401/403/408 errors
 	// are channel failures, while a client cancellation or a non-health outcome
@@ -78,10 +75,7 @@ func (h *Handler) HandleAnthropicCountTokens(c *gin.Context) {
 		if !router.IsAnthropicWireChannel(channel) {
 			continue
 		}
-		// B-07: this loop dials the channel directly, outside Dispatch*, so it used
-		// to send traffic to a tripped circuit breaker and then report nothing
-		// back. Admission now honours the breaker (including a half-open canary
-		// slot) and the outcome is recorded through the accessors below.
+		// Admission honours the breaker (including half-open canary slots) and records the outcome.
 		if !h.dispatcher.ChannelCanExecute(channel.Name) {
 			continue
 		}
@@ -139,7 +133,7 @@ func (h *Handler) HandleAnthropicCountTokens(c *gin.Context) {
 		if resp.StatusCode != http.StatusOK {
 			lastErr = fmt.Errorf("channel %s returned HTTP %d: %s", channel.Name, resp.StatusCode, responseBody)
 			// Classify with the status-carrying error so 429 stays backpressure and
-			// 5xx trips the breaker, exactly like the dispatch paths (B-03/B-10).
+			// 5xx trips the breaker, matching the dispatch paths.
 			recordOutcome(channel.Name, provider.NewUpstreamError(channel.Name, resp.StatusCode, responseBody))
 			continue
 		}

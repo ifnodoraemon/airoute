@@ -12,9 +12,10 @@ import (
 
 // Cross-site request defences for the unauthenticated auth endpoints.
 //
-// /api/v1/auth/login, /api/v1/auth/register and /api/v1/auth/logout are the only
-// state-changing routes served without a session, so they are the only ones the
-// session middleware's CSRF double-submit cannot protect. Cookies are
+// /api/v1/auth/login, /api/v1/auth/register, /api/v1/auth/logout and the
+// guarded simulated OAuth POST callback are the state-changing routes served
+// without a session, so they are the ones the session middleware's CSRF
+// double-submit cannot protect. Cookies are
 // SameSite=Lax, which governs whether a browser SENDS a cookie on a cross-site
 // request; it does not stop a cross-site response from SETTING or CLEARING one.
 // A cross-site top-level form POST can therefore:
@@ -36,9 +37,7 @@ import (
 //  2. when the browser does send Origin (or, failing that, Referer), it must name
 //     this origin. CLI and scripted clients send neither header and keep working.
 //
-// See BUG-CP-05 in docs/audit/2026-10-29-bughunt/01-controlplane.md (carried over
-// from the previous round's C-05, whose "SameSite=Lax mitigates it" conclusion
-// was wrong).
+// SameSite=Lax alone does not prevent cross-site form POSTs from setting or clearing cookies.
 
 // requireJSONBody enforces the JSON content type on an unauthenticated
 // state-changing endpoint, writing 415 otherwise.

@@ -166,13 +166,13 @@ export function useChannelActions({ channels = [], showToast, isZh, refresh }) {
           ...prev,
           [ch.id]: { latency_ms: data.latency_ms, success: true, error: '' }
         }));
-        showToast(isZh ? `✅ [${ch.name}] 连通测试成功！耗时: ${data.latency_ms} ms` : `✅ [${ch.name}] Test successful! Latency: ${data.latency_ms} ms`, 'success');
+        showToast(isZh ? `[${ch.name}] 连通测试成功！耗时: ${data.latency_ms} ms` : `[${ch.name}] Test successful! Latency: ${data.latency_ms} ms`, 'success');
       } else {
         setChannelLatencies(prev => ({
           ...prev,
           [ch.id]: { latency_ms: 0, success: false, error: data.error || (isZh ? '连通失败' : 'Failed') }
         }));
-        showToast(isZh ? `❌ [${ch.name}] 测试失败: ${data.error || '无法连通'}` : `❌ [${ch.name}] Test failed: ${data.error || 'Unreachable'}`, 'error');
+        showToast(isZh ? `[${ch.name}] 测试失败: ${data.error || '无法连通'}` : `[${ch.name}] Test failed: ${data.error || 'Unreachable'}`, 'error');
       }
     } catch (e) {
       showToast((isZh ? '请求异常: ' : 'Request error: ') + e.message, 'error');

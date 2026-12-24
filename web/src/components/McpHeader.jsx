@@ -5,17 +5,17 @@ export default function McpHeader({
   setEditingServerId, setNewServer, setSelectedServerForConfig
 }) {
   return (
-    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200/70 dark:border-slate-800/80">
+    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-light">
       <div>
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-xl font-bold tracking-tight text-primary">
             {isZh ? 'Model Context Protocol (MCP) 广场' : 'Model Context Protocol (MCP) Hub'}
           </h1>
-          <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] border border-[#355CFF]/20 dark:border-[#91A7FF]/30">
+          <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-brand-selected text-brand-active border border-brand/25">
             JSON-RPC 2.0
           </span>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+        <p className="text-xs text-secondary mt-1.5">
           {isZh ? '连接外部系统与协议扩展，支持 SSE 与 Stdio 双向传输，提供统一鉴权、安全脱敏与客户端无缝对接。' : 'Connect external tools and protocol servers via SSE & Stdio with unified auth, data redaction, and client integration.'}
         </p>
       </div>
@@ -23,16 +23,16 @@ export default function McpHeader({
       <div className="flex items-center gap-2.5 flex-wrap">
         <button
           onClick={() => handleOpenProbe(null)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs"
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-primary bg-surface border border-light rounded-xl hover:bg-subtle transition-colors shadow-2xs"
         >
-          <Radio className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+          <Radio className="w-3.5 h-3.5 text-brand-active" />
           {isZh ? '协议探针' : 'Protocol Probe'}
         </button>
         <button
           onClick={() => { setSelectedServerForConfig(null); setConfigModalOpen(true); }}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs"
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-primary bg-surface border border-light rounded-xl hover:bg-subtle transition-colors shadow-2xs"
         >
-          <FileCode className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+          <FileCode className="w-3.5 h-3.5 text-brand-active" />
           {isZh ? '客户端配置' : 'Client Config'}
         </button>
         <button
@@ -45,7 +45,7 @@ export default function McpHeader({
         <button
           onClick={fetchServersAndSettings}
           disabled={loading}
-          className="p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-2xs"
+          className="p-2 text-secondary hover:text-primary rounded-xl border border-light bg-surface hover:bg-subtle transition-colors shadow-2xs"
           title={isZh ? '刷新服务状态' : 'Refresh Server Status'}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />

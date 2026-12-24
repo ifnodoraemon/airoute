@@ -3,14 +3,26 @@ import { render, screen } from '@testing-library/react';
 import DashboardKpis from './DashboardKpis';
 
 const defaults = {
-  currentRPM: 0, currentTPM: 0, fmtPct: value => value,
+  fmtPct: value => value,
   isZh: true, percentiles: { sampled: 0 }, slaAvailability: '—', tokenMetrics: {},
 };
 
-describe('DashboardKpis spend windows', () => {
+describe('DashboardKpis', () => {
+  it('distinguishes missing data from measured performance', () => {
+    const { rerender } = render(<DashboardKpis {...defaults} stats={{}} />);
+    expect(screen.getByText('SLA —')).toHaveClass('text-secondary');
+    expect(screen.getByText('暂无输入输出占比')).toBeInTheDocument();
+    expect(screen.queryByText('0 ms')).toBeNull();
+
+    rerender(<DashboardKpis {...defaults} slaAvailability="92.50" stats={{ avg_ttft_ms: 257.2 }} />);
+    expect(screen.getByText('SLA 92.50%')).toHaveClass('text-rose-600');
+    expect(screen.getByText('257 ms')).toBeInTheDocument();
+  });
+
   it('shows server calendar spend with explicit UTC boundaries', () => {
     render(<DashboardKpis {...defaults} stats={{ total_cost: 9, today_cost: 1.25, month_cost: 8.5 }} />);
-    expect(screen.getByText('今日 (UTC): ¥1.2500 · 本月 (UTC): ¥8.5000')).toBeInTheDocument();
+    expect(screen.getByText('今日 (UTC): ¥1.2500')).toBeInTheDocument();
+    expect(screen.getByText('本月 (UTC): ¥8.5000')).toBeInTheDocument();
     expect(screen.getByText('¥9.0000')).toBeInTheDocument();
   });
 

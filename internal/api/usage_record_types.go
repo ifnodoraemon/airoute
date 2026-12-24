@@ -38,7 +38,7 @@ type AuditRecordParams struct {
 	//
 	// The MCP JSON-RPC transport has no gin context to derive the identity from,
 	// yet its usage must be attributed (and settled) exactly like /v1/* traffic:
-	// the old MCP path wrote a hand-built record with a fixed "mcp-session" key and
+	// MCP records flow through this same struct so keys and pricing snapshots match HTTP.
 	// no pricing snapshot. Empty values fall back to the gin context, so HTTP
 	// callers stay unchanged.
 	APIKey    string

@@ -15,6 +15,7 @@ func (b *BreakerStatus) toClosed(now time.Time) {
 	b.ConsecutiveFailures = 0
 	b.ConsecutiveSuccesses = 0
 	b.CanaryInFlight = 0
+	b.LastCanaryAt = time.Time{}
 	b.Generation++
 	b.LastStateChange = now
 	telemetry.ScopedLogger("breaker").Info("circuit breaker recovered to closed state", "provider", b.name)
@@ -25,6 +26,7 @@ func (b *BreakerStatus) toOpen(now time.Time, cooldown time.Duration) {
 	b.handler = &openState{}
 	b.ConsecutiveSuccesses = 0
 	b.CanaryInFlight = 0
+	b.LastCanaryAt = time.Time{}
 	b.Generation++
 	b.LastStateChange = now
 	telemetry.ScopedLogger("breaker").Warn("circuit breaker TRIPPED to OPEN state, bypassing provider",
@@ -39,6 +41,7 @@ func (b *BreakerStatus) toHalfOpen(now time.Time) {
 	b.handler = &halfOpenState{}
 	b.ConsecutiveSuccesses = 0
 	b.CanaryInFlight = 0
+	b.LastCanaryAt = time.Time{}
 	b.Generation++
 	b.LastStateChange = now
 	telemetry.ScopedLogger("breaker").Info("circuit breaker entered half-open state, allowing canary probe", "provider", b.name)
@@ -88,7 +91,7 @@ func (s *openState) CanExecute(b *BreakerStatus, cb *CircuitBreaker, now time.Ti
 // half-open canary path.
 func (s *openState) RecordSuccess(b *BreakerStatus, cb *CircuitBreaker, now time.Time) {}
 
-// RecordFailure likewise does not extend the cooldown. It used to reset
+// RecordFailure does not extend the cooldown; it keeps the initial open timestamp
 // LastStateChange on every late failure, so a continuous trickle of in-flight
 // failures could keep the breaker OPEN forever.
 func (s *openState) RecordFailure(b *BreakerStatus, cb *CircuitBreaker, now time.Time) {}
@@ -101,14 +104,15 @@ func (s *halfOpenState) State() CircuitState { return StateHalfOpen }
 func (s *halfOpenState) CanExecute(b *BreakerStatus, cb *CircuitBreaker, now time.Time) bool {
 	// Limit concurrent canary probes to prevent herd stampede
 	if b.CanaryInFlight >= cb.maxCanaryProbes {
-		// If canary in-flight was abandoned for too long (> 2x cooldown), reset it
-		if now.Sub(b.LastStateChange) > 2*cb.cooldownDuration {
+		// If the active canary probe appears abandoned (> 2x cooldown), reclaim its slot
+		if cb.canaryTimedOutLocked(b, now) {
 			b.CanaryInFlight = 0
 		} else {
 			return false
 		}
 	}
 	b.CanaryInFlight++
+	b.LastCanaryAt = now
 	return true
 }
 

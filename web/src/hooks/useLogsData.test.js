@@ -59,6 +59,21 @@ describe('useLogsData', () => {
     expect(lastQuery().get('offset')).toBe('0');
   });
 
+  it('switches query parameter cleanly when correlation_type changes from trace_id to session_id', async () => {
+    const { result, rerender } = renderHook(
+      ({ active }) => useLogsData({ filters: active }),
+      { initialProps: { active: filters({ session: 'tr-1', correlation_type: 'trace_id' }) } },
+    );
+    await act(async () => { await result.current.fetchLogs(); });
+    expect(lastQuery().get('trace_id')).toBe('tr-1');
+    expect(lastQuery().get('session_id')).toBeNull();
+
+    rerender({ active: filters({ session: 'ctx_1', correlation_type: 'session_id' }) });
+    await act(async () => { await result.current.fetchLogs(); });
+    expect(lastQuery().get('session_id')).toBe('ctx_1');
+    expect(lastQuery().get('trace_id')).toBeNull();
+  });
+
   it('stores the rows and the honest total', async () => {
     globalThis.fetch.mockResolvedValue(logResponse([{ id: 1 }], 400));
     const { result } = renderHook(() => useLogsData({ filters: filters() }));

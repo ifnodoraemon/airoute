@@ -9,14 +9,14 @@ export default function PricingGroupTiers({
   return (
     <div className="space-y-6">
       {/* Architecture Banner */}
-      <div className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-5 shadow-xs">
+      <div className="bg-surface border border-light rounded-xl p-5 shadow-xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center space-x-2 text-[#202124] dark:text-[#F1F2F4] font-semibold text-sm">
-              <Sliders className="w-4 h-4 text-[#355CFF] dark:text-[#91A7FF] shrink-0" />
+            <div className="flex items-center space-x-2 text-primary font-semibold text-sm">
+              <Sliders className="w-4 h-4 text-brand-active shrink-0" />
               <span>{isZh ? '业务客户分组体系' : 'Group Discount & Tier Pricing'}</span>
             </div>
-            <div className="text-xs text-[#656B75] dark:text-[#A1A7B0] font-mono">
+            <div className="text-xs text-secondary font-mono">
               {isZh
                 ? '扣费公式: 实际调用单价 = 默认对外单价 × 密钥所属分组倍率 (× 闲时时段折扣)'
                 : 'Charge Formula: Base Model Rate * Group Multiplier (* Off-Peak Discount)'}
@@ -57,20 +57,20 @@ export default function PricingGroupTiers({
           return (
             <div
               key={grp}
-              className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-5 space-y-4 hover:border-[#355CFF]/40 dark:hover:border-[#91A7FF]/40 transition flex flex-col justify-between"
+              className="bg-surface border border-light rounded-xl p-5 space-y-4 hover:border-[#355CFF]/40 dark:hover:border-[#91A7FF]/40 transition flex flex-col justify-between"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex items-center space-x-2">
-                      <span className="font-bold text-[#202124] dark:text-[#F1F2F4] text-sm font-mono">
+                      <span className="font-bold text-primary text-sm font-mono">
                         {grp.toUpperCase()}
                       </span>
                       <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getGroupBadge(grp).className}`}>
                         {getGroupBadge(grp).label}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#656B75] dark:text-[#A1A7B0] mt-1">
+                    <div className="text-[11px] text-secondary mt-1">
                       {isDefault
                         ? (isZh ? '默认对外售价 (100% 基线)' : 'Default retail rate (100%)')
                         : isVip
@@ -85,7 +85,7 @@ export default function PricingGroupTiers({
                     <button
                       type="button"
                       onClick={() => handleDeleteGroupTier(grp)}
-                      className="p-1.5 text-[#656B75] hover:text-rose-600 dark:text-[#A1A7B0] dark:hover:text-rose-400 rounded-lg hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] transition cursor-pointer"
+                      className="p-1.5 text-[#656B75] hover:text-rose-600 dark:text-[#A1A7B0] dark:hover:text-rose-400 rounded-lg hover:bg-subtle transition cursor-pointer"
                       title={isZh ? '删除该分组' : 'Delete Group'}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -94,14 +94,14 @@ export default function PricingGroupTiers({
                 </div>
 
                 {/* Multiplier display & adjustments */}
-                <div className="bg-[#F0F1F2] dark:bg-[#22252B] rounded-lg p-3 border border-[#E4E6E9] dark:border-[#2C3038] space-y-2">
+                <div className="bg-subtle rounded-lg p-3 border border-light space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#656B75] dark:text-[#A1A7B0] font-medium">
+                    <span className="text-xs text-secondary font-medium">
                       {isZh ? '计费倍数 (Multiplier)' : 'Rate Multiplier'}
                     </span>
                     <div className="flex items-center space-x-1.5">
                       {isDefault ? (
-                        <span className="font-mono font-bold text-sm text-[#202124] dark:text-[#F1F2F4]">
+                        <span className="font-mono font-bold text-sm text-primary">
                           1.00x
                         </span>
                       ) : (
@@ -116,17 +116,17 @@ export default function PricingGroupTiers({
                             onChange={(e) => handleUpdateSingleMultiplier(grp, e.target.value)}
                             className="w-20 px-2 py-1 text-right font-mono font-bold text-sm ui-field"
                           />
-                          <span className="text-xs font-mono text-[#656B75] dark:text-[#A1A7B0]">x</span>
+                          <span className="text-xs font-mono text-secondary">x</span>
                         </div>
                       )}
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#656B75] dark:text-[#A1A7B0]">
+                    <span className="text-secondary">
                       {isZh ? '折算比例:' : 'Ratio:'}
                     </span>
-                    <span className={`font-semibold ${mult < 1.0 ? 'text-emerald-600 dark:text-emerald-400' : mult > 1.0 ? 'text-amber-600 dark:text-amber-400' : 'text-[#656B75] dark:text-[#A1A7B0]'}`}>
+                    <span className={`font-semibold ${mult < 1.0 ? 'text-emerald-600 dark:text-emerald-400' : mult > 1.0 ? 'text-amber-600 dark:text-amber-400' : 'text-secondary'}`}>
                       {mult === 1.0
                         ? (isZh ? '默认对外售价 (100%)' : 'Standard 100%')
                         : mult < 1.0
@@ -136,7 +136,7 @@ export default function PricingGroupTiers({
                   </div>
 
                   {!isDefault && isAdmin && (
-                    <div className="pt-2 flex flex-wrap gap-1 border-t border-[#E4E6E9]/60 dark:border-[#2C3038]/60">
+                    <div className="pt-2 flex flex-wrap gap-1 border-t border-light/60">
                       {[0.5, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5].map((preset) => (
                         <button
                           key={preset}
@@ -144,8 +144,8 @@ export default function PricingGroupTiers({
                           onClick={() => handleUpdateSingleMultiplier(grp, preset)}
                           className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium transition cursor-pointer ${
                             mult === preset
-                              ? 'bg-[#355CFF] text-white font-bold'
-                              : 'bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] text-[#656B75] dark:text-[#A1A7B0] hover:bg-[#F0F1F2] dark:hover:bg-[#22252B]'
+                              ? 'bg-brand text-white font-bold'
+                              : 'bg-surface border border-light text-secondary hover:bg-subtle'
                           }`}
                         >
                           {preset}x
@@ -168,15 +168,15 @@ export default function PricingGroupTiers({
             if (e.target === e.currentTarget) setShowAddGroupModal(false);
           }}
         >
-          <div role="dialog" aria-modal="true" aria-labelledby="pricing-group-tiers-title-1" className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-xl p-6 max-w-md w-full shadow-xl space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
-              <h3 id="pricing-group-tiers-title-1" className="font-semibold text-[#202124] dark:text-[#F1F2F4] text-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="pricing-group-tiers-title-1" className="bg-surface border border-light rounded-xl p-6 max-w-md w-full shadow-xl space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-light pb-3">
+              <h3 id="pricing-group-tiers-title-1" className="font-semibold text-primary text-sm">
                 {isZh ? '新建计费分组' : 'New Pricing Group Tier'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddGroupModal(false)}
-                className="p-1 hover:bg-[#F0F1F2] dark:hover:bg-[#22252B] rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] transition"
+                className="p-1 hover:bg-subtle rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -184,7 +184,7 @@ export default function PricingGroupTiers({
 
             <form onSubmit={handleCreateNewGroupTier} className="space-y-4 text-xs">
               <div>
-                <label className="block text-[#202124] dark:text-[#F1F2F4] font-medium mb-1">
+                <label className="block text-primary font-medium mb-1">
                   {isZh ? '分组英文标识 (Group ID)' : 'Group Identifier'} <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -201,7 +201,7 @@ export default function PricingGroupTiers({
               </div>
 
               <div>
-                <label className="block text-[#202124] dark:text-[#F1F2F4] font-medium mb-1">
+                <label className="block text-primary font-medium mb-1">
                   {isZh ? '费率倍数 (Multiplier)' : 'Multiplier'} <span className="text-rose-500">*</span>
                 </label>
                 <div className="flex items-center space-x-2">
@@ -215,7 +215,7 @@ export default function PricingGroupTiers({
                     onChange={(e) => setNewGroupInputMultiplier(e.target.value)}
                     className="w-full ui-field font-mono text-xs"
                   />
-                  <span className="font-mono text-[#656B75] dark:text-[#A1A7B0]">x</span>
+                  <span className="font-mono text-secondary">x</span>
                 </div>
                 <div className="ui-meta mt-1">
                   {isZh ? '0.8 为 8折，1.5 为 1.5倍。该分组密钥将按此倍率乘以默认对外单价扣费。' : 'Base model prices will be multiplied by this factor.'}

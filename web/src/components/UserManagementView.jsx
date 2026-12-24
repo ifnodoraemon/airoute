@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import EnterpriseGovernance from './EnterpriseGovernance';
 import useUserCredentials from '../hooks/useUserCredentials';
 import useUserGovernance from '../hooks/useUserGovernance';
 import useUserCreation from '../hooks/useUserCreation';
@@ -60,7 +62,12 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
     setResetting, showToast
   });
 
+  const [organization, setOrganization] = useState('');
+  const [members, setMembers] = useState([]);
+  const selected = organization;
+  const memberIDs = new Set(members.filter(m => m.organization === selected).map(m => m.user_id));
   const filteredUsers = users.filter((u) => {
+    if (selected && !memberIDs.has(u.id)) return false;
     if (roleFilter !== 'all' && u.role !== roleFilter) return false;
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
@@ -70,11 +77,6 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
       (u.group_name && u.group_name.toLowerCase().includes(q))
     );
   });
-
-  const totalUsers = users.length;
-  const adminCount = users.filter((u) => u.role === 'admin').length;
-  const regularCount = users.filter((u) => u.role === 'user').length;
-  const lockedCount = users.filter((u) => u.status === 'locked').length;
 
   return (
     <div className="space-y-6">
@@ -104,48 +106,10 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
         </div>
       </div>
 
-      {/* 2. Stat Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '总注册用户' : 'Total Users'}</div>
-            <div className="ui-metric-number mt-1">{totalUsers}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] dark:bg-[#242D48] flex items-center justify-center text-[#355CFF] dark:text-[#91A7FF]">
-            <Users className="w-4.5 h-4.5" />
-          </div>
-        </div>
-
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '超级管理员' : 'Administrators'}</div>
-            <div className="ui-metric-number text-purple-600 dark:text-purple-400 mt-1">{adminCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-purple-950/40 flex items-center justify-center text-purple-600 dark:text-purple-400">
-            <Shield className="w-4.5 h-4.5" />
-          </div>
-        </div>
-
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '普通用户' : 'Regular Users'}</div>
-            <div className="ui-metric-number text-emerald-600 dark:text-emerald-400 mt-1">{regularCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-            <UserCheck className="w-4.5 h-4.5" />
-          </div>
-        </div>
-
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '已锁定账号' : 'Locked Accounts'}</div>
-            <div className="ui-metric-number text-rose-600 dark:text-rose-400 mt-1">{lockedCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center text-rose-600 dark:text-rose-400">
-            <Lock className="w-4.5 h-4.5" />
-          </div>
-        </div>
-      </div>
+      <UserMetrics users={users} isZh={isZh} />
+      {adminUser?.role === 'admin' && (
+        <EnterpriseGovernance {...{ users, adminFetch, isZh, selected, fetchUsers, adminUser }} setSelected={setOrganization} setMembers={setMembers} />
+      )}
 
       {/* 3. Search and Filters */}
       <UserFilters {...{
@@ -189,5 +153,56 @@ export default function UserManagementView({ adminUser, adminFetch, showToast, o
         }} />
       )}
     </div>
+  );
+}
+
+function UserMetrics({ users, isZh }) {
+  const totalUsers = users.length;
+  const adminCount = users.filter((u) => u.role === 'admin').length;
+  const regularCount = users.filter((u) => u.role === 'user').length;
+  const lockedCount = users.filter((u) => u.status === 'locked').length;
+
+  return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="ui-card p-4 flex items-center justify-between">
+          <div>
+            <div className="ui-meta font-medium">{isZh ? '总注册用户' : 'Total Users'}</div>
+            <div className="ui-metric-number mt-1">{totalUsers}</div>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-brand-selected flex items-center justify-center text-brand-active">
+            <Users className="w-4.5 h-4.5" />
+          </div>
+        </div>
+
+        <div className="ui-card p-4 flex items-center justify-between">
+          <div>
+            <div className="ui-meta font-medium">{isZh ? '超级管理员' : 'Administrators'}</div>
+            <div className="ui-metric-number text-purple-600 dark:text-purple-400 mt-1">{adminCount}</div>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-purple-950/40 flex items-center justify-center text-purple-600 dark:text-purple-400">
+            <Shield className="w-4.5 h-4.5" />
+          </div>
+        </div>
+
+        <div className="ui-card p-4 flex items-center justify-between">
+          <div>
+            <div className="ui-meta font-medium">{isZh ? '普通用户' : 'Regular Users'}</div>
+            <div className="ui-metric-number text-emerald-600 dark:text-emerald-400 mt-1">{regularCount}</div>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+            <UserCheck className="w-4.5 h-4.5" />
+          </div>
+        </div>
+
+        <div className="ui-card p-4 flex items-center justify-between">
+          <div>
+            <div className="ui-meta font-medium">{isZh ? '已锁定账号' : 'Locked Accounts'}</div>
+            <div className="ui-metric-number text-rose-600 dark:text-rose-400 mt-1">{lockedCount}</div>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center text-rose-600 dark:text-rose-400">
+            <Lock className="w-4.5 h-4.5" />
+          </div>
+        </div>
+      </div>
   );
 }

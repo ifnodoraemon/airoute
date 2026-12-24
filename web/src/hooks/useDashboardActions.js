@@ -18,7 +18,7 @@ export default function useDashboardActions({
       ? (isZh ? '无样本' : 'n/a')
       : `${avgTtftValue}ms`;
     const report = isZh
-      ? `# 📊 Airoute AI 网关集群运营与 SLA 遥测报告
+      ? `# Airoute AI 网关集群运营与 SLA 遥测报告
 
 **生成时间**：${new Date().toLocaleString()}
 **高可用集群架构**：双活双节点负载均衡 (Active-Active HA)
@@ -39,7 +39,7 @@ export default function useDashboardActions({
 ## 3. 架构优化与行动建议
 1. 建议持续保持高频核心模型（如 DeepSeek-R1 / Claude 3.5）的多通道优先级冗余配置。
 2. 保持 P99 延迟预警阈值设为 2500ms，配合断路器实现亚秒级故障转移。`
-      : `# 📊 Airoute AI Gateway SLA & Telemetry Executive Report
+      : `# Airoute AI Gateway SLA & Telemetry Executive Report
 
 **Generated**: ${new Date().toLocaleString()}
 **Cluster Architecture**: Active-Active Dual-Node HA

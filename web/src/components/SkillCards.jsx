@@ -16,8 +16,8 @@ export default function SkillCards({
             key={skill.id}
             className={`flex flex-col justify-between p-6 rounded-2xl border transition-all duration-200 ${
               skill.enabled
-                ? 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#191B1F] shadow-xs hover:shadow-md'
-                : 'border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-900/30 opacity-75'
+                ? 'border-light bg-surface shadow-xs hover:shadow-md'
+                : 'border-light/60 bg-subtle/50 opacity-75'
             }`}
           >
             <div>
@@ -32,10 +32,10 @@ export default function SkillCards({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      <h3 className="text-sm font-semibold text-primary truncate">
                         {skill.name}
                       </h3>
-                      <span className="px-2 py-0.5 text-xs font-mono rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                      <span className="px-2 py-0.5 text-xs font-mono rounded-md bg-subtle text-secondary">
                         v{skill.version || '1.0.0'}
                       </span>
                     </div>
@@ -45,12 +45,7 @@ export default function SkillCards({
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleToggleSkill(skill.id, skill.enabled)}
-                  disabled={isToggling}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${skill.enabled ? 'bg-amber-600' : 'bg-slate-300 dark:bg-slate-700'}`}
-                  title={skill.enabled ? (isZh ? '点击禁用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}
-                >
+                <button type="button" onClick={() => handleToggleSkill(skill.id, skill.enabled)} disabled={isToggling} className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 ${skill.enabled ? 'bg-amber-600' : 'bg-border-light dark:bg-subtle'}`} title={skill.enabled ? (isZh ? '点击禁用' : 'Click to disable') : (isZh ? '点击启用' : 'Click to enable')}>
                   <span
                     className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${skill.enabled ? 'translate-x-4' : 'translate-x-0'}`}
                   />
@@ -58,7 +53,7 @@ export default function SkillCards({
               </div>
 
               {/* 简介 */}
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2 my-4">
+              <p className="text-xs text-secondary leading-relaxed line-clamp-2 my-4">
                 {skill.description}
               </p>
 
@@ -69,7 +64,7 @@ export default function SkillCards({
                   {skill.tools.slice(0, 5).map(t => (
                     <span
                       key={t}
-                      className="px-2 py-0.5 font-mono text-xs bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 rounded-md border border-slate-200/70 dark:border-slate-800"
+                      className="px-2 py-0.5 font-mono text-xs bg-subtle text-primary rounded-md border border-light"
                     >
                       {t}
                     </span>
@@ -82,7 +77,7 @@ export default function SkillCards({
             </div>
 
             {/* 卡片底部操作按钮 */}
-            <div className="pt-4 mt-auto border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+            <div className="pt-4 mt-auto border-t border-light flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <a
                   href={`/api/v1/skills/${skill.id}/download`}
@@ -95,14 +90,14 @@ export default function SkillCards({
                 </a>
                 <button
                   onClick={() => { setManifestSkill(skill); setManifestTab('skill_md'); }}
-                  className="ui-btn ui-btn-sm border border-slate-200/70 dark:border-slate-700/70 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 shadow-2xs"
+                  className="ui-btn ui-btn-sm border border-light bg-subtle text-primary hover:bg-surface shadow-2xs"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>{isZh ? '查看 SOP' : 'View SOP'}</span>
                 </button>
                 <button
                   onClick={() => { setSelectedSkillForGuide(skill); setClientGuideModalOpen(true); }}
-                  className="ui-btn ui-btn-sm border border-[#355CFF]/30 dark:border-[#91A7FF]/30 bg-[#EEF2FF] dark:bg-[#242D48] text-[#355CFF] dark:text-[#91A7FF] hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] shadow-2xs"
+                  className="ui-btn ui-btn-sm border border-brand/30 bg-brand-selected text-brand-active hover:opacity-90 shadow-2xs"
                 >
                   <Terminal className="w-3.5 h-3.5" />
                   <span>{isZh ? '接入' : 'Connect'}</span>

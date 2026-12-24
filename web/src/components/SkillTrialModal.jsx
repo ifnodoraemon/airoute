@@ -8,7 +8,7 @@ export default function SkillTrialModal({ skill, onTrial, onClose, lang = 'zh' }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="skill-trial-title" className="ui-card w-full max-w-xl space-y-4 p-6 bg-white dark:bg-[#191B1F]">
+      <section role="dialog" aria-modal="true" aria-labelledby="skill-trial-title" className="ui-card w-full max-w-xl space-y-4 p-6 bg-surface">
         <h2 id="skill-trial-title" className="text-base font-semibold">{isZh ? '技能模型实测' : 'Test skill with a model'}: {skill.name}</h2>
         <p className="text-xs leading-relaxed">
           {isZh ? '将 SKILL.md 作为系统指引带入 Playground，选择模型与 API 密钥后发送真实请求。响应、耗时和扣费可在调用日志中核验。需要操作本地文件或工具的任务，请通过客户端接入指南执行。' : 'Open Playground with SKILL.md as system instructions, then select a model and API key to send a real request. Verify the response, latency and charge in call logs. Use the client guide for tasks requiring local files or tools.'}

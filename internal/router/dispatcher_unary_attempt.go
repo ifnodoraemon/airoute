@@ -17,6 +17,7 @@ type unaryAttemptState struct {
 	estimate           func() int
 	attempted, skipped []string
 	lastErr            error
+	breakerGen         uint64
 }
 
 func (s *unaryAttemptState) available(ch *model.ChannelConfig, attempt int) (bool, error) {
@@ -26,7 +27,8 @@ func (s *unaryAttemptState) available(ch *model.ChannelConfig, attempt int) (boo
 		}
 		return false, newCanceledError(s.ctx, s.attempted, "", 0)
 	}
-	if s.dispatcher.circuitBreaker.CanExecute(ch.Name) {
+	if ok, gen := s.dispatcher.circuitBreaker.CanExecuteGen(ch.Name); ok {
+		s.breakerGen = gen
 		return true, nil
 	}
 	telemetry.WarnLogger(routerLog(s.ctx), "breaker-open:"+ch.Name, 30*time.Second,
@@ -37,27 +39,28 @@ func (s *unaryAttemptState) available(ch *model.ChannelConfig, attempt int) (boo
 
 func (s *unaryAttemptState) unsupported(ch *model.ChannelConfig, err error) {
 	s.lastErr = err
-	s.dispatcher.circuitBreaker.AbortCanary(ch.Name)
+	s.dispatcher.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
 }
 
 func (s *unaryAttemptState) admissionFailure(ch *model.ChannelConfig, err error) error {
-	s.dispatcher.circuitBreaker.AbortCanary(ch.Name)
+	s.dispatcher.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
+	s.skipped = append(s.skipped, ch.Name)
 	if s.ctx.Err() != nil {
-		return admissionDispatchError(s.ctx, s.model, s.attempted, err)
+		return admissionDispatchError(s.ctx, s.model, s.attempted, s.skipped, err)
 	}
 	s.lastErr = err
-	s.skipped = append(s.skipped, ch.Name)
+	logAdmissionFailure(s.ctx, ch.Name, s.attempted, s.skipped, err)
 	return nil
 }
 
 func (s *unaryAttemptState) failure(ch *model.ChannelConfig, err error, attempt int) error {
 	d := s.dispatcher
 	if s.ctx.Err() == context.Canceled || errors.Is(err, context.Canceled) {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
 		return newCanceledError(s.ctx, s.attempted, ch.Name, s.estimate())
 	}
 	if ctxErr := s.ctx.Err(); ctxErr != nil {
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
 		if requestBudgetExceeded(s.ctx, ctxErr) {
 			return newRequestBudgetError(s.model, append(s.attempted, ch.Name), err)
 		}
@@ -67,14 +70,14 @@ func (s *unaryAttemptState) failure(ch *model.ChannelConfig, err error, attempt 
 	d.observeUpstreamError(s.ctx, ch, s.model, err)
 	switch {
 	case provider.IsModelNotFound(err):
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
 	case provider.IsFatalPayloadError(err):
-		d.circuitBreaker.AbortCanary(ch.Name)
-		return err
+		d.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
+		return newDispatchError(s.ctx, s.model, append(s.attempted, ch.Name), s.skipped, err)
 	case !provider.IsChannelFailure(err):
-		d.circuitBreaker.AbortCanary(ch.Name)
+		d.circuitBreaker.AbortCanaryGen(ch.Name, s.breakerGen)
 	default:
-		s.attempted = append(s.attempted, d.recordChannelFailure(s.ctx, ch.Name, err, attempt))
+		s.attempted = append(s.attempted, d.recordChannelFailureGen(s.ctx, ch.Name, s.breakerGen, err, attempt))
 		return nil
 	}
 	s.attempted = append(s.attempted, ch.Name)

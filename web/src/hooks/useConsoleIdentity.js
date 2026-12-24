@@ -4,7 +4,7 @@ import { useConsoleSession } from './useConsoleSession';
 import { useConsoleOverlays } from './useConsoleOverlays';
 
 export default function useConsoleIdentity({
-  isZh, showToast
+  isZh, onSessionEnded, showToast
 }) {
   const initialRoute = getConsoleRoute(window.location);
 
@@ -23,6 +23,7 @@ export default function useConsoleIdentity({
     setAuthTab,
     signIn,
     restoreSession,
+    resumeOfflineSession,
     patchUser,
     endSession,
     signOutLocal,
@@ -31,6 +32,7 @@ export default function useConsoleIdentity({
     initialRoute,
     onEntered: () => setShowLoginModal(false),
     onEnded: ({ notify }) => {
+      onSessionEnded?.();
       setShowLoginModal(true);
       if (notify) {
         showToast(isZh ? '登录凭证已失效，请重新登录' : 'Session expired, please login again', 'warning');
@@ -53,7 +55,7 @@ export default function useConsoleIdentity({
   return {
     accountModalTab, adminToken, adminUser, applyRoute, authTab, copilotInitialQuery, endSession,
     finishSessionRestore, getSessionGeneration, initialRoute, patchUser, resetOverlays, restoreSession,
-    restoringSession, setAccountModalTab, setAuthTab, setCopilotInitialQuery, setShowAccountModal,
+    restoringSession, resumeOfflineSession, setAccountModalTab, setAuthTab, setCopilotInitialQuery, setShowAccountModal,
     setShowAiCopilot, setShowCommandPalette, setShowLoginModal, setShowOnboardingModal, setShowTopologyModal,
     setViewMode, showAccountModal, showAiCopilot, showCommandPalette, showLoginModal, showOnboardingModal,
     showTopologyModal, signIn, signOutLocal, viewMode

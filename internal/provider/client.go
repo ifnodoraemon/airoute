@@ -23,12 +23,8 @@ const DefaultDirectCallTimeout = 10 * time.Minute
 // The transport deliberately carries no fixed response-header deadline. An
 // upstream budget is a per-channel setting (channel.timeout_seconds, accepted up
 // to model.MaxChannelTimeoutSeconds), and the router applies it to every provider
-// call as a request-context deadline (channelCallContext). A hard-coded 60s
-// ResponseHeaderTimeout used to override that setting: a channel configured for
-// 300s was aborted at 60s, and because the abort surfaced as a net.Error timeout
-// the circuit breaker charged the channel for a failure even though the upstream
-// was only slow. The bound therefore follows the configured channel timeout
-// instead of a transport constant.
+// call as a request-context deadline (channelCallContext), so the bound always
+// follows the configured channel timeout rather than a transport constant.
 //
 // A call whose context has no deadline is still bounded by
 // DefaultDirectCallTimeout (see deadlineGuardTransport) so removing the transport

@@ -42,8 +42,8 @@ const HEALTH_META = {
   unprobed: {
     zh: '未探测',
     en: 'Not probed',
-    dot: 'bg-slate-300 dark:bg-slate-600',
-    cls: 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400',
+    dot: 'bg-secondary/50',
+    cls: 'border-light bg-subtle text-secondary',
   },
 };
 
@@ -100,7 +100,7 @@ export default function ChannelsView({
             <h2 className="ui-page-title">
               {isZh ? '服务商管理' : 'Channel Providers'}
             </h2>
-            <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0]">
+            <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-subtle text-secondary">
               {channels.length} {isZh ? '个节点' : 'nodes'}
             </span>
             {openBreakers.length > 0 && (
@@ -119,19 +119,19 @@ export default function ChannelsView({
         <div className="flex items-center space-x-2.5">
           {onNavigateToProcurement && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => onNavigateToProcurement()}><Coins className="w-3.5 h-3.5" />{isZh ? '渠道采购报价' : 'Purchase quotes'}</button>}
           {onNavigateToReconciliation && (
-            <button
+            <button type="button"
               onClick={onNavigateToReconciliation}
-              className="ui-btn-secondary"
+              className="ui-btn-secondary ui-btn-sm"
             >
-              <Coins className="w-3.5 h-3.5 text-[#355CFF] dark:text-[#91A7FF]" />
+              <Coins className="w-3.5 h-3.5 text-brand-active" />
               <span>{isZh ? '供应商整体对账' : 'Supplier Reconciliation'}</span>
             </button>
           )}
-          <button onClick={handleBatchPing} disabled={batchTesting || channels.length === 0} className="ui-btn-secondary">
-            <Activity className={`w-3.5 h-3.5 text-[#656B75] dark:text-[#A1A7B0] ${batchTesting ? 'animate-spin text-[#355CFF]' : ''}`} />
+          <button type="button" onClick={handleBatchPing} disabled={batchTesting || channels.length === 0} className="ui-btn-secondary ui-btn-sm">
+            <Activity className={`w-3.5 h-3.5 text-secondary ${batchTesting ? 'animate-spin text-brand-active' : ''}`} />
             <span>{batchTesting ? (isZh ? '巡检中...' : 'Probing...') : (isZh ? '全量体检' : 'Probe All Health')}</span>
           </button>
-          <button onClick={openCreateChannel} className="ui-btn-primary">
+          <button type="button" onClick={openCreateChannel} className="ui-btn-primary ui-btn-sm">
             <Plus className="w-3.5 h-3.5" />
             <span>{isZh ? '接入服务商' : 'Add Channel'}</span>
           </button>
@@ -147,17 +147,17 @@ export default function ChannelsView({
       {/* 3. Channels Table Content */}
       {channels.length === 0 ? (
         <div className="ui-card border-dashed p-12 text-center flex flex-col items-center justify-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-[#F0F1F2] dark:bg-[#22252B] flex items-center justify-center text-[#656B75] dark:text-[#A1A7B0] shadow-2xs">
+          <div className="w-12 h-12 rounded-xl bg-subtle flex items-center justify-center text-secondary shadow-2xs">
             <Server className="w-6 h-6" />
           </div>
-          <h4 className="font-semibold text-sm text-[#202124] dark:text-[#F1F2F4]">{isZh ? '暂无模型服务商' : 'No Upstream Providers'}</h4>
+          <h4 className="font-semibold text-sm text-primary">{isZh ? '暂无模型服务商' : 'No Upstream Providers'}</h4>
           <p className="ui-meta max-w-sm">
             {isZh
               ? '接入服务商以挂载算力端点，支持 GPUStack、阿里云百炼、火山方舟、OpenAI 等任意兼容接口。'
               : 'Connect upstream providers to mount compute endpoints, supporting GPUStack, Volcengine, OpenAI, and compatible APIs.'}
           </p>
           {typeof openCreateChannel === 'function' && (
-            <button onClick={openCreateChannel} className="ui-btn-primary">
+            <button type="button" onClick={openCreateChannel} className="ui-btn-primary">
               <Plus className="w-4 h-4" />
               <span>{isZh ? '接入服务商' : 'Add Channel'}</span>
             </button>
@@ -166,22 +166,22 @@ export default function ChannelsView({
       ) : (
         <div className="space-y-3">
           {selectedChannelIds.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#EEF2FF] dark:bg-[#242D48] border border-[#355CFF]/30 dark:border-[#91A7FF]/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
-              <div className="flex items-center space-x-2 text-xs font-semibold text-[#355CFF] dark:text-[#91A7FF]">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-brand/30 px-5 py-3 rounded-xl animate-in fade-in gap-3">
+              <div className="flex items-center space-x-2 text-xs font-semibold text-brand-active">
                 <span>{isZh ? `已选中 ${selectedChannelIds.length} 个服务商` : `Selected ${selectedChannelIds.length} channels`}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button onClick={() => handleBatchStatusChannels('active')} className="ui-btn-primary ui-btn-sm">
+                <button type="button" onClick={() => handleBatchStatusChannels('active')} className="ui-btn-primary ui-btn-sm">
                   {isZh ? '批量启用' : 'Batch Enable'}
                 </button>
-                <button onClick={() => handleBatchStatusChannels('disabled')} className="ui-btn-secondary ui-btn-sm">
+                <button type="button" onClick={() => handleBatchStatusChannels('disabled')} className="ui-btn-secondary ui-btn-sm">
                   {isZh ? '批量停用' : 'Batch Disable'}
                 </button>
-                <button onClick={handleBatchDeleteChannels} className="ui-btn-danger ui-btn-sm">
+                <button type="button" onClick={handleBatchDeleteChannels} className="ui-btn-danger ui-btn-sm">
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{isZh ? '批量删除' : 'Batch Delete'}</span>
                 </button>
-                <button onClick={() => setSelectedChannelIds([])} className="ui-btn-secondary ui-btn-sm">
+                <button type="button" onClick={() => setSelectedChannelIds([])} className="ui-btn-secondary ui-btn-sm">
                   {isZh ? '取消' : 'Cancel'}
                 </button>
               </div>

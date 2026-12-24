@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,19 +39,9 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 	}
 
 	targetURL := buildGeminiURL(GeminiBaseURL(channel), targetModel, true)
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create gemini stream request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if err := ConfigureGoogleRequest(ctx, httpReq, channel); err != nil {
-		return nil, err
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildGeminiHTTPRequest(ctx, channel, targetURL, payloadBytes, true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to gemini stream error: %w", err)
 	}
@@ -70,7 +59,7 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 		defer close(eventChan)
 
 		reader := newSSEDataReader(resp.Body)
-		msgID := fmt.Sprintf("chatcmpl-gemini-%d", time.Now().UnixMicro())
+		msgID := model.NewID("chatcmpl-gemini-")
 		created := time.Now().Unix()
 		choices := &geminiStreamChoices{}
 		history := make(map[int]*geminiStreamHistory)
@@ -128,7 +117,7 @@ func (p *GeminiProvider) ChatCompleteStream(ctx context.Context, req *model.Chat
 			// completion.
 			if geminiChunk.Error != nil {
 				// Carry the status so the router classifies a mid-stream abort
-				// with the same rules as a unary failure (B-02). Gemini's embedded
+				// with the same rules as a unary failure. Gemini's embedded
 				// code is the unary HTTP equivalent; the status string is the
 				// fallback for proxies that omit it.
 				status := streamErrorStatus(geminiChunk.Error.Code, geminiChunk.Error.Status)

@@ -31,6 +31,9 @@ func requireUserUpdated(result sql.Result, err error) error {
 // write it back, or a concurrent settlement deduction would be lost. RETURNING
 // gives the ledger the resulting balance without a second read.
 func (r *Repository) UpdateUserBalance(username string, delta float64) error {
+	return r.UpdateUserBalanceWithReason(username, delta, "")
+}
+func (r *Repository) UpdateUserBalanceWithReason(username string, delta float64, reason string) error {
 	if !validUserBalance(delta) {
 		return ErrBalanceOutOfRange
 	}
@@ -66,11 +69,17 @@ func (r *Repository) UpdateUserBalance(username string, delta float64) error {
 	if err != nil {
 		return err
 	}
+	if err := linkCredit(tx, username, "adjustment", reason, units); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
 // SetUserBalance sets an exact wallet balance for a user.
 func (r *Repository) SetUserBalance(username string, balance float64) error {
+	return r.SetUserBalanceWithReason(username, balance, "")
+}
+func (r *Repository) SetUserBalanceWithReason(username string, balance float64, reason string) error {
 	if !validUserBalance(balance) {
 		return ErrBalanceOutOfRange
 	}
@@ -89,17 +98,21 @@ func (r *Repository) SetUserBalance(username string, balance float64) error {
 	// settlement that already holds the wallet row must commit before this absolute
 	// value overwrites it, and a concurrent settle waits until the admin write
 	// commits. SQLite has no FOR UPDATE; its single writer serialises the UPDATE.
-	lookup := `SELECT id, COALESCE(status, 'active') FROM users WHERE username = ?`
+	var previous int64
+	lookup := `SELECT id, COALESCE(status, 'active'),COALESCE(balance_units,0) FROM users WHERE username = ?`
 	if r.db.Dialect() == "postgres" {
 		lookup += ` FOR UPDATE`
 	}
-	if err := tx.QueryRow(lookup, username).Scan(&userID, &status); err != nil {
+	if err := tx.QueryRow(lookup, username).Scan(&userID, &status, &previous); err != nil {
 		return err
 	}
 	if status == "deleted" {
 		return sql.ErrNoRows
 	}
 	if err := requireUserUpdated(tx.Exec(`UPDATE users SET balance_units = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'deleted'`, newUnits, userID)); err != nil {
+		return err
+	}
+	if err := linkCredit(tx, username, "adjustment", reason, newUnits-previous); err != nil {
 		return err
 	}
 	return tx.Commit()

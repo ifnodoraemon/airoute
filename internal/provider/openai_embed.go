@@ -35,18 +35,9 @@ func (p *OpenAIProvider) postJSON(ctx context.Context, channel *model.ChannelCon
 		}
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, APIURL(channel.BaseURL, path), bytes.NewReader(payloadBytes))
-	if err != nil {
-		return fmt.Errorf("create %s http request error: %w", label, err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-		httpReq.Header.Set("x-api-key", channel.APIKey)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildOpenAIPostRequest(ctx, channel, path, label, payloadBytes)
+	})
 	if err != nil {
 		return fmt.Errorf("do %s request error: %w", label, err)
 	}
@@ -82,6 +73,19 @@ func (p *OpenAIProvider) postJSON(ctx context.Context, channel *model.ChannelCon
 		return fmt.Errorf("unmarshal %s response error: %w", label, decodeErr)
 	}
 	return nil
+}
+
+func buildOpenAIPostRequest(ctx context.Context, channel *model.ChannelConfig, path, label string, payloadBytes []byte) (*http.Request, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, APIURL(channel.BaseURL, path), bytes.NewReader(payloadBytes))
+	if err != nil {
+		return nil, fmt.Errorf("create %s http request error: %w", label, err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if channel.APIKey != "" && channel.APIKey != "none" {
+		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
+		httpReq.Header.Set("x-api-key", channel.APIKey)
+	}
+	return httpReq, nil
 }
 
 // Embed executes an embedding generation request against standard OpenAI-compatible endpoints.

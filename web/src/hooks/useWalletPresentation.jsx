@@ -20,7 +20,7 @@ export default function useWalletPresentation({
     }
     if (s === 'expired') {
       return (
-        <span className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap bg-[#F0F1F2] dark:bg-[#22252B] text-[#656B75] dark:text-[#A1A7B0] border border-[#E4E6E9] dark:border-[#2C3038]">
+        <span className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap bg-subtle text-secondary border border-light">
           {isZh ? '已过期' : 'Expired'}
         </span>
       );

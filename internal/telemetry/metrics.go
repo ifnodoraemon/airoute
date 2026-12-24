@@ -15,7 +15,7 @@ type Metrics struct {
 	FallbackRequests   atomic.Uint64
 	// ClientCanceledRequests counts requests the downstream abandoned. They are
 	// neither success nor failure: a client hanging up must not inflate the
-	// gateway error rate (it used to be recorded as a 502 upstream failure).
+	// gateway error rate.
 	ClientCanceledRequests atomic.Uint64
 	ActiveConnections      atomic.Int64
 
@@ -65,7 +65,7 @@ type Metrics struct {
 	UsageLogSpillReplays atomic.Uint64
 	// UsageLogStreamReadFailures counts failed XREADGROUP calls on the distributed
 	// audit stream. A sustained rate means the consumer cannot read (a lost
-	// consumer group, a Redis outage) — the condition that used to be invisible
+	// consumer group, a Redis outage).
 	// while writers kept appending and nothing was ever persisted.
 	UsageLogStreamReadFailures atomic.Uint64
 	// UsageLogGroupRecreated counts successful consumer-group rebuilds after the
@@ -91,7 +91,7 @@ type Metrics struct {
 	// EstimateBiasPPM is how far the local token estimate sits from the upstream
 	// tokenizer, in parts per million (positive = upstream counts more tokens than
 	// we estimated). It is the sample-weighted mean across every model, not the
-	// last observation: a single traffic burst on one model used to overwrite the
+	// last observation so no single model burst dominates the aggregate.
 	// fleet-wide number and hide the others.
 	EstimateBiasPPM atomic.Int64
 	// estimateBiasByModel holds the per-model bias, keyed by model name, so the
@@ -142,7 +142,7 @@ type Metrics struct {
 	// BillingReservedUnits is the amount currently pre-authorised against
 	// wallets (1e-9 units). It is the exposure the admission gate refuses to
 	// exceed; a value that tracks close to the sum of balances means the
-	// reservation is doing the work the balance check alone used to skip.
+	// reservation enforces balance headroom across concurrent requests.
 	BillingReservedUnits atomic.Int64
 	// BillingWalletTotalUnits is the sum of every wallet's authoritative balance
 	// (1e-9 units), refreshed by the reconciliation worker. It gives the

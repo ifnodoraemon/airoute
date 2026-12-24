@@ -204,14 +204,7 @@ func (b *BillingReconciler) runOnce() {
 	// Per-tenant settled totals: this is the read side of the ledger's tenant_id
 	// and total_tokens columns (the wallet ledger UI that used them was cut in
 	// v1.1), so operators can still attribute settled spend and tokens.
-	if len(tenantRows) > 0 {
-		args := make([]any, 0, 2*tenantLedgerTopN)
-		for i := 0; i < len(tenantRows) && i < tenantLedgerTopN; i++ {
-			args = append(args, tenantRows[i].Tenant, FromUnits(tenantRows[i].SettledUnits), tenantRows[i].SettledTokens)
-		}
-		telemetry.ScopedLogger("billing").Info("tenant settlement ledger summary",
-			append([]any{"window_days", int(tenantLedgerWindow.Hours() / 24), "tenants", len(tenantRows)}, args...)...)
-	}
+	logTenantLedgerSummary(telemetry.ScopedLogger("billing"), tenantRows, tenantLedgerWindow)
 }
 
 // repairSettlementGap inserts settlement rows for audit rows that have none.
@@ -260,7 +253,7 @@ func (b *BillingReconciler) repairSettlementGap() (int, error) {
 // which is a pipeline symptom, not a money error. The settlement-vs-audit gap is
 // reported separately by auditLag.
 //
-// A per-key comparison of api_keys.used_cost_units against SUM(usage_logs) used to
+// Compare api_keys.used_cost_units against billing_settlements rather than usage_logs so
 // exist as Repository.ReconcileMoney and was only ever called from tests. It has
 // been removed rather than wired in: usage_logs is pruned at the retention window
 // and only a global pruned-units baseline is kept, so after the first prune every

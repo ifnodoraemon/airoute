@@ -25,11 +25,11 @@ export default function AnnouncementDrafts({ lang, refreshKey, onEdit, onChanged
   return <div className="space-y-4">
     {error && <p role="alert" className="text-xs text-rose-600">{error}<button type="button" onClick={() => setReload(v => v + 1)} className="ml-3 underline cursor-pointer">{isZh ? '重试' : 'Retry'}</button></p>}
     {!data && !error && <p role="status" className="text-xs text-[#656B75] py-10 text-center">{isZh ? '正在加载草稿…' : 'Loading drafts…'}</p>}
-    {data?.items.length === 0 && <p className="ui-card p-12 text-center text-sm text-[#656B75] dark:text-[#A1A7B0]">{isZh ? '暂无公告草稿' : 'No drafts'}</p>}
+    {data?.items.length === 0 && <p className="ui-card p-12 text-center text-sm text-secondary">{isZh ? '暂无公告草稿' : 'No drafts'}</p>}
     {data?.items.map(item => <article key={item.id} className="ui-card p-5">
-      <h3 className="text-sm font-semibold text-[#202124] dark:text-[#F1F2F4]">{item.title || (isZh ? '未命名公告' : 'Untitled announcement')}</h3>
-      <p className="text-[11px] text-[#656B75] dark:text-[#A1A7B0] mt-2">{notificationDate(item.updated_at, lang)}</p>
-      <p className="mt-3 text-xs text-[#656B75] dark:text-[#A1A7B0] line-clamp-3 whitespace-pre-wrap break-words">{item.content}</p>
+      <h3 className="text-sm font-semibold text-primary">{item.title || (isZh ? '未命名公告' : 'Untitled announcement')}</h3>
+      <p className="text-[11px] text-secondary mt-2">{notificationDate(item.updated_at, lang)}</p>
+      <p className="mt-3 text-xs text-secondary line-clamp-3 whitespace-pre-wrap break-words">{item.content}</p>
       <AnnouncementActions id={item.id} onEdit={onEdit} onChanged={onChanged} lang={lang} fetcher={fetcher} />
     </article>)}
     {data && (page > 1 || data.total > 20) && <div className="flex justify-end gap-3"><button type="button" disabled={page <= 1} onClick={() => setPage(v => v - 1)} className="ui-btn-secondary ui-btn-sm">{isZh ? '上一页' : 'Previous'}</button><button type="button" disabled={page * 20 >= data.total} onClick={() => setPage(v => v + 1)} className="ui-btn-secondary ui-btn-sm">{isZh ? '下一页' : 'Next'}</button></div>}

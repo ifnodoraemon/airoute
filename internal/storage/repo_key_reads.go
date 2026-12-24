@@ -92,7 +92,7 @@ func (r *Repository) GetAPIKeyBySecret(ctx context.Context, secret string) (*API
 	// Revoked keys are not resolvable through the credential-facing API, matching
 	// GetAPIKeyByKey. (GetAPIKeyByKeyContext stays unfiltered for the auth path,
 	// which needs to see a deleted row in order to reject it explicitly.)
-	rec, err := r.GetAPIKeyByKeyContext(ctx, HashAPIKey(secret))
+	rec, err := r.GetPresentedKeyContext(ctx, HashAPIKey(secret))
 	if err != nil {
 		return nil, err
 	}

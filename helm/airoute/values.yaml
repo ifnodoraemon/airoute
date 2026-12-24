@@ -4,6 +4,10 @@
 
 replicaCount: 1
 
+alerts:
+  existingSecret: ""  # keys: webhook, escalation-webhook (optional), token (optional)
+  lowBalance: 0  # CNY, zero disables low balance alerts
+
 image:
   repository: ghcr.io/ifnodoraemon/airoute
   pullPolicy: IfNotPresent

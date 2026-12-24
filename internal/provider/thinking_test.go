@@ -15,8 +15,8 @@ func controlledThinkingRequest(mode, effort string) *model.ChatCompletionRequest
 func TestThinkingUsesDifferentWireContractsForSameUpstreamModel(t *testing.T) {
 	for _, test := range []struct{ profile, mode, effort, key, want string }{
 		{"deepseek", "off", "", "thinking", `{"type":"disabled"}`},
-		{"vllm-deepseek41", "off", "", "chat_template_kwargs", `{"thinking":false}`},
-		{"vllm-deepseek41", "on", "xhigh", "chat_template_kwargs", `{"thinking":true,"reasoning_effort":75}`},
+		{"vllm-deepseek41", "off", "", "reasoning_effort", `"none"`},
+		{"vllm-deepseek41", "on", "xhigh", "reasoning_effort", `"xhigh"`},
 		{"qwen-toggle", "off", "", "enable_thinking", `false`},
 		{"glm53", "on", "low", "reasoning_effort", `"low"`},
 		{"ollama-toggle", "off", "", "reasoning_effort", `"none"`},
@@ -58,7 +58,7 @@ func TestThinkingCannotBeSilentlyDisabledOrBypassPolicy(t *testing.T) {
 	require.ErrorContains(t, err, "medium")
 	req := &model.ChatCompletionRequest{Model: "alias", Extra: model.ExtraFields{"reasoning_effort": json.RawMessage(`"high"`)}}
 	_, err = ResolveThinkingIntent(req, &model.ThinkingPolicy{DefaultMode: "on", AllowedEfforts: []string{"low"}})
-	require.ErrorContains(t, err, "cannot bypass")
+	require.ErrorContains(t, err, "forbidden")
 	legacy, err := PrepareThinkingRequest(req, ch)
 	require.NoError(t, err)
 	require.Same(t, req, legacy)

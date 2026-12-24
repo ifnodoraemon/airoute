@@ -6,6 +6,7 @@ const (
 	LevelStrict  = "strict"
 
 	ProtocolOpenAI    = "openai"
+	ProtocolResponses = "responses"
 	ProtocolAnthropic = "anthropic"
 	ProtocolGemini    = "gemini"
 )

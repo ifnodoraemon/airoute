@@ -68,6 +68,11 @@ func captureExtraFields(data []byte, t reflect.Type) ExtraFields {
 	return ExtraFields(object)
 }
 
+// AppendExtraFields appends preserved unknown fields onto a JSON object payload.
+func AppendExtraFields(base []byte, extra ExtraFields) ([]byte, error) {
+	return appendExtraFields(base, extra)
+}
+
 // appendExtraFields appends unknown members to an already-marshaled JSON
 // object. Known fields keep their struct order; unknown fields are appended in
 // sorted key order, so the wire form is deterministic without reordering the

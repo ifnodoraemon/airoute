@@ -66,7 +66,7 @@ func loadServerSettings(args []string) (*config.Config, string) {
 	telemetry.InitLogger(cfg.Server.LogLevel)
 
 	// The effective store is DATABASE_URL when set, otherwise the SQLite -db path.
-	// Log the redacted effective source: the old line always printed the SQLite
+	// Log the redacted effective source rather than always printing the SQLite
 	// flag (so a PostgreSQL deployment logged a SQLite path), and logging
 	// DATABASE_URL verbatim would leak the database password into the log stream.
 	dataSource := dbPath
@@ -95,7 +95,7 @@ func warnServerConfiguration(cfg *config.Config, dataSource string) {
 	// development can opt out explicitly with GATEWAY_ALLOW_INSECURE_DEFAULTS.
 	if issues := productionSecurityIssues(cfg); len(issues) > 0 {
 		for _, issue := range issues {
-			telemetry.ScopedLogger("system").Warn("SECURITY WARNING: "+issue, "remediation", "set GATEWAY_ADMIN_SECRET and GATEWAY_ADMIN_PASSWORD to strong random values")
+			telemetry.ScopedLogger("system").Warn("security warning: "+issue, "remediation", "set GATEWAY_ADMIN_SECRET and GATEWAY_ADMIN_PASSWORD to strong random values")
 		}
 		if !allowInsecureDefaults() {
 			telemetry.ScopedLogger("system").Error("refusing to start: insecure default credentials detected; set GATEWAY_ADMIN_SECRET and GATEWAY_ADMIN_PASSWORD",
@@ -108,12 +108,12 @@ func warnServerConfiguration(cfg *config.Config, dataSource string) {
 	// process: every restart invalidates all issued tokens, and in a multi-replica
 	// cluster a token minted by one node is rejected by every other node.
 	if os.Getenv("GATEWAY_ADMIN_SECRET") == "" {
-		telemetry.ScopedLogger("system").Warn("CONFIGURATION WARNING: GATEWAY_ADMIN_SECRET is unset; using a per-process random signing key. " +
+		telemetry.ScopedLogger("system").Warn("configuration warning: GATEWAY_ADMIN_SECRET is unset; using a per-process random signing key. " +
 			"User sessions will not survive a restart and will not be valid across cluster replicas.")
 	}
 	if !strings.HasPrefix(dataSource, "postgres://") && !strings.HasPrefix(dataSource, "postgresql://") {
 		if os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
-			telemetry.ScopedLogger("system").Warn("STORAGE WARNING: Running in Kubernetes with SQLite file storage. For multi-replica deployments (replicas > 1), configure PostgreSQL via DATABASE_URL to avoid database lock contention.")
+			telemetry.ScopedLogger("system").Warn("storage warning: running in Kubernetes with SQLite file storage; configure PostgreSQL via DATABASE_URL for multi-replica deployments (replicas > 1) to avoid database lock contention")
 		}
 	}
 

@@ -83,13 +83,83 @@ func TestHashedAssetsAreImmutable(t *testing.T) {
 		name = rest[:end]
 	}
 
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+name, nil))
-	if w.Code != http.StatusOK {
-		t.Fatalf("%s: expected 200, got %d", name, w.Code)
+	for _, prefix := range []string{"/", "/app/"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, prefix+name, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s%s: expected 200, got %d", prefix, name, w.Code)
+		}
+		cc := w.Header().Get("Cache-Control")
+		if !strings.Contains(cc, "immutable") || !strings.Contains(cc, "max-age=31536000") {
+			t.Fatalf("%s%s: hashed assets should be immutable, got %q", prefix, name, cc)
+		}
 	}
-	cc := w.Header().Get("Cache-Control")
-	if !strings.Contains(cc, "immutable") || !strings.Contains(cc, "max-age=31536000") {
-		t.Fatalf("%s: hashed assets should be immutable, got %q", name, cc)
+}
+
+func TestAppFaviconAndMissingAssetFallback(t *testing.T) {
+	r := newTestRouter()
+
+	fav := httptest.NewRecorder()
+	r.ServeHTTP(fav, httptest.NewRequest(http.MethodGet, "/app/favicon.svg", nil))
+	if fav.Code != http.StatusOK {
+		t.Fatalf("/app/favicon.svg: expected 200, got %d", fav.Code)
+	}
+	if ct := fav.Header().Get("Content-Type"); !strings.Contains(ct, "image/svg+xml") {
+		t.Fatalf("/app/favicon.svg: expected image/svg+xml, got %q", ct)
+	}
+
+	for _, scriptPath := range []string{"/theme-init.js", "/app/theme-init.js"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, scriptPath, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", scriptPath, w.Code)
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "application/javascript") {
+			t.Fatalf("%s: expected application/javascript, got %q", scriptPath, ct)
+		}
+	}
+
+	for _, missing := range []string{"/app/assets/missing.js", "/app/nested/assets/index.js"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: expected 404, got %d (content-type=%q)", missing, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestStaticHeadRoutes(t *testing.T) {
+	r := newTestRouter()
+
+	redir := httptest.NewRecorder()
+	r.ServeHTTP(redir, httptest.NewRequest(http.MethodHead, "/app", nil))
+	if redir.Code != http.StatusMovedPermanently {
+		t.Fatalf("HEAD /app: expected 301, got %d", redir.Code)
+	}
+
+	cases := []struct {
+		path string
+		ct   string
+	}{
+		{"/app/", "text/html"},
+		{"/favicon.ico", "image/x-icon"},
+		{"/app/favicon.ico", "image/x-icon"},
+		{"/favicon.svg", "image/svg+xml"},
+		{"/app/favicon.svg", "image/svg+xml"},
+		{"/theme-init.js", "application/javascript"},
+		{"/app/theme-init.js", "application/javascript"},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodHead, tc.path, nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("HEAD %s: expected 200, got %d", tc.path, w.Code)
+		}
+		if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
+			t.Fatalf("HEAD %s: expected no-cache Cache-Control, got %q", tc.path, cc)
+		}
+		if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, tc.ct) {
+			t.Fatalf("HEAD %s: expected content-type containing %q, got %q", tc.path, tc.ct, ct)
+		}
 	}
 }

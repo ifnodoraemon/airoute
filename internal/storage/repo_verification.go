@@ -7,9 +7,7 @@ import (
 
 // SaveVerificationCode stores a verification code with an expiration window.
 //
-// Expired codes used to accumulate forever: nothing in the gateway ever deleted a
-// row, so the table grew by one row per verification mail for the lifetime of the
-// deployment. The write path now prunes a bounded batch of long-expired codes at
+// The write path prunes a bounded batch of long-expired codes at
 // most once per hour (see retention_maintenance.go).
 func (r *Repository) SaveVerificationCode(email, code, purpose string, duration time.Duration) error {
 	expiresAt := time.Now().Add(duration)

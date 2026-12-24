@@ -24,6 +24,7 @@ func prepareUsage(c *gin.Context, params AuditRecordParams) (*storage.UsageLogRe
 	}
 	observeUsageConsumption(c, params, totTokens, success)
 	record := newUsageRecord(c, params, totTokens, pricing)
+	capturePurchase(record, params)
 	publishUsageOutcome(c, params, pricing, success)
 	return record, pricing.cost, pricing.saved, params.CachedTokens
 }
@@ -103,4 +104,17 @@ func newUsageRecord(c *gin.Context, params AuditRecordParams, totTokens int, pri
 	}
 
 	return record
+}
+
+func capturePurchase(record *storage.UsageLogRecord, params AuditRecordParams) {
+	if params.Channel != "" {
+		upstream := ""
+		if record.Thinking != nil {
+			upstream = record.Thinking.UpstreamModel
+		}
+		if upstream == "" && servedModelResolver != nil {
+			upstream = servedModelResolver(params.Channel, params.Model)
+		}
+		record.Purchase = storage.GetGlobalRepository().CapturePurchase(params.Channel, upstream)
+	}
 }

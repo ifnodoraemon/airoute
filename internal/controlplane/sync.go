@@ -138,14 +138,8 @@ func (s *Synchronizer) Version() uint64 {
 // holding a mix of old and new configuration — new channels with stale API keys,
 // for instance.
 //
-// Two of those reads used to be optional, and both mattered:
-//
-//   - Registered-key lookup errors were discarded, so a transient failure reported "no key
-//     has ever been registered". That is the flag the auth middleware uses to
-//     decide whether to enforce authentication at all, so the failure could open
-//     the gateway to unauthenticated traffic.
-//   - GetModelFallbacks errors were discarded, silently keeping stale fallbacks
-//     while the reload reported success.
+// Registered-key lookup and model-fallback read errors both abort the reload so
+// transient failures never disable authentication or keep stale fallbacks silently.
 //
 // Prices are the one part that cannot join the switch: the billing engine reloads
 // from the database itself. When that fails the snapshot is already live, so the

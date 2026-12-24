@@ -54,9 +54,9 @@ export default function KeyModal({
           if (e.target === e.currentTarget) guardedClose();
         }}
       >
-        <div role="dialog" aria-modal="true" aria-labelledby="key-modal-title-1" className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
-          <div className="border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
-            <h3 id="key-modal-title-1" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4] tracking-tight">
+        <div role="dialog" aria-modal="true" aria-labelledby="key-modal-title-1" className="bg-surface border border-light rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="border-b border-light pb-3">
+            <h3 id="key-modal-title-1" className="font-semibold text-base text-primary tracking-tight">
               {t?.keyCreatedTitle || copy('密钥已创建', 'Key created')}
             </h3>
           </div>
@@ -71,7 +71,7 @@ export default function KeyModal({
           <div>
             <label className="ui-label">{copy('API 密钥（仅此一次显示）', 'API key (shown once)')}</label>
             <div className="flex items-start space-x-2">
-              <code data-testid="created-key" className="flex-1 break-all rounded-lg bg-[#F0F1F2] dark:bg-[#22252B] border border-[#E4E6E9] dark:border-[#2C3038] px-3 py-2 font-mono text-xs select-all">
+              <code data-testid="created-key" className="flex-1 break-all rounded-lg bg-subtle border border-light px-3 py-2 font-mono text-xs select-all">
                 {createdKey.key}
               </code>
               <button
@@ -87,10 +87,10 @@ export default function KeyModal({
           {createdKey.keyId && (
             <div className="text-xs space-y-0.5">
               <div>
-                <span className="text-[#656B75] dark:text-[#A1A7B0]">{t?.keyIdLabel || copy('密钥 ID', 'Key ID')}: </span>
+                <span className="text-secondary">{t?.keyIdLabel || copy('密钥 ID', 'Key ID')}: </span>
                 <code className="font-mono select-all">{createdKey.keyId}</code>
               </div>
-              <p className="text-[11px] leading-relaxed text-[#656B75] dark:text-[#A1A7B0]">
+              <p className="text-[11px] leading-relaxed text-secondary">
                 {t?.keyIdHint || copy(
                   '密钥 ID 仅用于在日志、账单和工单中识别密钥，不能用于鉴权。',
                   'The key ID identifies the key in logs, billing and support tickets; it cannot authenticate a call.',
@@ -109,7 +109,7 @@ export default function KeyModal({
             )}
           </div>
 
-          <div className="flex justify-end pt-2 border-t border-[#E4E6E9] dark:border-[#2C3038]">
+          <div className="flex justify-end pt-2 border-t border-light">
             <button type="button" onClick={guardedClose} className="ui-btn-primary">
               {t?.keyDismissCreated || copy('我已保存，关闭', 'Saved — close')}
             </button>
@@ -129,11 +129,11 @@ export default function KeyModal({
       <form role="dialog" aria-modal="true" aria-labelledby="key-modal-title-2"
         onSubmit={onSubmit}
         aria-busy={submitting}
-        className="bg-white dark:bg-[#191B1F] border border-[#E4E6E9] dark:border-[#2C3038] rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-150"
+        className="bg-surface border border-light rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-in zoom-in-95 duration-150"
       >
-        <div className="flex items-center justify-between border-b border-[#E4E6E9] dark:border-[#2C3038] pb-3">
+        <div className="flex items-center justify-between border-b border-light pb-3">
           <div>
-            <h3 id="key-modal-title-2" className="font-semibold text-base text-[#202124] dark:text-[#F1F2F4] tracking-tight">
+            <h3 id="key-modal-title-2" className="font-semibold text-base text-primary tracking-tight">
               {isZh ? '新建 API 密钥' : 'Create API Key'}
             </h3>
           </div>
@@ -170,7 +170,7 @@ export default function KeyModal({
               <label className="ui-label">
                 {t?.keyTenantServerAssigned || (isZh ? '归属租户（由服务器分配）' : 'Tenant (assigned by the server)')}
               </label>
-              <div className="ui-field bg-[#F0F1F2] dark:bg-[#22252B] font-mono flex items-center">
+              <div className="ui-field bg-subtle font-mono flex items-center">
                 {adminUser?.username || adminUser?.tenant_id || '—'}
               </div>
               <p className="ui-meta-sm mt-1">
@@ -187,11 +187,11 @@ export default function KeyModal({
           {isAdmin ? (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-[#202124] dark:text-[#F1F2F4]">{isZh ? 'API 密钥' : 'API Key'}</label>
+                <label className="font-semibold text-primary">{isZh ? 'API 密钥' : 'API Key'}</label>
                 <button
                   type="button"
                   onClick={() => setNewKey(prev => ({ ...prev, key: '' }))}
-                  className="text-xs text-[#355CFF] dark:text-[#91A7FF] hover:underline flex items-center space-x-1 cursor-pointer"
+                  className="text-xs text-brand-active hover:underline flex items-center space-x-1 cursor-pointer"
                 >
                   <span>{isZh ? '由服务端安全生成' : 'Generate server-side'}</span>
                 </button>
@@ -204,7 +204,7 @@ export default function KeyModal({
               />
             </div>
           ) : (
-            <p className="ui-meta-sm rounded-lg border border-[#E4E6E9] dark:border-[#2C3038] bg-[#F0F1F2]/60 dark:bg-[#22252B]/60 px-3 py-2">
+            <p className="ui-meta-sm rounded-lg border border-light bg-subtle/60 px-3 py-2">
               {t?.keySecretUnavailable || (isZh
                 ? '密钥明文仅在创建时显示一次，创建后请立即复制保存。'
                 : 'The plaintext key is shown once, at creation — copy it before closing.')}
@@ -238,7 +238,7 @@ export default function KeyModal({
           <KeyQuotaFields newKey={newKey} setNewKey={setNewKey} isAdmin={isAdmin} isZh={isZh} t={t} />
         </div>
 
-        <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#E4E6E9] dark:border-[#2C3038]">
+        <div className="flex items-center justify-between gap-3 pt-4 border-t border-light">
           <span className="ui-meta-sm truncate">
             {isDirty && !submitting ? (isZh ? '有未保存的修改' : 'Unsaved changes') : ''}
           </span>

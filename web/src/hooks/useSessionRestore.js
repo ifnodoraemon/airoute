@@ -17,13 +17,15 @@ import { getStoredToken } from '../api/session';
  * @param {Function} options.onRestored called with the restored user profile
  * @param {Function} options.onExpired  called when the session is not usable
  */
-export function useSessionRestore({ onRestored, onExpired, onSettled, getSessionGeneration }) {
+export function useSessionRestore({
+  onRestored, onExpired, onTransientFailure, onSettled, getSessionGeneration,
+}) {
   const restoredRef = useRef(onRestored);
   const expiredRef = useRef(onExpired);
-  const optionsRef = useRef({ onSettled, getSessionGeneration });
+  const optionsRef = useRef({ onSettled, getSessionGeneration, onTransientFailure });
   useEffect(() => {
-    optionsRef.current = { onSettled, getSessionGeneration };
-  }, [onSettled, getSessionGeneration]);
+    optionsRef.current = { onSettled, getSessionGeneration, onTransientFailure };
+  }, [onSettled, getSessionGeneration, onTransientFailure]);
 
   useEffect(() => {
     restoredRef.current = onRestored;
@@ -43,16 +45,26 @@ export function useSessionRestore({ onRestored, onExpired, onSettled, getSession
     const headers = savedToken ? { Authorization: `Bearer ${savedToken}` } : {};
 
     fetch('/api/v1/auth/me', { headers, credentials: 'same-origin', signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { code: 401 }))
+      .then((res) => {
+        if (res.ok) return res.json();
+        if (res.status === 401 || res.status === 403) return { code: 401 };
+        return { __transient: true };
+      })
       .then((data) => {
         if (!isCurrent()) return;
+        if (data?.__transient) {
+          optionsRef.current.onTransientFailure?.();
+          return;
+        }
         if (data.code === 0 && data.data) {
           restoredRef.current(data.data.user || data.data);
         } else {
           expiredRef.current();
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (isCurrent()) optionsRef.current.onTransientFailure?.();
+      })
       .finally(() => {
         if (isCurrent()) optionsRef.current.onSettled?.();
       });

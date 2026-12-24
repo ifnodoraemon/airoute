@@ -191,10 +191,7 @@ func sortDays(days []int) {
 	}
 }
 
-// validateOffPeakSlot rejects slot values the engine cannot honour. An
-// out-of-range day made the slot never match (silently no discount) and an
-// out-of-range discount used to fall back to the row discount, so both were
-// accepted on write and then priced differently than configured.
+// validateOffPeakSlot rejects day or discount values the pricing engine cannot honor.
 func validateOffPeakSlot(slot OffPeakSlot, index int) error {
 	name := offPeakSlotName(slot, index)
 	if slot.Discount <= 0 || slot.Discount >= 1.0 {

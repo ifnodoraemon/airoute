@@ -19,7 +19,7 @@ func OpenDB(dataSourceName string) (*DB, error) {
 	}
 
 	// Detect PostgreSQL from the URL form or a libpq keyword/value DSN
-	// (host=... dbname=...). A path that merely contains "sslmode=" used to be
+	// (host=... dbname=...); paths merely containing "sslmode=" stay SQLite.
 	// misdetected as PostgreSQL and vice versa, so keyword DSNs need both keys.
 	lowerDSN := strings.ToLower(dataSourceName)
 	isPostgres := strings.HasPrefix(lowerDSN, "postgres://") ||
@@ -51,7 +51,7 @@ func openPostgresDB(dataSourceName string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate postgres db schema error: %w", err)
 	}
-	telemetry.ScopedLogger("system").Info("PostgreSQL distributed storage initialized successfully")
+	telemetry.ScopedLogger("system").Info("postgresql distributed storage initialized successfully")
 	return wrapper, nil
 }
 
@@ -62,6 +62,7 @@ func openSQLiteDB(dataSourceName string) (*DB, error) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return nil, fmt.Errorf("create db directory error: %w", err)
 		}
+		seedSQLiteTemplateIfFresh(dataSourceName)
 	}
 
 	dsn := sqliteConnectionDSN(dataSourceName)

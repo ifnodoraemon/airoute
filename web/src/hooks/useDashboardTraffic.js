@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { computeMaxMetricVal } from '../lib/dashboardTrendMetrics';
 
 export default function useDashboardTraffic({
   chartMetric, isZh, keyStats, keys, liveStats, overviewLogs, overviewStats, recentLogs, selectedKey,
@@ -59,7 +60,7 @@ export default function useDashboardTraffic({
 
   // 1. DYNAMIC HOURLY TIME-SERIES AGGREGATION FROM SERVER OR LOGS FALLBACK
   const timeBuckets = useMemo(() => {
-    if (timeseriesData && Array.isArray(timeseriesData.buckets) && timeseriesData.buckets.length > 0 && timeseriesData.timeframe === timeframe) {
+    if (timeseriesData && Array.isArray(timeseriesData.buckets) && timeseriesData.buckets.length > 0) {
       return timeseriesData.buckets.map(b => ({
         ...b,
         avgTtft: typeof b.avgTtft === 'number' ? b.avgTtft : 0,
@@ -119,21 +120,11 @@ export default function useDashboardTraffic({
     }));
   }, [timeseriesData, logs, timeframe]);
 
-  // Max value for scaling SVG chart bars/lines
-  const maxMetricVal = useMemo(() => {
-    let max = 1;
-    (timeBuckets || []).forEach(b => {
-      if (!b) return;
-      if (chartMetric === 'requests' && b.requests > max) max = b.requests;
-      if (chartMetric === 'tokens' && b.tokens > max) max = b.tokens;
-      if (chartMetric === 'rpm' && (b.rpm || 0) > max) max = b.rpm;
-      if (chartMetric === 'tpm' && (b.tpm || 0) > max) max = b.tpm;
-      if (chartMetric === 'latency' && b.avgTtft > max) max = b.avgTtft;
-      if (chartMetric === 'errors' && b.errors > max) max = b.errors;
-      if (chartMetric === 'cost' && (b.costs || 0) > max) max = b.costs;
-    });
-    return max;
-  }, [timeBuckets, chartMetric]);
+  // Max value for scaling SVG chart bars/lines (starts from 0 so sub-unit cost scales accurately)
+  const { rawMax: rawMaxMetricVal, scaleMax: maxMetricVal, hasData: hasMetricData } = useMemo(
+    () => computeMaxMetricVal(timeBuckets, chartMetric, timeseriesData?.percentiles),
+    [timeBuckets, chartMetric, timeseriesData?.percentiles]
+  );
 
   // 2. SLA & AVAILABILITY BREAKDOWN
   //
@@ -146,7 +137,7 @@ export default function useDashboardTraffic({
   const success2xx = stats.success_requests || 0;
   const slaAvailability = totalRequests > 0 ? ((success2xx / totalRequests) * 100).toFixed(2) : '—';
   return {
-    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, liveDetail, livePhase, logs,
-    maxMetricVal, peakRPM, peakTPM, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
+    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, hasMetricData, liveDetail, livePhase, logs,
+    maxMetricVal, peakRPM, peakTPM, rawMaxMetricVal, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
   };
 }

@@ -11,7 +11,7 @@ export default function SkillManifestModal({
         if (e.target === e.currentTarget) setManifestSkill(null);
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="skill-manifest-modal-title-1" className="bg-white dark:bg-[#191B1F] rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="skill-manifest-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         {/* 模态框头部 */}
         <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2.5">
@@ -42,7 +42,7 @@ export default function SkillManifestModal({
             </a>
             <button
               onClick={() => { setSelectedSkillForGuide(manifestSkill); setClientGuideModalOpen(true); }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#355CFF] dark:text-[#91A7FF] bg-[#EEF2FF] dark:bg-[#242D48] border border-[#355CFF]/30 dark:border-[#91A7FF]/30 rounded-lg hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-active bg-brand-selected border border-[#355CFF]/30 dark:border-[#91A7FF]/30 rounded-lg hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] transition-colors"
             >
               <Terminal className="w-3.5 h-3.5" />
               <span>{isZh ? '接入客户端' : 'Connect Client'}</span>
@@ -156,18 +156,18 @@ export default function SkillManifestModal({
               </div>
               <div className="pl-4 space-y-1 text-gray-300 text-xs">
                 <div className="text-blue-400 flex items-center gap-1.5">
-                  <span>└── 📁 {manifestSkill.id}/</span>
+                  <span>└── {manifestSkill.id}/</span>
                 </div>
                 <div className="pl-6 space-y-1 text-gray-300">
                   <div className="flex items-center justify-between text-emerald-300">
-                    <span>├── 📄 SKILL.md</span>
+                    <span>├── SKILL.md</span>
                     <span className="text-gray-400 text-xs">{isZh ? '# 核心 SOP 流程契约与三级执行阶段' : '# Core SOP contract & 3-stage execution'}</span>
                   </div>
                   <div className="text-blue-300">
-                    <span>└── 📁 references/</span>
+                    <span>└── references/</span>
                   </div>
                   <div className="pl-6 flex items-center justify-between text-sky-300">
-                    <span>    └── 📑 metadata.json</span>
+                    <span>    └── metadata.json</span>
                     <span className="text-gray-400 text-xs">{isZh ? '# 技能描述、版本与作者元数据' : '# Skill description, version, and author metadata'}</span>
                   </div>
                 </div>

@@ -54,7 +54,7 @@ func upstreamDrainTimeout() time.Duration {
 // The request budget belongs to the channel, not to this helper: the dispatcher
 // bounds every provider attempt with the channel's timeout_seconds (and the
 // documented default when a channel sets none). This context therefore carries
-// no absolute deadline of its own — the previous implementation applied
+// no absolute deadline of its own (unlike per-channel contexts).
 // GATEWAY_DRAIN_TIMEOUT_SEC (120s in the shipped .env) as a hard deadline to
 // every chat/responses/messages request, so any channel timeout above 120s was
 // unreachable and every stream was cut at 120s.

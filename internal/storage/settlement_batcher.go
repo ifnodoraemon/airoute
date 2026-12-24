@@ -119,8 +119,8 @@ func InitSettlementBatcher(repo *Repository) *SettlementBatcher {
 func SettlementWaitTimeout() time.Duration { return settlementWaitTimeout() }
 
 // settlementWaitTimeout is how long a request waits for its charge to commit.
-// It is deliberately shorter than settlementTimeout (the old single-record
-// deadline): a wait that long only ever happened when the writer was already
+// It is deliberately shorter than settlementTimeout: a wait that long only
+// happens when the writer is already
 // saturated, and by then the caller should defer to the pipeline rather than
 // hold the response.
 func settlementWaitTimeout() time.Duration {

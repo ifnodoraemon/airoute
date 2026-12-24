@@ -41,44 +41,7 @@ func tableExists(db *DB, table string) (bool, error) {
 }
 
 // migrate creates required tables if they don't exist for SQLite.
-func (db *DB) migrate() error {
-	migrations := []Migration{
-		{
-			Version: 1,
-			Name:    "initial_authoritative_schema_v1",
-			Up: func(db *DB) error {
-				// Handle seamless upgrade from pre-migration legacy databases
-				var ulCount int
-				_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='usage_logs';").Scan(&ulCount)
-				if ulCount > 0 {
-					ensureSQLiteColumn(db.DB, "usage_logs", "trace_id", "TEXT DEFAULT ''")
-					ensureSQLiteColumn(db.DB, "usage_logs", "session_id", "TEXT DEFAULT ''")
-					ensureSQLiteColumn(db.DB, "usage_logs", "api_key", "TEXT DEFAULT ''")
-					ensureSQLiteColumn(db.DB, "usage_logs", "cached_tokens", "INTEGER DEFAULT 0")
-					ensureSQLiteColumn(db.DB, "usage_logs", "cost", "REAL DEFAULT 0")
-					ensureSQLiteColumn(db.DB, "usage_logs", "is_off_peak", "INTEGER DEFAULT 0")
-					ensureSQLiteColumn(db.DB, "usage_logs", "off_peak_discount", "REAL DEFAULT 1.0")
-					ensureSQLiteColumn(db.DB, "usage_logs", "chat_id", "TEXT DEFAULT ''")
-				}
-				var vkCount int
-				_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='virtual_keys';").Scan(&vkCount)
-				if vkCount > 0 {
-					var akCount int
-					_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_keys';").Scan(&akCount)
-					if akCount == 0 {
-						_, _ = db.DB.Exec("ALTER TABLE virtual_keys RENAME TO api_keys;")
-					}
-				}
-				var akExists int
-				_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_keys';").Scan(&akExists)
-				if akExists > 0 {
-					ensureSQLiteColumn(db.DB, "api_keys", "used_cost", "REAL DEFAULT 0")
-					ensureSQLiteColumn(db.DB, "api_keys", "group_name", "TEXT DEFAULT 'default'")
-					ensureSQLiteColumn(db.DB, "api_keys", "user_id", "INTEGER DEFAULT 0")
-					ensureSQLiteColumn(db.DB, "api_keys", "format_validation", "TEXT DEFAULT ''")
-				}
-
-				schema := `
+const sqliteInitialSchemaSQL = `
 				CREATE TABLE IF NOT EXISTS channels (
 					id INTEGER PRIMARY KEY AUTOINCREMENT,
 					name TEXT UNIQUE NOT NULL,
@@ -271,7 +234,100 @@ func (db *DB) migrate() error {
 				CREATE INDEX IF NOT EXISTS idx_recharge_order ON recharge_orders(order_no);
 				CREATE INDEX IF NOT EXISTS idx_verify_email ON verification_codes(email, code);
 				`
-				_, err := db.DB.Exec(schema)
+
+func ensureSQLiteLegacyColumns(db *DB) {
+	var ulCount int
+	_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='usage_logs';").Scan(&ulCount)
+	if ulCount > 0 {
+		ensureSQLiteColumn(db.DB, "usage_logs", "trace_id", "TEXT DEFAULT ''")
+		ensureSQLiteColumn(db.DB, "usage_logs", "session_id", "TEXT DEFAULT ''")
+		ensureSQLiteColumn(db.DB, "usage_logs", "api_key", "TEXT DEFAULT ''")
+		ensureSQLiteColumn(db.DB, "usage_logs", "cached_tokens", "INTEGER DEFAULT 0")
+		ensureSQLiteColumn(db.DB, "usage_logs", "cost", "REAL DEFAULT 0")
+		ensureSQLiteColumn(db.DB, "usage_logs", "is_off_peak", "INTEGER DEFAULT 0")
+		ensureSQLiteColumn(db.DB, "usage_logs", "off_peak_discount", "REAL DEFAULT 1.0")
+		ensureSQLiteColumn(db.DB, "usage_logs", "chat_id", "TEXT DEFAULT ''")
+	}
+	var vkCount int
+	_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='virtual_keys';").Scan(&vkCount)
+	if vkCount > 0 {
+		var akCount int
+		_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_keys';").Scan(&akCount)
+		if akCount == 0 {
+			_, _ = db.DB.Exec("ALTER TABLE virtual_keys RENAME TO api_keys;")
+		}
+	}
+	var akExists int
+	_ = db.DB.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_keys';").Scan(&akExists)
+	if akExists > 0 {
+		ensureSQLiteColumn(db.DB, "api_keys", "used_cost", "REAL DEFAULT 0")
+		ensureSQLiteColumn(db.DB, "api_keys", "group_name", "TEXT DEFAULT 'default'")
+		ensureSQLiteColumn(db.DB, "api_keys", "user_id", "INTEGER DEFAULT 0")
+		ensureSQLiteColumn(db.DB, "api_keys", "format_validation", "TEXT DEFAULT ''")
+	}
+
+}
+
+const sqliteMigrationV8SQL = `
+				CREATE TABLE IF NOT EXISTS system_skills (
+					id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					description TEXT NOT NULL,
+					category TEXT NOT NULL,
+					tools TEXT NOT NULL,
+					loading_mode TEXT DEFAULT 'lazy',
+					manifest TEXT DEFAULT '',
+					author TEXT DEFAULT 'Airoute Official',
+					version TEXT DEFAULT '1.0.0',
+					enabled INTEGER DEFAULT 1,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				);
+
+				CREATE TABLE IF NOT EXISTS system_mcp_servers (
+					id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					description TEXT NOT NULL,
+					category TEXT NOT NULL,
+					transport TEXT NOT NULL,
+					endpoint TEXT NOT NULL,
+					status TEXT DEFAULT 'online',
+					author TEXT DEFAULT 'Airoute Official',
+					version TEXT DEFAULT '1.0.0',
+					tools TEXT NOT NULL,
+					prompts TEXT DEFAULT '[]',
+					resources TEXT DEFAULT '[]',
+					env_vars TEXT DEFAULT '{}',
+					enabled INTEGER DEFAULT 1,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				);
+				`
+
+func (db *DB) migrate() error {
+	return db.runMigrations(sqliteMigrations())
+}
+
+func sqliteMigrations() []Migration {
+	m := append(sqliteEarlyMigrationsV1ToV4(), sqliteEarlyMigrationsV5ToV7()...)
+	m = append(m, sqliteEarlyMigrationsV8()...)
+	m = append(m, sqliteEarlyMigrationsV9ToV12()...)
+	m = append(m, sqliteEarlyMigrationsV13()...)
+	m = append(m, sqliteEarlyMigrationsV14ToV15()...)
+	m = append(m, sharedMidMigrations()...)
+	m = append(m, Migration{Version: 43, Name: "usage_logs_monthly_partitions", Up: skipSQLiteTablePartitioning})
+	return append(m, sharedLateMigrations()...)
+}
+
+func sqliteEarlyMigrationsV1ToV4() []Migration {
+	return []Migration{
+		{
+			Version: 1,
+			Name:    "initial_authoritative_schema_v1",
+			Up: func(db *DB) error {
+				// Handle seamless upgrade from pre-migration legacy databases
+				ensureSQLiteLegacyColumns(db)
+				_, err := db.DB.Exec(sqliteInitialSchemaSQL)
 				return err
 			},
 		},
@@ -304,6 +360,11 @@ func (db *DB) migrate() error {
 				return nil
 			},
 		},
+	}
+}
+
+func sqliteEarlyMigrationsV5ToV7() []Migration {
+	return []Migration{
 		{
 			Version: 5,
 			Name:    "add_format_validation_to_api_keys",
@@ -342,48 +403,24 @@ func (db *DB) migrate() error {
 				return nil
 			},
 		},
+	}
+}
+
+func sqliteEarlyMigrationsV8() []Migration {
+	return []Migration{
 		{
 			Version: 8,
 			Name:    "create_system_skills_and_mcp_servers",
 			Up: func(db *DB) error {
-				_, err := db.DB.Exec(`
-				CREATE TABLE IF NOT EXISTS system_skills (
-					id TEXT PRIMARY KEY,
-					name TEXT NOT NULL,
-					description TEXT NOT NULL,
-					category TEXT NOT NULL,
-					tools TEXT NOT NULL,
-					loading_mode TEXT DEFAULT 'lazy',
-					manifest TEXT DEFAULT '',
-					author TEXT DEFAULT 'Airoute Official',
-					version TEXT DEFAULT '1.0.0',
-					enabled INTEGER DEFAULT 1,
-					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-				);
-
-				CREATE TABLE IF NOT EXISTS system_mcp_servers (
-					id TEXT PRIMARY KEY,
-					name TEXT NOT NULL,
-					description TEXT NOT NULL,
-					category TEXT NOT NULL,
-					transport TEXT NOT NULL,
-					endpoint TEXT NOT NULL,
-					status TEXT DEFAULT 'online',
-					author TEXT DEFAULT 'Airoute Official',
-					version TEXT DEFAULT '1.0.0',
-					tools TEXT NOT NULL,
-					prompts TEXT DEFAULT '[]',
-					resources TEXT DEFAULT '[]',
-					env_vars TEXT DEFAULT '{}',
-					enabled INTEGER DEFAULT 1,
-					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-				);
-				`)
+				_, err := db.DB.Exec(sqliteMigrationV8SQL)
 				return err
 			},
 		},
+	}
+}
+
+func sqliteEarlyMigrationsV9ToV12() []Migration {
+	return []Migration{
 		{
 			Version: 9,
 			Name:    "add_attempts_to_verification_codes",
@@ -427,6 +464,11 @@ func (db *DB) migrate() error {
 				return nil
 			},
 		},
+	}
+}
+
+func sqliteEarlyMigrationsV13() []Migration {
+	return []Migration{
 		{
 			Version: 13,
 			Name:    "create_request_traces",
@@ -456,6 +498,11 @@ func (db *DB) migrate() error {
 				return err
 			},
 		},
+	}
+}
+
+func sqliteEarlyMigrationsV14ToV15() []Migration {
+	return []Migration{
 		{
 			Version: 14,
 			Name:    "add_error_message_to_usage_logs",
@@ -498,55 +545,7 @@ func (db *DB) migrate() error {
 				return nil
 			},
 		},
-		{Version: 16, Name: "independent_model_routes", Up: createModelRoutesTable},
-		{Version: 17, Name: "usage_pricing_snapshot", Up: addUsagePricingSnapshot},
-		{Version: 18, Name: "usage_log_query_indexes", Up: addUsageLogQueryIndexes},
-		{Version: 19, Name: "usage_log_search_indexes", Up: addUsageLogSearchIndexes},
-		{Version: 20, Name: "usage_log_sqlite_fts", Up: addUsageLogFTSIndex},
-		{Version: 21, Name: "usage_log_billing_id", Up: addUsageLogBillingID},
-		{Version: 22, Name: "usage_log_cost_units_backfill", Up: backfillUsageLogCostUnits},
-		{Version: 23, Name: "billing_settlements", Up: addBillingSettlements},
-		{Version: 24, Name: "reclassify_client_canceled", Up: reclassifyClientCanceledUsageLogs},
-		{Version: 25, Name: "oauth_identities", Up: createOAuthIdentities},
-		{Version: 26, Name: "video_tasks", Up: createVideoTasks},
-		{Version: 27, Name: "users_email_unique", Up: createUsersEmailUniqueIndex},
-		{Version: 28, Name: "operational_indexes", Up: addOperationalIndexes},
-		{Version: 29, Name: "api_key_digests", Up: migrateAPIKeysToDigests},
-		{Version: 31, Name: "response_contexts", Up: createResponseContexts},
-		{Version: 32, Name: "legacy_usage_log_reasons", Up: rewriteLegacyUsageLogReasons},
-		{Version: 33, Name: "billing_counter_artifact_repair", Up: repairDeletedAuditCounterDrift},
-		{Version: 34, Name: "drop_legacy_nano_money_mirrors", Up: dropLegacyNanoMoneyColumns},
-		{Version: 37, Name: "supplier_costs", Up: CreateSupplierCosts},
-		{Version: 39, Name: "api_key_public_ids", Up: addAPIKeyPublicIDs},
-		{Version: 40, Name: "drop_legacy_governance_objects", Up: dropLegacyGovernanceObjects},
-		{Version: 41, Name: "billing_scale_indexes", Up: addBillingScaleIndexes},
-		{Version: 42, Name: "storage_index_and_trace_search_repairs", Up: repairStorageIndexesAndTraceSearch},
-		// Migration 43 exists only on PostgreSQL, where it rewrites usage_logs into
-		// monthly partitions behind GATEWAY_ENABLE_TABLE_PARTITIONING. SQLite has no
-		// declarative partitioning, so there is nothing to apply - but the version is
-		// still recorded here so the two dialect lists read alike instead of looking
-		// like one side silently skipped a schema step. On PostgreSQL the version
-		// only appears when the opt-in ran, so "43 recorded" means "partitioning
-		// applied" there and "partitioning not applicable" here.
-		{Version: 43, Name: "usage_logs_monthly_partitions", Up: skipSQLiteTablePartitioning},
-		// 44/45 close the two control-plane defects from the 2026-10-29 hunt:
-		// account identity must be case-insensitive at the storage level too, and an
-		// administrator's revocation of a key must be preserved as its own state so a
-		// tenant cannot undo it (see docs/audit/2026-10-29-bughunt/01-controlplane.md).
-		{Version: 44, Name: "users_username_lower_unique", Up: createUsersUsernameUniqueLowerIndex},
-		{Version: 45, Name: "api_keys_admin_disabled", Up: addAPIKeyAdminDisabledColumn},
-		{Version: 46, Name: "channel_capacity", Up: addChannelCapacity},
-		{Version: 47, Name: "retire_text_completions", Up: retireTextCompletions},
-		{Version: 48, Name: "native_states", Up: createNativeStates},
-		{Version: 49, Name: "payment_lifecycle", Up: addPaymentLifecycle},
-		{Version: 50, Name: "thinking_configuration", Up: addThinkingConfiguration},
-		{Version: 51, Name: "supplier_quote_fields", Up: addSupplierQuoteFields},
-		{Version: 52, Name: "separate_channel_trails", Up: separateChannelTrails},
-		{Version: 53, Name: "announcements_and_notifications", Up: createNotifications},
-		{Version: 54, Name: "billing_reservations", Up: createBillingReservations},
-		{Version: 55, Name: "drop_float_money_mirrors", Up: dropFloatMoneyColumns},
 	}
-	return db.runMigrations(migrations)
 }
 
 // usersUsernameUniqueIndex is the case-insensitive unique index on
@@ -556,7 +555,7 @@ func (db *DB) migrate() error {
 // throttle lower-cases the username before building its lockout bucket, so
 // "victim" and "VICTIM" being two separate accounts would let an attacker who
 // owns the harmless-looking variant reset the victim's failure counter by logging
-// in (see BUG-CP-02 in docs/audit/2026-10-29-bughunt/01-controlplane.md). The
+// in. The
 // index makes the database the authority on uniqueness, and
 // Repository.GetUserByUsername resolves through LOWER(username) so lookups agree
 // with it.
@@ -646,7 +645,7 @@ func (db *DB) usernamesSharingNormalizedValue(normalized string) ([]string, erro
 // switched this key off" from "an administrator revoked it".
 //
 // Without it, a tenant could PATCH their own disabled key back to active and undo
-// an operator's revocation (BUG-CP-01), because updates had no way to know who
+// an operator's revocation, because updates must distinguish who
 // disabled the key. Default false keeps every existing row behaving as before.
 func addAPIKeyAdminDisabledColumn(db *DB) error {
 	exists, err := tableExists(db, "api_keys")

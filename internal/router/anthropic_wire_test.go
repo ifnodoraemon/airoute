@@ -36,11 +36,12 @@ func anthropicWireDispatcher(t *testing.T, channels []model.ChannelConfig) (*Dis
 }
 
 func anthropicInboundRequest() *model.ChatCompletionRequest {
-	return &model.ChatCompletionRequest{
-		Model:             "gpt-x",
-		Protocol:          "anthropic_messages",
-		AnthropicOriginal: &model.AnthropicInboundRequest{Model: "gpt-x"},
+	req := &model.ChatCompletionRequest{
+		Model:    "gpt-x",
+		Protocol: "anthropic_messages",
 	}
+	req.SetAnthropicSource(&model.AnthropicInboundRequest{Model: "gpt-x"}, "")
+	return req
 }
 
 // R-04: an OpenAI channel that declares the inbound anthropic_messages capability
@@ -110,7 +111,7 @@ func TestExplicitNativeMarkerUsesNativeProvider(t *testing.T) {
 	}
 }
 
-// R-04: native-only requests (extended thinking, cache_control, top_k) must not be
+// R-04: native-only requests (signed thinking, server tools, top_k) must not be
 // routed to an OpenAI channel that merely declares the capability; with no native
 // channel available it must fail rather than discard signed/native fields.
 func TestNativeOnlyCandidatesRequireNativeWire(t *testing.T) {
@@ -120,8 +121,12 @@ func TestNativeOnlyCandidatesRequireNativeWire(t *testing.T) {
 		Protocols: []string{"openai_chat", "anthropic_messages"},
 	}})
 	req := &model.ChatCompletionRequest{
-		Model: "gpt-x", Protocol: "anthropic_messages", AnthropicNativeOnly: true,
-		AnthropicOriginal: &model.AnthropicInboundRequest{Model: "gpt-x", Thinking: map[string]any{"type": "enabled"}},
+		Model: "gpt-x", Protocol: "anthropic_messages",
+		Meta: &model.RequestMeta{
+			InboundProtocol: model.ProtocolAnthropicMessages,
+			NativeOnly:      true,
+			Source:          &model.AnthropicInboundRequest{Model: "gpt-x", Thinking: map[string]any{"type": "enabled"}},
+		},
 	}
 	channels, _ := d.candidateChannelsForRequest(context.Background(), req, "anthropic_messages")
 	// A native-only request cannot be downgraded to a general channel.

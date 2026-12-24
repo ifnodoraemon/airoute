@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
@@ -38,27 +39,31 @@ func nextFallbackContext(ctx context.Context, currentModel, nextModel string) (c
 	return context.WithValue(ctx, fallbackChainKey{}, newChain), nil
 }
 
-// channelTrailKey carries the sequence of channels that were actually called
-// (and failed) across cross-model fallback recursions, so the final audit log
-// can show the full routing chain such as "A→B→C".
+// channelTrailKey carries both called and bypassed channels across cross-model
+// fallback. The called chain is rendered separately from skipped attribution.
 type channelTrailKey struct{}
 
-func getChannelTrail(ctx context.Context) []string {
-	if val := ctx.Value(channelTrailKey{}); val != nil {
-		if trail, ok := val.([]string); ok {
-			return trail
-		}
-	}
-	return nil
+type channelTrail struct {
+	attempted []string
+	skipped   []string
 }
 
-// withChannelTrail returns a context carrying prior failures plus the given
-// attempted channels, for propagation into fallback recursion.
-func withChannelTrail(ctx context.Context, attempted []string) context.Context {
-	if len(attempted) == 0 {
-		return ctx
+func getRoutingTrail(ctx context.Context) channelTrail {
+	trail, _ := ctx.Value(channelTrailKey{}).(channelTrail)
+	return trail
+}
+
+func getChannelTrail(ctx context.Context) []string {
+	return getRoutingTrail(ctx).attempted
+}
+
+// withChannelTrail snapshots both current trails for propagation into fallback.
+func withChannelTrail(ctx context.Context, attempted, skipped []string) context.Context {
+	prior := getRoutingTrail(ctx)
+	merged := channelTrail{
+		attempted: append(append([]string(nil), prior.attempted...), attempted...),
+		skipped:   append(append([]string(nil), prior.skipped...), skipped...),
 	}
-	merged := append(append([]string(nil), getChannelTrail(ctx)...), attempted...)
 	return context.WithValue(ctx, channelTrailKey{}, merged)
 }
 
@@ -128,6 +133,15 @@ func joinChannelTrail(all []string) string {
 // recordChannelFailure records circuit breaker status, telemetry fallback counter, and structured logs.
 func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, err error, attempt int) string {
 	d.circuitBreaker.RecordFailure(chName)
+	return d.finishChannelFailure(ctx, chName, err, attempt)
+}
+
+func (d *Dispatcher) recordChannelFailureGen(ctx context.Context, chName string, gen uint64, err error, attempt int) string {
+	d.circuitBreaker.RecordFailureGen(chName, gen)
+	return d.finishChannelFailure(ctx, chName, err, attempt)
+}
+
+func (d *Dispatcher) finishChannelFailure(ctx context.Context, chName string, err error, attempt int) string {
 	telemetry.GlobalMetrics.RecordFallback()
 	routerLog(ctx).Warn("channel execution failed, triggering fallback",
 		"channel", chName,
@@ -137,16 +151,26 @@ func (d *Dispatcher) recordChannelFailure(ctx context.Context, chName string, er
 	return chName
 }
 
-// recordChannelSuccess records circuit breaker status, returns the full audit trail.
+// recordChannelSuccess records circuit breaker status and returns the full audit trail.
+func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
+	d.circuitBreaker.RecordSuccess(chName)
+	return finishChannelSuccess(ctx, attempted, chName, dur, promptTokens, compTokens)
+}
+
+// recordChannelSuccessGen records generational circuit breaker success and returns the full audit trail.
 //
 // It deliberately does NOT record request metrics: the API layer's RecordUsage is
 // the single writer for TotalRequests/SuccessfulRequests/FailedRequests and the
 // latency histograms. Recording them here too made every unary request count twice
 // (with the router sample measuring only upstream time), while the streaming path
 // counted once — so QPS, error rate and P99 disagreed with the per-model counters
-// derived from the API layer (B-04/C-08).
-func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
-	d.circuitBreaker.RecordSuccess(chName)
+// derived from the API layer.
+func (d *Dispatcher) recordChannelSuccessGen(ctx context.Context, attempted []string, chName string, gen uint64, dur time.Duration, promptTokens, compTokens int) string {
+	d.circuitBreaker.RecordSuccessGen(chName, gen)
+	return finishChannelSuccess(ctx, attempted, chName, dur, promptTokens, compTokens)
+}
+
+func finishChannelSuccess(ctx context.Context, attempted []string, chName string, dur time.Duration, promptTokens, compTokens int) string {
 	trail := formatChannelTrail(ctx, attempted, chName)
 	routerLog(ctx).Debug("channel execution succeeded",
 		"channel", chName,
@@ -154,4 +178,40 @@ func (d *Dispatcher) recordChannelSuccess(ctx context.Context, attempted []strin
 		"total_tokens", promptTokens+compTokens,
 	)
 	return trail
+}
+
+func (d *Dispatcher) resolveNoCandidateFallback(ctx context.Context, req *model.ChatCompletionRequest, capabilityErr error, logMsg string) (context.Context, *model.ChatCompletionRequest, error) {
+	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
+		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
+		if fbErr != nil {
+			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
+			return nil, nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s': %w", req.Model, fbErr))
+		}
+		routerLog(ctx).Warn(logMsg, "requested_model", req.Model, "fallback_model", fb)
+		reqCopy := *req
+		reqCopy.Model = fb
+		return nextCtx, &reqCopy, nil
+	}
+	if capabilityErr != nil {
+		return nil, nil, capabilityErr
+	}
+	return nil, nil, newNoRouteError(ctx, req.Model, fmt.Errorf("no upstream provider available for requested model '%s'", req.Model))
+}
+
+func (d *Dispatcher) resolveExhaustedFallback(ctx context.Context, req *model.ChatCompletionRequest, attempted, skipped []string, lastErr error, exhaustedErr func(error) error, cycleErr func(error, string, error) error, logMsg string) (context.Context, *model.ChatCompletionRequest, error) {
+	if lastErr == nil {
+		lastErr = skippedOnlyError(req.Model, skipped)
+	}
+	if fb := d.requestFallback(req); fb != "" && !strings.EqualFold(fb, req.Model) {
+		nextCtx, fbErr := nextFallbackContext(ctx, req.Model, fb)
+		if fbErr != nil {
+			routerLog(ctx).Warn("aborting fallback to prevent cycle or depth exhaustion", "error", fbErr.Error())
+			return nil, nil, newExhaustedError(ctx, req.Model, attempted, skipped, cycleErr(lastErr, fb, fbErr))
+		}
+		routerLog(ctx).Warn(logMsg, "attempted", attempted, "skipped", skipped, "requested_model", req.Model, "fallback_model", fb, "last_error", lastErr)
+		reqCopy := *req
+		reqCopy.Model = fb
+		return withChannelTrail(nextCtx, attempted, skipped), &reqCopy, nil
+	}
+	return nil, nil, newExhaustedError(ctx, req.Model, attempted, skipped, exhaustedErr(lastErr))
 }

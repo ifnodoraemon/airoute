@@ -17,11 +17,12 @@ import (
 
 // AdminHandler handles REST endpoints for the Control Plane.
 type AdminHandler struct {
-	repo       *storage.Repository
-	sync       *Synchronizer
-	dispatcher *router.Dispatcher
-	prober     *DownstreamProber
-	storage    storage.ArtifactStorage
+	accountDelivery func(string, string, string) error
+	repo            *storage.Repository
+	sync            *Synchronizer
+	dispatcher      *router.Dispatcher
+	prober          *DownstreamProber
+	storage         storage.ArtifactStorage
 
 	// channels owns the channel business rules. Handlers delegate to it instead
 	// of interleaving validation, persistence and hot sync themselves.
@@ -222,11 +223,7 @@ func (h *AdminHandler) bindBatchIDs(c *gin.Context, emptyErrMsg string) ([]int64
 
 // bindBatchStatus binds a JSON body containing IDs and a status ("active" or "disabled").
 //
-// An unrecognised status is a client error, never a default. It used to fall back
-// to "active", which meant a bulk revocation whose payload said anything other than
-// exactly "disabled" (a typo, the UI's own wording, an older client) silently
-// ENABLED the selected keys and channels - the opposite of the intent, on a
-// security-relevant operation (BUG-CP-03).
+// An unrecognised status is rejected as a client error rather than defaulting to "active".
 func (h *AdminHandler) bindBatchStatus(c *gin.Context) (*BatchStatusRequest, bool) {
 	var req BatchStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.IDs) == 0 {

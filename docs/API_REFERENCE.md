@@ -41,7 +41,11 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 ### 2.2 Anthropic Claude Messages API
 - **Endpoint**: `POST /v1/messages`
 - **Supported Clients**: Native Anthropic Python/TypeScript SDK, Claude Code, Cursor, Cline.
-- **Full-Duplex Translation**: Clients using Anthropic format can query upstream OpenAI or GPUStack clusters; request and SSE stream responses are bidirectionally converted with zero latency.
+- An `anthropic_messages` channel can translate both regular and streaming calls to OpenAI-compatible upstreams such as GPUStack. Translation omits metadata and cache hints. A translated thinking budget selects a supported reasoning effort and adds an `X-Airoute-Warning` header. It cannot enforce an exact token budget.
+- Claude Code can send `{"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}}`. The gateway translates the effort and omits reasoning from the response. Supplying just `output_config.effort` also enables reasoning. An unavailable standard effort maps to the nearest lower supported level if both levels satisfy route policy. Custom effort names require an exact match.
+- `thinking.display` accepts `summarized`, `omitted`, `null` or omission. Native channels preserve the original request. Translated responses omit unsigned reasoning and report unavailable summaries, effort changes, and omitted metadata or cache hints in `X-Airoute-Warning`. Streaming clients receive this header before the first event.
+- Translated tool results preserve call IDs and encode tool references, text search results and plain-text documents as JSON in the tool message. Images follow all parallel results in a numbered multimodal user message and require an image-capable upstream. Binary documents and citation requests require native support.
+- Signed reasoning, server tools and `top_k` require a native Messages upstream. When matching channels cannot translate the requested features, the gateway returns HTTP 400 with an explanation. See the [provider guide](PROVIDER_GUIDE.md).
 
 #### Request Example:
 ```bash
@@ -61,7 +65,8 @@ curl -X POST http://localhost:8080/v1/messages \
 ### 2.3 Anthropic Claude Token Counting
 - **Endpoint**: `POST /v1/messages/count_tokens`
 - **Supported Clients**: Anthropic SDKs (e.g. `client.messages.count_tokens(...)`), Agent token budget estimators.
-- **Accuracy**: Delegates counting to a native Anthropic upstream, including tools and image/document blocks. Returns `501` when no native Anthropic channel is configured; it does not claim a character-based estimate is an exact token count.
+- **Accuracy**: Delegates counting to a native Anthropic upstream when available (including tools and image/document blocks). When no native Anthropic channel serves the model (for example on OpenAI- or Gemini-compatible upstreams), the gateway returns a conservative character-based estimate with response header `X-Airoute-Token-Estimate: true`, and returns `404` when the model is not configured at all.
+- **Error Envelopes**: Authentication, authorization, quota, currency, and upstream errors follow the caller's ingress protocol shape: Anthropic paths (`/v1/messages`, `/messages`) return `{"type":"error","error":{"type":...,"message":...}}`, Gemini paths (`/v1beta/...`, `/upload/v1beta/...`) return `{"error":{"code":...,"message":...,"status":...}}`, and OpenAI paths return `{"error":{"message":...,"type":...,"code":...}}`.
 
 #### Request Example:
 ```bash
@@ -234,7 +239,9 @@ curl -X POST http://localhost:8080/v1/audio/translations \
 
 ### 3.5 Video Generation & Task Polling
 - **Task Submission**: `POST /v1/videos/generations`
-- **Task Polling**: `GET /v1/videos/tasks/:id`
+- **Task history**: `GET /v1/videos/tasks` returns the latest 50 task references for the account and key, filtered by current model access. Each entry in `data` contains `id`, `model` and `created_at`. Older account-only records remain accessible by ID.
+- **Task polling**: `GET /v1/videos/tasks/:id` returns the creating provider's current status, result or error. Use the gateway ID and the original API key. Resume with GET to avoid another submission.
+- **Billing**: Acceptance incurs the generation charge. Polling and history are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
 
 #### Request Example:
 ```bash
@@ -375,7 +382,7 @@ All Admin APIs are under `/api/v1/admin`:
 
 创建或调整 Key 的 `group_name` 仅可选择定价管理中已配置倍率或模型费率的分组，留空使用默认组（普通用户创建时沿用账号分组）。未知分组返回 `400`，不会随 Key 写入而创建分组；普通用户仍只能选择默认组或其账号已获授权的分组。
 
-付费请求按完整预估金额占用钱包余额和 Key 预算，补差不足时在请求上游之前返回 `402`；预留存储不可用时返回可重试的 `503 billing_unavailable`。缺省输出上限为 4096 token，可用对应协议的输出上限字段显式调整（MCP 使用 `max_tokens`）。请求侧结算等待超时不会归还待扣额度；最终扣款和该请求预留的释放在同一事务提交。异步任务的预留随任务持久保存，已付费结果读取与任务取消不要求再次预留。
+付费请求按完整预估金额占用钱包余额和 Key 预算，补差不足时在请求上游之前返回 `402 insufficient_quota`（或 Key 预算不足时 `402 key_budget_exceeded`）；单账号并发在途请求达到上限时返回 `429 too_many_inflight_requests`（附 `Retry-After: 1`）；预留存储不可用时返回可重试的 `503 billing_unavailable`（附 `Retry-After: 2`）。缺省输出上限为 4096 token，可用对应协议的输出上限字段显式调整（MCP 使用 `max_tokens`）。请求侧结算等待超时不会归还待扣额度；最终扣款和该请求预留的释放在同一事务提交。异步任务的预留随任务持久保存，已付费结果读取与任务取消不要求再次预留。
 
 实际用量异常超出预估时完整记入消费和钱包欠款，后续付费请求会因余额或预算不足而拒绝。文件输入的原生批任务返回 `422`，需改为内联输入；付费原生 Agent 调用需配置纯固定费用。预授权和集群升级要求见 [配置说明](CONFIGURATION.md#rate-limiting-and-sessions)。
 
@@ -385,9 +392,14 @@ Supplier unit prices are maintained **separately** from our sell price and never
 
 - **Sell price** — the price we charge, resolved by the existing pricing pipeline (group → default → wildcard → `*`, with cache/off-peak/group multipliers).
 - **Supplier price** — what a channel/model costs us, keyed by `channel` (name) + `model`: input/output price per 1M tokens plus an `active`/`disabled` status. On the pricing page the supplier list is paired per model with our sell price (default group tier), with the spread (ours − supplier) shown next to it.
-- A missing supplier price is reported as “not configured”, never as `0`. Supplier prices do **not** affect billing, are not written to usage records, and are **not** used to compute margin or cost analytics.
+- Purchase quotes are captured at request completion for admin reconciliation. Missing snapshots and missing quotes are reported separately. Only priced CNY usage contributes to estimated profit. See [procurement](PROCUREMENT.md).
 
-> Organization/cost-center, budget/alert, wallet-ledger and cost/margin endpoints are out of product scope and are not provided.
+### Wallet and enterprise operations
+
+- `GET /api/v1/user/wallet` includes the current membership and cap status in `organization`. Only current finance or manager members receive organization totals.
+- `GET /api/v1/user/wallet/orders` supports exact `order_no` and exclusive `before` cursors. Use `GET /api/v1/user/wallet/orders/:order_no` to check a specific order. See [order recovery and wallet history](PAYMENTS.md).
+- `GET /api/v1/user/wallet/movements` returns the authenticated user's posted balance changes in integer units encoded as strings. Both lists use the returned `next` ID for the next page and stop at zero.
+- Administrator APIs cover [organization membership and limits](ENTERPRISE_GOVERNANCE.md), [operational alerts](operations-alerts.md), and [audit and channel version rollback](ADMIN_CHANGES.md). A reservation denied by the shared organization limit returns HTTP 402 with `organization_budget_exceeded`.
 
 ### API key representations
 
@@ -455,8 +467,8 @@ The gateway is a full MCP server, so an agent (Cursor, Claude Desktop, Cline, th
 
 - **Protocol versions**: `2026-07-28` (default), `2025-11-25` and `2024-11-05` are supported; the server negotiates the client's `protocolVersion` and answers with the newest revision it implements when the requested one is unknown. The negotiated value is returned in the `MCP-Protocol-Version` header (and exposed via CORS) on every response.
 - **Authentication**: the caller presents an API key as `Authorization: Bearer …`, `X-API-Key`, `?apiKey=`, or (legacy) `?token=` / `?key=`. The same data-plane admission rules apply as `/v1/*`: key status, owner account state, key budget and wallet balance. Anonymous access is allowed only before the first key is ever created.
-- **Authorization**: `airoute_cluster_status`, `airoute_model_topology` and the SQL reflection tools (`read_query`, `list_tables`, `describe_table`) require a key owned by an administrator. Out-of-band callers (stdio adapter, tool arguments) may present `api_key` as a tool argument.
-- **Tool discovery**: `tools/list` is the authoritative catalog. Tools belonging to a disabled skill are hidden; remote MCP plaza servers contribute their own tools once enabled.
+- **Authorization**: MCP uses a default-deny tenant allowlist. Regular tenant API keys may discover and invoke only these 11 built-in tools: `airoute_search_skills`, `airoute_inspect_skill`, `airoute_get_skill_manifest`, `airoute_data_redact`, `airoute_sql_security_check`, `airoute_optimize_prompt`, `airoute_query_logs`, `airoute_chat`, `airoute_get_current_time`, `airoute_calc_eval`, and `sequentialthinking`. Every other tool — including infrastructure inspection (`airoute_cluster_status`, `airoute_model_topology`), SQL reflection (`read_query`, `list_tables`, `describe_table`), and all tools provided by external MCP servers — requires a gateway administrator key; non-admin callers do not see them in `tools/list` and receive JSON-RPC `-32002` on direct calls. Out-of-band callers (stdio adapter, tool arguments) may present `api_key` as a tool argument.
+- **Tool discovery**: `tools/list` is the authoritative caller-scoped catalog. Tools belonging to a disabled skill or requiring admin privileges (for non-admin callers) are hidden; enabled external MCP plaza servers contribute their tools only to administrators.
 
 ---
 
@@ -469,7 +481,6 @@ These were registered historically but had no consumer and are intentionally gon
 | `GET /api/v1/user/me` | `GET /api/v1/auth/me` |
 | `POST /api/v1/user/keys` | `POST /api/v1/admin/keys` (owner and self-service quota checks apply to regular callers) |
 | `DELETE /api/v1/user/keys/{id}` | `DELETE /api/v1/admin/keys/{id}` (same owner check for regular callers) |
-| `GET /api/v1/user/wallet/orders` (list) | `GET /api/v1/user/wallet/orders/{order_no}` (single order) |
 | `GET /api/v1/admin/skills/{id}/download` | `GET /api/v1/skills/{id}/download` (public bundle download) |
 
 ### 渠道模型思考能力探测
@@ -479,3 +490,50 @@ These were registered historically but had no consumer and are intentionally gon
 返回 `{code:0,data:{model,capability,checks,thinking,message}}`：`checks` 按 `off` 和各档位返回 `status`（`supported / unsupported / unknown`）及 `reason`；`thinking` 只包含本次能确认的结果，全部待确认时省略。固定、无思考或未知预设同样按渠道协议进行实际探测，不因名称或旧配置跳过请求。命名档位协议试探全部六档及已声明的自定义档位；确认新能力需要变更参数约定时，`thinking.profile` 返回可保存的约定，未确认结果不会自动改写已有配置。探测使用有限数量的短请求，不返回上游凭证、模型正文或错误正文，不写数据库。控制台合并确认结果并保留待确认的已有配置，用户保存后生效。
 
 渠道连通探测的 `data.thinking_capabilities` 同时返回每个实际模型的自动能力。优先采用上游 `capabilities.reasoning_effort` 明确声明的枚举，缺失时采用名称能力表。支持 `ultra` 及有效的自定义命名档位，不代表所有模型均支持内置全部档位。
+
+### Dashboard attention summary
+
+`GET /api/v1/admin/stats/timeseries?timeframe=1h|24h|7d&key_id=<numeric-id>`
+returns `attention` alongside its buckets. The authorization and key filter also
+apply to every attention count:
+
+```json
+{
+  "attention": {
+    "total_requests": 100,
+    "failed_requests": 3,
+    "rate_limited_requests": 2,
+    "error_count_by_code": {"429": 2, "503": 1}
+  }
+}
+```
+
+These counts cover all persisted logs within the selected window, independently
+of audit pagination. A recorded `error_message` also counts as a failure when its
+HTTP status is 2xx. Administrator responses additionally carry
+`tripped_channels` (OPEN / HALF-OPEN) and `disabled_channels`, read from the
+serving node's current routing state. These channel gauges are platform-wide;
+request counts remain key-scoped. The console uses overview totals or explicitly
+labelled page samples only when the corresponding summary fields are absent.
+
+### API key rotation
+
+Use the authenticated console route `/api/v1/admin/keys/:id/rotation`. Key owners and platform administrators can rotate active credentials. GET returns the previous credential's retirement time (Unix seconds). POST accepts JSON.
+
+1. Send `{"action":"prepare"}`. Save the one-time replacement returned as data.key. It stays inactive until confirmed. A new preparation replaces any unconfirmed value.
+2. Within 15 minutes, send action=confirm, credential (the replacement), and grace_seconds (0 to 86400). The UI offers immediate cutover, one hour or one day. Both credentials use the same stable key ID, limits and financial history during overlap.
+3. Check the replacement from each client before ending overlap. To retire early, send action=retire with the exact retire_at value returned by confirmation. Existing sessions are checked on subsequent requests. Disabling the logical key blocks both credentials.
+
+Do not log rotation request or response bodies. Finish upgrading all gateways before using rotation. Older binaries cannot enforce the new credential mapping. Do not roll back to those binaries after activation without revoking the rotated keys first.
+
+### Operator and self-service workflows
+
+The [workflow index](audit/2026-12-23-operations.md) covers role boundaries and rollout order. Additional control-plane contracts are documented with the corresponding procedures.
+
+- [Account recovery, verification, export and closure](ACCOUNT_LIFECYCLE.md)
+- [Order reconciliation, balance movements and invoice delivery](PAYMENTS.md)
+- [Support tickets and video completion](SUPPORT_AND_VIDEO.md)
+- [Enterprise workspaces, departments, approvals and handover](ENTERPRISE_GOVERNANCE.md)
+- [Supplier statement import, approval, close and adjustments](SUPPLIER_CLOSING.md)
+- [Operations delivery and renewal reminders](operations-delivery.md)
+- [Channel trials, node receipts, rollback and audit archive](ADMIN_CHANGES.md)

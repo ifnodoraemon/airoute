@@ -71,10 +71,10 @@ export default function AnnouncementBanner({ lang = 'zh', adminFetch, refreshKey
 
   const levels = {
     info: {
-      bar: 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-900/60 text-indigo-900 dark:text-indigo-100',
-      badge: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+      bar: 'bg-brand-selected/80 border-brand/20 text-primary',
+      badge: 'bg-brand/10 text-brand-active border-brand/25',
       icon: Info,
-      iconColor: 'text-indigo-600 dark:text-indigo-400',
+      iconColor: 'text-brand-active',
       label: isZh ? '系统公告' : 'Announcement'
     },
     warning: {
@@ -119,7 +119,7 @@ export default function AnnouncementBanner({ lang = 'zh', adminFetch, refreshKey
         {onOpen && <button type="button" onClick={onOpen} className="text-[11px] font-medium shrink-0 underline underline-offset-2 cursor-pointer">{isZh ? '查看全部公告' : 'All announcements'}</button>}
         <button
           onClick={handleDismiss}
-          className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5 transition shrink-0 cursor-pointer"
+          className="p-1 rounded-md text-secondary hover:text-primary hover:bg-subtle/80 transition shrink-0 cursor-pointer"
           title={isZh ? '关闭公告（本条不再提示）' : 'Dismiss announcement'}
           aria-label={isZh ? '关闭公告（本条不再提示）' : 'Dismiss announcement'}
         >

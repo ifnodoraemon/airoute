@@ -46,6 +46,7 @@ func responseContentToChatContent(content any) (any, bool, error) {
 type responseContentPart struct {
 	text  string
 	image map[string]any
+	audio map[string]any
 }
 
 // responseContentPartsToChatContent converts Responses content parts.
@@ -60,19 +61,8 @@ func responseContentPartsToChatContent(parts []any) (any, bool, error) {
 			}
 			continue
 		}
-		partType, _ := part["type"].(string)
-		switch partType {
-		case "", "text", "input_text", "output_text":
-			if text, ok := part["text"].(string); ok && text != "" {
-				converted = append(converted, responseContentPart{text: text})
-			}
-		case "image_url", "input_image":
-			if image := responseImagePartToChatPart(part); image != nil {
-				converted = append(converted, responseContentPart{image: image})
-			}
-		default:
-			// input_file / input_audio / refusal parts have no chat text or image
-			// representation here; dropping them is better than corrupting the turn.
+		if item, ok := convertSingleResponsePart(part); ok {
+			converted = append(converted, item)
 		}
 	}
 	if len(converted) == 0 {
@@ -81,7 +71,7 @@ func responseContentPartsToChatContent(parts []any) (any, bool, error) {
 
 	allText := true
 	for _, part := range converted {
-		if part.image != nil {
+		if part.image != nil || part.audio != nil {
 			allText = false
 			break
 		}
@@ -100,9 +90,63 @@ func responseContentPartsToChatContent(parts []any) (any, bool, error) {
 			chatParts = append(chatParts, part.image)
 			continue
 		}
+		if part.audio != nil {
+			chatParts = append(chatParts, part.audio)
+			continue
+		}
 		chatParts = append(chatParts, map[string]any{"type": "text", "text": part.text})
 	}
 	return chatParts, true, nil
+}
+
+func convertSingleResponsePart(part map[string]any) (responseContentPart, bool) {
+	partType, _ := part["type"].(string)
+	switch partType {
+	case "", "text", "input_text", "output_text":
+		if text, ok := part["text"].(string); ok && text != "" {
+			return responseContentPart{text: text}, true
+		}
+	case "refusal":
+		if refusal, ok := part["refusal"].(string); ok && refusal != "" {
+			return responseContentPart{text: refusal}, true
+		}
+		if text, ok := part["text"].(string); ok && text != "" {
+			return responseContentPart{text: text}, true
+		}
+	case "image_url", "input_image":
+		if image := responseImagePartToChatPart(part); image != nil {
+			return responseContentPart{image: image}, true
+		}
+	case "input_audio":
+		if audio := responseAudioPartToChatPart(part); audio != nil {
+			return responseContentPart{audio: audio}, true
+		}
+	}
+	return responseContentPart{}, false
+}
+
+func responseAudioPartToChatPart(part map[string]any) map[string]any {
+	var data, format string
+	if nested, ok := part["input_audio"].(map[string]any); ok {
+		data, _ = nested["data"].(string)
+		format, _ = nested["format"].(string)
+	}
+	if data == "" {
+		data, _ = part["data"].(string)
+	}
+	if format == "" {
+		format, _ = part["format"].(string)
+	}
+	if data == "" {
+		return nil
+	}
+	if format == "" {
+		format = "wav"
+	}
+	return map[string]any{
+		"type":        "input_audio",
+		"input_audio": map[string]any{"data": data, "format": format},
+	}
 }
 
 // responseImagePartToChatPart maps a Responses input_image part to the chat

@@ -125,7 +125,7 @@ export default function AiCopilot({
         onPointerDown={handleBtnPointerDown}
         onClick={handleBtnClick}
         style={style}
-        className={`fixed z-40 flex items-center space-x-2 px-3.5 py-2.5 rounded-full bg-[#355CFF] hover:bg-[#2849E6] text-white shadow-xl shadow-[#355CFF]/25 hover:shadow-[#355CFF]/35 border border-white/20 select-none touch-none ${
+        className={`fixed z-40 flex items-center space-x-2 px-3.5 py-2.5 rounded-full bg-brand hover:bg-brand-hover text-white shadow-xl shadow-[#355CFF]/25 hover:shadow-[#355CFF]/35 border border-white/20 select-none touch-none ${
           isBtnDragging ? 'cursor-grabbing scale-105 opacity-90 shadow-2xl' : 'cursor-grab hover:scale-[1.02] transition-transform transition-shadow duration-200'
         }`}
         aria-label={isZh ? 'AI 智能副驾驶' : 'AI Copilot'}

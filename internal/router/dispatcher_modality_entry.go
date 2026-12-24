@@ -8,7 +8,7 @@ import (
 )
 
 // =============================================================================
-// Entry points for the non-streaming modality paths (B-01 budget, B-11 fallback)
+// Entry points for the non-streaming modality paths (request budget and fallback)
 //
 // The chat paths have always (a) bounded the total time a request may spend across
 // channel attempts with GATEWAY_REQUEST_BUDGET_SEC and (b) retried the request on

@@ -39,6 +39,7 @@ type TimeSeriesData struct {
 	Buckets       []*TimeSeriesBucket `json:"buckets"`
 	Percentiles   LatencyPercentiles  `json:"percentiles"`
 	ModalityStats map[string]int64    `json:"modality_stats"`
+	Attention     *AttentionSummary   `json:"attention"`
 }
 
 // NewEmptyTimeSeriesData constructs an initialized empty TimeSeriesData structure for the given timeframe.
@@ -48,6 +49,7 @@ func NewEmptyTimeSeriesData(timeframe string) *TimeSeriesData {
 	return &TimeSeriesData{
 		Timeframe: timeframe, Buckets: buckets,
 		Percentiles: LatencyPercentiles{Sampled: 0, Total: 0},
+		Attention:   &AttentionSummary{ErrorCountByCode: make(map[int]int64)},
 		ModalityStats: map[string]int64{
 			"chat": 0, "images": 0, "audio": 0, "video": 0, "embeddings": 0, "rerank": 0,
 		},
@@ -70,7 +72,7 @@ func (r *Repository) GetStatsTimeSeries(timeframe string, keys []string) (*TimeS
 	buckets, interval := timeSeriesBuckets(timeframe, now)
 	window := r.newTimeSeriesWindow(now, len(buckets), interval, sortedKeys)
 	res := &TimeSeriesData{Timeframe: timeframe, Buckets: buckets}
-	totalRequests, err := r.readTimeSeriesBuckets(window, buckets)
+	_, totalTTFTSamples, err := r.readTimeSeriesBuckets(window, buckets)
 	if err != nil {
 		return nil, err
 	}
@@ -78,11 +80,15 @@ func (r *Repository) GetStatsTimeSeries(timeframe string, keys []string) (*TimeS
 	if err := r.readTimeSeriesRates(window, res); err != nil {
 		return nil, err
 	}
-	res.Percentiles, err = r.readTimeSeriesPercentiles(window, totalRequests)
+	res.Percentiles, err = r.readTimeSeriesPercentiles(window, totalTTFTSamples)
 	if err != nil {
 		return nil, err
 	}
 	res.ModalityStats, err = r.readTimeSeriesModalities(window)
+	if err != nil {
+		return nil, err
+	}
+	res.Attention, err = r.readTimeSeriesAttention(window)
 	if err != nil {
 		return nil, err
 	}

@@ -10,10 +10,10 @@ export default function McpRegistrationModal({
         if (e.target === e.currentTarget) setAddServerModalOpen(false);
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="mcp-registration-modal-title-1" className="bg-white dark:bg-[#191B1F] rounded-xl shadow-2xl border border-[#E4E6E9] dark:border-[#2C3038] max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-[#E4E6E9] dark:border-[#2C3038]">
+      <div role="dialog" aria-modal="true" aria-labelledby="mcp-registration-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-light">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#355CFF] text-white rounded-lg shadow-2xs">
+            <div className="p-2 bg-brand text-white rounded-lg shadow-2xs">
               <Plus className="w-5 h-5" />
             </div>
             <div>
@@ -153,7 +153,7 @@ export default function McpRegistrationModal({
             <button
               type="submit"
               disabled={savingServer}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#355CFF] rounded-lg hover:bg-blue-600 shadow-sm"
+              className="px-4 py-2 text-xs font-medium text-white bg-brand rounded-lg hover:bg-blue-600 shadow-sm"
             >
               {savingServer ? (isZh ? '保存中...' : 'Saving...') : (isZh ? '保存服务' : 'Save server')}
             </button>

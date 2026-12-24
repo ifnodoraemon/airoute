@@ -1,12 +1,9 @@
 package adapter
 
-import (
-	"github.com/ifnodoraemon/airoute/internal/model"
-	"github.com/ifnodoraemon/airoute/internal/provider"
-)
+import "github.com/ifnodoraemon/airoute/internal/model"
 
 // GeminiToCanonical converts a typed Gemini request into a chat request.
-func GeminiToCanonical(req *provider.GeminiRequest) (*model.ChatCompletionRequest, error) {
+func GeminiToCanonical(req *model.GeminiRequest) (*model.ChatCompletionRequest, error) {
 
 	var msgs []model.ChatMessage
 	if req.SystemInstruction != nil {
@@ -18,6 +15,7 @@ func GeminiToCanonical(req *provider.GeminiRequest) (*model.ChatCompletionReques
 			msgs = append(msgs, model.ChatMessage{
 				Role:    "system",
 				Content: sysText,
+				Blocks:  []model.ContentBlock{{Kind: model.BlockText, Text: sysText}},
 			})
 		}
 	}
@@ -39,6 +37,8 @@ func GeminiToCanonical(req *provider.GeminiRequest) (*model.ChatCompletionReques
 	tools := geminiCanonicalTools(req)
 
 	canonical := &model.ChatCompletionRequest{
+		Protocol:    model.ProtocolGemini,
+		Meta:        &model.RequestMeta{InboundProtocol: model.ProtocolGemini},
 		Messages:    msgs,
 		Temperature: temp,
 		TopP:        topP,
@@ -49,7 +49,7 @@ func GeminiToCanonical(req *provider.GeminiRequest) (*model.ChatCompletionReques
 	return canonical, nil
 }
 
-func geminiCanonicalTools(req *provider.GeminiRequest) []model.Tool {
+func geminiCanonicalTools(req *model.GeminiRequest) []model.Tool {
 	var tools []model.Tool
 	for _, tc := range req.Tools {
 		for _, fd := range tc.FunctionDeclarations {

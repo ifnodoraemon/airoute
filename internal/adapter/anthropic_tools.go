@@ -1,46 +1,29 @@
 package adapter
 
 import (
-	"encoding/json"
-	"strings"
-
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
-func requiresNativeAnthropic(req *model.AnthropicInboundRequest) bool {
-	if req.Thinking != nil || req.TopK != nil || req.Metadata != nil {
-		return true
+// Metadata and cache directives are advisory. The native body retains them,
+// while translated requests carry only the underlying messages and tool schemas.
+func anthropicNativeReason(req *model.AnthropicInboundRequest) string {
+	if req.TopK != nil {
+		return "top_k"
 	}
-	// Cache-control annotations and signed reasoning cannot survive conversion
-	// through a different provider's request schema.
-	for _, item := range append(append([]any{req.System}, req.Tools...), messagesAsAny(req.Messages)...) {
-		encoded, err := json.Marshal(item)
-		if err == nil && (strings.Contains(string(encoded), `"cache_control"`) || strings.Contains(string(encoded), `"signature"`) || strings.Contains(string(encoded), `"redacted_thinking"`)) {
-			return true
-		}
-	}
-	// Server-side tools and opaque content blocks have no faithful OpenAI/Gemini
-	// representation; route them to a native Anthropic channel instead of
-	// silently dropping them.
 	for _, t := range req.Tools {
 		if tm, ok := t.(map[string]any); ok && isAnthropicServerTool(tm) {
-			return true
+			return "server-side tools"
 		}
+	}
+	if reason := nativeBlockReason(req.System); reason != "" {
+		return reason
 	}
 	for _, msg := range req.Messages {
-		if messageRequiresNativeAnthropic(msg) {
-			return true
+		if reason := nativeBlockReason(msg.Content); reason != "" {
+			return reason
 		}
 	}
-	return false
-}
-
-func messagesAsAny(messages []model.AnthropicInboundMessage) []any {
-	items := make([]any, 0, len(messages))
-	for _, message := range messages {
-		items = append(items, message.Content)
-	}
-	return items
+	return ""
 }
 
 func convertAnthropicToolChoice(tc any) any {
@@ -120,43 +103,36 @@ var anthropicNativeOnlyBlocks = map[string]bool{
 	"mcp_tool_use": true, "mcp_tool_result": true,
 }
 
-func messageRequiresNativeAnthropic(msg model.AnthropicInboundMessage) bool {
-	blocks, ok := msg.Content.([]any)
-	if !ok {
-		return false
-	}
+func nativeBlockReason(content any) string {
+	blocks, _ := content.([]any)
 	for _, b := range blocks {
 		bm, ok := b.(map[string]any)
 		if !ok {
 			continue
 		}
 		kind, _ := bm["type"].(string)
+		if _, signed := bm["signature"]; signed || kind == "redacted_thinking" {
+			return "signed or redacted thinking"
+		}
 		if anthropicNativeOnlyBlocks[kind] {
-			return true
+			return kind
 		}
-		if kind == "tool_result" && toolResultRequiresNative(bm) {
-			return true
-		}
-	}
-	return false
-}
-
-// toolResultRequiresNative flags tool results carrying an error state or images,
-// which an OpenAI tool message cannot represent without losing information.
-func toolResultRequiresNative(bm map[string]any) bool {
-	if isErr, _ := bm["is_error"].(bool); isErr {
-		return true
-	}
-	if arr, ok := bm["content"].([]any); ok {
-		for _, item := range arr {
-			if im, ok := item.(map[string]any); ok {
-				if kind, _ := im["type"].(string); kind == "image" {
-					return true
-				}
+		switch kind {
+		case "text", "thinking", "tool_use":
+		case "image":
+			src, _ := bm["source"].(map[string]any)
+			if src["type"] != "base64" && src["type"] != "url" {
+				return "unsupported image source"
 			}
+		case "tool_result":
+			if reason := toolResultNativeReason(bm["content"]); reason != "" {
+				return reason
+			}
+		default:
+			return "unrecognized content block"
 		}
 	}
-	return false
+	return ""
 }
 
 // anthropicParallelToolCalls maps tool_choice.disable_parallel_tool_use onto the

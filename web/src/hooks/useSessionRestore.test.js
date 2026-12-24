@@ -59,6 +59,30 @@ describe('useSessionRestore', () => {
     expect(onRestored).not.toHaveBeenCalled();
   });
 
+  it('does not expire the session on transient 5xx responses', async () => {
+    const onRestored = vi.fn();
+    const onExpired = vi.fn();
+    const onTransientFailure = vi.fn();
+    globalThis.fetch.mockResolvedValue({ ok: false, status: 503, json: async () => ({ error: 'restarting' }) });
+
+    renderHook(() => useSessionRestore({ onRestored, onExpired, onTransientFailure }));
+
+    await waitFor(() => expect(onTransientFailure).toHaveBeenCalledTimes(1));
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(onRestored).not.toHaveBeenCalled();
+  });
+
+  it('reports transient failure without expiring on network rejection', async () => {
+    const onExpired = vi.fn();
+    const onTransientFailure = vi.fn();
+    globalThis.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    renderHook(() => useSessionRestore({ onRestored: vi.fn(), onExpired, onTransientFailure }));
+
+    await waitFor(() => expect(onTransientFailure).toHaveBeenCalledTimes(1));
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
   it('reports an expired session on a non-zero envelope code', async () => {
     const onExpired = vi.fn();
     globalThis.fetch.mockResolvedValue(okResponse({ code: 401 }));

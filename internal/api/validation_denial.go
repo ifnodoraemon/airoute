@@ -12,7 +12,7 @@ import (
 // rejectInvalidRequest renders a protocol-validation rejection and records why
 // the request was refused.
 //
-// Every ingress handler used to call valRes.Error.WriteGinResponse and return:
+// Centralizes validation-denial audit recording and protocol-shaped error responses.
 // the client got a correct 400, but the usage row and the stdout access line
 // carried no error_message, and nothing was logged at all. A validator
 // regression was therefore invisible — the gateway answered "invalid payload"

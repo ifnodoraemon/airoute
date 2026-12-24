@@ -20,7 +20,7 @@ func buildAnthropicDeltaChunk(messageID string, created int64, modelName string,
 	if text, ok := delta["text"].(string); ok && text != "" {
 		return base(model.ChunkDelta{Content: text})
 	}
-	// Extended thinking (thinking_delta) used to fall through and vanish on the
+	// Translate extended thinking (thinking_delta) on the
 	// adapted path; keep it as reasoning_content so OpenAI-shaped clients see the
 	// trace the upstream billed for.
 	if thinking, ok := delta["thinking"].(string); ok && thinking != "" {

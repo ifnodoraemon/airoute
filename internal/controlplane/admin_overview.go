@@ -163,7 +163,7 @@ func (h *AdminHandler) GetStatsTimeSeries(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": h.dashboardTimeSeries(c, data)})
 }
 
 // MiddlewareComponentStatus represents the live status of an internal middleware/infrastructure component.
@@ -179,11 +179,7 @@ type MiddlewareComponentStatus struct {
 
 // GetSystemMiddlewares returns real-time health and topology for all underlying infrastructure and middlewares.
 //
-// It is reserved for ROADMAP B-07's console self-check page (which would also use
-// /health/ready). The console has no view for it yet, so the endpoint currently
-// has no front-end consumer: it is served for the planned page and for scripted
-// diagnostics, not because a shipped screen needs it. If B-07 is dropped, this
-// handler and its route should go with it.
+// Reserved for a future console self-check view (paired with /health/ready) and scripted diagnostics.
 // ListModels returns all configured models.
 func (h *AdminHandler) ListModels(c *gin.Context) {
 	models := h.dispatcher.GetAllSupportedModels()

@@ -107,12 +107,11 @@ export function extractErrorMessage(data, fallback) {
 }
 
 /**
- * Authenticated JSON request that also treats application-level failures as
- * errors. Mutating flows must never report success for a rejected request, so a
- * non-zero envelope code throws just like a non-2xx status does.
+ * Execute a JSON request via the provided fetch implementation, throwing on
+ * non-2xx HTTP status or non-zero application envelope code.
  */
-export async function apiJSON(url, options = {}) {
-  const res = await apiFetch(url, options);
+export async function requestJSONWith(fetcher, url, options = {}) {
+  const res = await fetcher(url, options);
   let data = null;
   try {
     data = await res.json();
@@ -126,4 +125,13 @@ export async function apiJSON(url, options = {}) {
     throw new Error(extractErrorMessage(data, `Request failed with code ${data.code}`));
   }
   return data;
+}
+
+/**
+ * Authenticated JSON request that also treats application-level failures as
+ * errors. Mutating flows must never report success for a rejected request, so a
+ * non-zero envelope code throws just like a non-2xx status does.
+ */
+export async function apiJSON(url, options = {}) {
+  return requestJSONWith(apiFetch, url, options);
 }

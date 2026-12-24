@@ -1,23 +1,57 @@
 import { useEffect, useRef } from 'react';
 
+const CONSOLE_POLL_MS = 15000;
+const REFRESH_ON_ENTER_TABS = new Set(['channels', 'routes', 'pricing', 'keys']);
+
 export default function useConsoleLogPolling({
   adminToken, currentTab, fetchData, fetchLogs, fetchRecentLogs, goToOffset, logFilters, logPageNumber,
   logPageSize, logs, restoringSession, setLogFilters, viewMode
 }) {
+  const currentTabRef = useRef(currentTab);
+  currentTabRef.current = currentTab;
+
   useEffect(() => {
-    if (restoringSession || !adminToken || viewMode !== 'console') return;
+    if (restoringSession || !adminToken || viewMode !== 'console') return undefined;
     fetchData();
-    fetchRecentLogs();
-    const interval = setInterval(() => {
-      fetchData();
+    if (currentTabRef.current === 'dashboard') {
+      fetchRecentLogs();
+    }
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchData(undefined, { background: true, tab: currentTabRef.current });
       // The dashboard shows raw recent streaming logs, completely isolated from
       // any search or facet filters applied on the logs tab.
-      if (currentTab === 'dashboard') {
+      if (currentTabRef.current === 'dashboard') {
         fetchRecentLogs();
       }
-    }, 8000);
-    return () => clearInterval(interval);
-  }, [currentTab, adminToken, viewMode, fetchData, fetchRecentLogs, restoringSession]);
+    };
+    const interval = setInterval(poll, CONSOLE_POLL_MS);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) poll();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, [adminToken, viewMode, fetchData, fetchRecentLogs, restoringSession]);
+
+  const prevTabRef = useRef(null);
+  useEffect(() => {
+    if (restoringSession || !adminToken || viewMode !== 'console') {
+      prevTabRef.current = null;
+      return;
+    }
+    const prev = prevTabRef.current;
+    prevTabRef.current = currentTab;
+    if (prev !== null && prev !== currentTab && REFRESH_ON_ENTER_TABS.has(currentTab)) {
+      fetchData(undefined, { background: true, tab: currentTab });
+    }
+  }, [adminToken, currentTab, fetchData, restoringSession, viewMode]);
 
   // One owner for filter-driven loads on the logs tab. Debouncing also prevents
   // a click and several effects from issuing competing copies of the same query.

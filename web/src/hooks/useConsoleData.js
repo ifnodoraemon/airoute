@@ -1,18 +1,54 @@
 // Owns the console's tenant-scoped data and the loader that refreshes it.
-//
-// Extracted from App.jsx, where eight state slices and a seventy-line loader sat
-// in the middle of a 2800-line component. Two things motivated the move: the
-// loader's role gating had already caused a production incident (a permanent 403
-// storm for regular users), and the reset that is supposed to clear tenant data on
-// logout silently skipped three of the slices it owned.
-//
-// The state lives here rather than in App.jsx so the loader can be exercised
-// against a stubbed fetch without rendering the whole console.
+// Supports full refresh (initial load, manual refresh, post-mutation) as well as
+// tab-scoped background polling to avoid redundant full-table fetches on idle tabs.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { getStoredUser } from '../api/session';
 import { inferClientModality } from '../lib/modelModality';
+
+const SKIPPED = Object.freeze({ skipped: true });
+
+export function endpointsForBackgroundTab(tab, isAdminSession) {
+  switch (tab) {
+    case 'dashboard':
+    case 'my-usage':
+      return { channels: isAdminSession, keys: true, stats: true, models: false, routes: false, pricing: false };
+    case 'channels':
+      return { channels: isAdminSession, keys: false, stats: false, models: true, routes: false, pricing: false };
+    case 'routes':
+      return { channels: isAdminSession, keys: false, stats: false, models: true, routes: isAdminSession, pricing: true };
+    case 'pricing':
+      return { channels: false, keys: false, stats: false, models: true, routes: false, pricing: true };
+    case 'keys':
+    case 'wallet':
+      return { channels: false, keys: true, stats: true, models: false, routes: false, pricing: false };
+    default:
+      return { channels: false, keys: false, stats: true, models: false, routes: false, pricing: false };
+  }
+}
+
+function applyPricingPayload(pricingRes, setPrices, setGroupMultipliers, setPricingGroups) {
+  if (pricingRes.skipped || pricingRes.code !== 0 || !Array.isArray(pricingRes.data)) return;
+  setPrices(pricingRes.data);
+  const grpSet = new Set(['default']);
+  if (pricingRes.group_multipliers && typeof pricingRes.group_multipliers === 'object') {
+    setGroupMultipliers(pricingRes.group_multipliers);
+    Object.keys(pricingRes.group_multipliers).forEach((g) => {
+      if (g) grpSet.add(g.trim().toLowerCase());
+    });
+  }
+  pricingRes.data.forEach((p) => {
+    if (p.group_name) grpSet.add(p.group_name.trim().toLowerCase());
+  });
+  setPricingGroups(Array.from(grpSet));
+}
+
+function resolveChatModels(allModels, routes) {
+  const matched = (routes || []).filter((r) => r.modality === 'chat').map((r) => r.model);
+  if (matched.length > 0) return matched;
+  return allModels.filter((m) => inferClientModality(m) === 'chat');
+}
 
 export function useConsoleData({ adminUser }) {
   const [channels, setChannels] = useState([]);
@@ -23,12 +59,13 @@ export function useConsoleData({ adminUser }) {
   const [groupMultipliers, setGroupMultipliers] = useState({ default: 1.0, vip: 0.8, enterprise: 1.5 });
   const [modelRoutes, setModelRoutes] = useState([]);
   const [models, setModels] = useState([]);
-  const [thinkingCapabilities,setThinkingCapabilities]=useState({});
+  const [thinkingCapabilities, setThinkingCapabilities] = useState({});
   const [playModel, setPlayModel] = useState('');
-  // Connection health for the global stale-data banner: the 8s poll already
-  // computes success/failure but used to discard it, leaving operators staring at
-  // silently stale data during an outage.
   const [connection, setConnection] = useState({ ok: true, lastUpdated: null, offline: false });
+
+  const modelRoutesRef = useRef([]);
+  useEffect(() => { modelRoutesRef.current = modelRoutes; }, [modelRoutes]);
+
   useEffect(() => {
     const update = () => setConnection((prev) => ({ ...prev, offline: !navigator.onLine }));
     window.addEventListener('online', update);
@@ -39,34 +76,13 @@ export function useConsoleData({ adminUser }) {
     };
   }, []);
 
-  // refresh can run in the same tick as the session state update, before the new
-  // adminUser is visible here — which is why the loader also falls back to the
-  // stored session below.
   const adminUserRef = useRef(adminUser);
-  useEffect(() => {
-    adminUserRef.current = adminUser;
-  }, [adminUser]);
+  useEffect(() => { adminUserRef.current = adminUser; }, [adminUser]);
 
-  // The session generation. Clearing state is not enough on its own: a request
-  // already in flight still resolves, and without this it would write the previous
-  // account's channels, keys and stats straight back into the cleared state — which
-  // is exactly the cross-account leak the reset exists to prevent. Every loader
-  // captures the generation it started in and discards its result if reset ran
-  // while it was in the air.
   const generationRef = useRef(0);
-  // Order of refreshes within one session (see `refresh`): newest wins.
   const requestSeqRef = useRef(0);
 
-  // Clear every piece of tenant-scoped data so a following session (or React
-  // DevTools) cannot observe the previous account's channels, keys, stats or
-  // pricing.
-  //
-  // stats, prices and pricingGroups used to be left behind: the comment above the
-  // original promised it cleared "every piece of tenant-scoped data", but three of
-  // the slices it owned survived a logout until the next refresh happened to
-  // overwrite them.
   const reset = useCallback(() => {
-    // Invalidate anything already in flight before clearing.
     generationRef.current += 1;
     setChannels([]);
     setKeys([]);
@@ -80,22 +96,9 @@ export function useConsoleData({ adminUser }) {
     setPlayModel('');
   }, []);
 
-  // Load backend data.
-  // Returns true when every endpoint answered, false when something failed
-  // (network error, unparseable body, or a 5xx). Callers such as the Dashboard
-  // refresh button use this to report the real outcome instead of assuming
-  // success. Client-side permission errors (401/403) are not treated as a
-  // failure so a limited account does not see spurious "refresh failed" toasts.
-  const refresh = useCallback(async (overrideToken) => {
+  const refresh = useCallback(async (overrideToken, options = {}) => {
     const opts = overrideToken ? { token: overrideToken } : {};
-    // The generation this load belongs to. If reset runs while it is in flight the
-    // result is stale and must be dropped rather than written into the cleared
-    // state.
     const generation = generationRef.current;
-    // Which load is the newest. The shell polls this every 8s while every mutation
-    // also refreshes it, so without an ordering guard a poll that started before a
-    // create/edit can answer after it and put the pre-mutation snapshot back: the
-    // row the operator just created disappears until the next tick.
     const seq = ++requestSeqRef.current;
     const isCurrent = () => seq === requestSeqRef.current && generation === generationRef.current;
     let failed = false;
@@ -111,63 +114,33 @@ export function useConsoleData({ adminUser }) {
         });
 
     try {
-      // /admin/channels and /admin/models/routes are super-admin only. Calling
-      // them from a regular user's 8s poll produced a permanent 403 storm, so
-      // only request them when the session actually holds that role. The role
-      // is read from storage as a fallback because refresh can run in the same
-      // tick as the user state update, before that value is visible here.
-      const currentUser = adminUserRef.current;
-      const role = currentUser?.role || getStoredUser()?.role;
+      const role = adminUserRef.current?.role || getStoredUser()?.role;
       const isAdminSession = role === 'admin';
-      const skipped = Promise.resolve({ code: 0, data: [] });
+      const scope = options?.background
+        ? endpointsForBackgroundTab(options.tab, isAdminSession)
+        : { channels: isAdminSession, keys: true, stats: true, models: true, routes: isAdminSession, pricing: true };
+
       const [chRes, keyRes, statsRes, mRes, routesRes, pricingRes] = await Promise.all([
-        isAdminSession ? getJSON('/api/v1/admin/channels') : skipped,
-        getJSON('/api/v1/admin/keys'),
-        getJSON('/api/v1/admin/stats/overview'),
-        getJSON('/api/v1/admin/models'),
-        isAdminSession ? getJSON('/api/v1/admin/models/routes') : skipped,
-        getJSON('/api/v1/admin/pricing'),
+        scope.channels ? getJSON('/api/v1/admin/channels') : Promise.resolve(SKIPPED),
+        scope.keys ? getJSON('/api/v1/admin/keys') : Promise.resolve(SKIPPED),
+        scope.stats ? getJSON('/api/v1/admin/stats/overview') : Promise.resolve(SKIPPED),
+        scope.models ? getJSON('/api/v1/admin/models') : Promise.resolve(SKIPPED),
+        scope.routes ? getJSON('/api/v1/admin/models/routes') : Promise.resolve(SKIPPED),
+        scope.pricing ? getJSON('/api/v1/admin/pricing') : Promise.resolve(SKIPPED),
       ]);
+      if (!isCurrent()) return false;
 
-      if (!isCurrent()) {
-        // Superseded by a newer refresh (or the session was cleared) while these
-        // requests were in the air: applying them would put stale data back.
-        return false;
-      }
-
-      if (chRes.code === 0) setChannels(chRes.data || []);
-      if (keyRes.code === 0) setKeys(keyRes.data || []);
-      if (statsRes.code === 0) setStats(statsRes.data || {});
-      if (pricingRes.code === 0 && Array.isArray(pricingRes.data)) {
-        setPrices(pricingRes.data);
-        const grpSet = new Set(['default']);
-        if (pricingRes.group_multipliers && typeof pricingRes.group_multipliers === 'object') {
-          setGroupMultipliers(pricingRes.group_multipliers);
-          Object.keys(pricingRes.group_multipliers).forEach((g) => {
-            if (g) grpSet.add(g.trim().toLowerCase());
-          });
-        }
-        pricingRes.data.forEach((p) => {
-          if (p.group_name) grpSet.add(p.group_name.trim().toLowerCase());
-        });
-        setPricingGroups(Array.from(grpSet));
-      }
-      if (routesRes.code === 0) setModelRoutes(routesRes.data || []);
-      if (mRes.code === 0 && Array.isArray(mRes.data)) {
-        const allM = mRes.data;
-        const routes = routesRes.data || [];
-        setModels(allM);
+      if (!chRes.skipped && chRes.code === 0) setChannels(chRes.data || []);
+      if (!keyRes.skipped && keyRes.code === 0) setKeys(keyRes.data || []);
+      if (!statsRes.skipped && statsRes.code === 0) setStats(statsRes.data || {});
+      applyPricingPayload(pricingRes, setPrices, setGroupMultipliers, setPricingGroups);
+      const nextRoutes = !routesRes.skipped && routesRes.code === 0 ? (routesRes.data || []) : modelRoutesRef.current;
+      if (!routesRes.skipped && routesRes.code === 0) setModelRoutes(nextRoutes);
+      if (!mRes.skipped && mRes.code === 0 && Array.isArray(mRes.data)) {
+        setModels(mRes.data);
         setThinkingCapabilities(mRes.thinking || {});
-
-        const getInferred = (mod) => allM.filter((m) => inferClientModality(m) === mod);
-        const getModModels = (mod) => {
-          const matched = routes.filter((r) => r.modality === mod).map((r) => r.model);
-          if (matched.length > 0) return matched;
-          return getInferred(mod);
-        };
-
-        const effChat = getModModels('chat');
-        setPlayModel((prev) => ((prev && effChat.includes(prev)) ? prev : (effChat[0] || '')));
+        const effChat = resolveChatModels(mRes.data, nextRoutes);
+        setPlayModel((prev) => (prev && effChat.includes(prev) ? prev : (effChat[0] || '')));
       }
     } catch (e) {
       failed = true;
@@ -178,20 +151,7 @@ export function useConsoleData({ adminUser }) {
   }, []);
 
   return {
-    channels,
-    keys,
-    stats,
-    prices,
-    pricingGroups,
-    groupMultipliers,
-    setGroupMultipliers,
-    modelRoutes,
-    models,
-    thinkingCapabilities,
-    playModel,
-    setPlayModel,
-    connection,
-    refresh,
-    reset,
+    channels, keys, stats, prices, pricingGroups, groupMultipliers, setGroupMultipliers,
+    modelRoutes, models, thinkingCapabilities, playModel, setPlayModel, connection, refresh, reset,
   };
 }

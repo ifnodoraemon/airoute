@@ -2,12 +2,11 @@ package provider
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -18,6 +17,17 @@ import (
 // per the streaming/unary split rule.
 
 func (p *OpenAIProvider) ChatCompleteStream(ctx context.Context, req *model.ChatCompletionRequest, channel *model.ChannelConfig) (<-chan *model.StreamEvent, error) {
+	if UsesOpenAIResponsesTranslation(req, channel) {
+		if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeResponses); done {
+			return stream, err
+		}
+		if UsesOpenAIResponsesTranslation(req, channel) {
+			stream, err := p.chatCompleteStreamViaOpenAIResponses(ctx, req, channel)
+			if !errors.Is(err, errResponsesEndpointUnsupported) {
+				return stream, err
+			}
+		}
+	}
 	if stream, done, err := maybeNativeStream(ctx, p.client, req, channel, model.NativeChat, model.NativeResponses, model.NativeMessages); done {
 		return stream, err
 	}
@@ -41,20 +51,10 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 	if err != nil {
 		return nil, fmt.Errorf("marshal request error: %w", err)
 	}
-	targetURL := buildURL(channel.BaseURL)
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create http request error: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	if channel.APIKey != "" && channel.APIKey != "none" {
-		httpReq.Header.Set("Authorization", "Bearer "+channel.APIKey)
-	}
-
-	resp, err := p.client.Do(httpReq)
+	resp, err := doWithPreHeaderResetRetry(ctx, p.client, func() (*http.Request, error) {
+		return buildOpenAIChatHTTPRequest(ctx, channel, payloadBytes, true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s stream error: %w", channel.Name, err)
 	}
@@ -63,18 +63,10 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		resp.Body.Close()
 
-		// Auto-heal context length overflow at most once (see ChatComplete).
-		if allowClamp && resp.StatusCode == http.StatusBadRequest && clonedReq.MaxTokens != nil {
-			if safeMax, ok := extractClampedMaxTokens(bodyBytes); ok && safeMax < *clonedReq.MaxTokens {
-				slog.Warn("auto-clamping max_tokens in stream to fit upstream context limit",
-					"upstream", channel.Name,
-					"model", req.Model,
-					"original_max_tokens", *clonedReq.MaxTokens,
-					"clamped_max_tokens", safeMax,
-				)
-				retryReq := *req
-				retryReq.MaxTokens = &safeMax
-				// allowClamp=false guarantees the retry cannot recurse further.
+		// Auto-heal unsupported max_tokens or context length overflow at most once.
+		if allowClamp && resp.StatusCode == http.StatusBadRequest {
+			retryReq := *req
+			if healOpenAIBadRequest(&retryReq, req.Model, channel.Name, bodyBytes) {
 				return p.chatCompleteStream(ctx, &retryReq, channel, false)
 			}
 		}
@@ -164,7 +156,7 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 				}
 				if json.Unmarshal([]byte(dataContent), &errResp) == nil && errResp.Error.Message != "" {
 					// Carry the status so the router can classify a mid-stream
-					// abort with the same rules as a unary failure (B-02).
+					// abort with the same rules as a unary failure.
 					sendEvent(&model.StreamEvent{
 						Err: NewUpstreamError(channel.Name, streamErrorStatus(jsonStatusCode(errResp.Error.Code), errResp.Error.Type), []byte(errResp.Error.Message)),
 					})
@@ -184,5 +176,5 @@ func (p *OpenAIProvider) chatCompleteStream(ctx context.Context, req *model.Chat
 }
 
 func keepThinkingHistory(req *model.ChatCompletionRequest) bool {
-	return len(req.Tools) > 0 && req.PreparedThinking != nil && (req.PreparedThinking.Profile.Wire == "deepseek" || req.PreparedThinking.Profile.Wire == "deepseek-template")
+	return len(req.Tools) > 0 && req.PreparedThinking != nil && req.PreparedThinking.Profile.KeepToolReasoning
 }

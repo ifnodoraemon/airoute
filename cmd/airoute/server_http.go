@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,12 +24,20 @@ func runServerHTTP(cfg *config.Config, repo *storage.Repository, dispatcher *rou
 	jobsCtx, stopJobs := context.WithCancel(context.Background())
 	defer stopJobs()
 	api.StartNativeJobReconciler(jobsCtx, dispatcher)
-	paymentsDone := make(chan struct{})
-	go func() {
-		defer close(paymentsDone)
-		adminHandler.RunPaymentReconciler(jobsCtx)
+	var workers sync.WaitGroup
+	for _, run := range []func(context.Context){adminHandler.RunAlerts, adminHandler.RunPaymentReconciler, adminHandler.RunRollout, adminHandler.RunVideoUpdates} {
+		workers.Go(func() { run(jobsCtx) })
+	}
+	workers.Go(func() { repo.RunReservationLeases(jobsCtx) })
+	defer func() {
+		stopJobs()
+		workers.Wait()
+		retireCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := repo.RetireInstance(retireCtx); err != nil {
+			telemetry.ScopedLogger("billing").Warn("failed to retire gateway instance lease", "error", err.Error())
+		}
 	}()
-	defer func() { stopJobs(); <-paymentsDone }()
 	configureServerProxies(engine)
 	select {
 	case <-quit:
@@ -82,7 +91,7 @@ func initServerArtifactStorage(cfg *config.Config) storage.ArtifactStorage {
 	// Initialize Pluggable Artifact Storage (Local or Distributed RustFS / S3).
 	// An unusable configuration (unknown driver, or s3/rustfs without explicit
 	// endpoint/credentials) refuses to start instead of silently falling back to a
-	// local directory like it used to.
+	// local directory.
 	storageCfg := cfg.GetStorageConfig()
 	if err := storageCfg.Validate(); err != nil {
 		telemetry.ScopedLogger("system").Error("invalid storage configuration; refusing to start",
@@ -110,7 +119,7 @@ func configureServerProxies(engine *gin.Engine) {
 		os.Exit(1)
 	}
 	if !middleware.TrustedProxyConfigured() {
-		telemetry.ScopedLogger("system").Warn("GATEWAY_TRUSTED_PROXIES is unset: X-Forwarded-For/X-Real-IP are ignored and every request is attributed to its TCP peer. Behind a reverse proxy set GATEWAY_TRUSTED_PROXIES to the proxy CIDRs, otherwise client IPs, per-IP rate limits and access logs show the proxy address.")
+		telemetry.ScopedLogger("system").Warn("trusted proxy allowlist is unset (GATEWAY_TRUSTED_PROXIES): X-Forwarded-For/X-Real-IP are ignored and every request is attributed to its TCP peer; set GATEWAY_TRUSTED_PROXIES behind a reverse proxy")
 	}
 
 }

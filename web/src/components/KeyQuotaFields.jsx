@@ -39,10 +39,10 @@ function QuotaField({ field, newKey, setNewKey }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <label className="font-semibold text-[#202124] dark:text-[#F1F2F4]">{field.label}</label>
+        <label className="font-semibold text-primary">{field.label}</label>
         <div className="flex items-center space-x-1.5 text-xs">
           {field.presets.map(([label, value]) => (
-            <button key={label} type="button" onClick={() => setValue(value)} className="text-[#355CFF] dark:text-[#91A7FF] hover:underline px-1 cursor-pointer">
+            <button key={label} type="button" onClick={() => setValue(value)} className="text-brand-active hover:underline px-1 cursor-pointer">
               {label}
             </button>
           ))}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import SystemLogConsole from './SystemLogConsole';
 
 function entry(i) {
@@ -40,4 +40,16 @@ describe('SystemLogConsole', () => {
 
     expect(await screen.findByText(/正在连接实时流/)).toBeInTheDocument();
   });
+});
+
+it('opens configuration governance from the system log console', async () => {
+  const logs = adminFetchFor([]);
+  const adminFetch = vi.fn(url => url.includes('/system/changes')
+    ? Promise.resolve({ ok: true, json: async () => ({ data: { versions: [], operations: [], nodes: [] } }) })
+    : logs(url));
+  render(<SystemLogConsole adminFetch={adminFetch} lang="zh" />);
+  fireEvent.click(screen.getByRole('button', { name: '管理审计与配置版本' }));
+  expect(await screen.findByText('渠道调度版本')).toBeInTheDocument();
+  expect(screen.getByText('归档旧记录')).toBeInTheDocument();
+  expect(adminFetch).toHaveBeenCalledWith(expect.stringContaining('/api/v1/admin/system/changes?'));
 });

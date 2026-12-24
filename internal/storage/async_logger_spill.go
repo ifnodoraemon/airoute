@@ -18,7 +18,7 @@ func (al *AsyncLogger) spillRecords(records []*UsageLogRecord, reason string) {
 	written, err := al.spill.append(records)
 	if err != nil {
 		telemetry.GlobalMetrics.UsageLogRecordsDropped.Add(uint64(len(records)))
-		telemetry.ScopedLogger("system").Error("BILLING LOSS: usage records could not be spooled or persisted",
+		telemetry.ScopedLogger("system").Error("billing loss: usage records could not be spooled or persisted",
 			"reason", reason,
 			"count", len(records),
 			"error", err.Error(),

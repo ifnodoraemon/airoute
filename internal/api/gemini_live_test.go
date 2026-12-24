@@ -115,3 +115,70 @@ func TestGeminiLiveUsageDoesNotTreatVendorErrorAsAcceptedSetup(t *testing.T) {
 		t.Fatal("successful Live setup was not recognized")
 	}
 }
+
+func TestGeminiLivePrematureCloseBeforeSetupCompleteRecords502AndTripsBreaker(t *testing.T) {
+	repo := edgeBillingRepo(t, &storage.ModelPriceRecord{Model: "public", GroupName: "default", PromptPrice: 1, CompletionPrice: 2, Currency: "CNY"})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_, _, _ = conn.ReadMessage()
+		_ = conn.Close()
+	}))
+	defer upstream.Close()
+
+	h := NewHandler(router.NewDispatcher([]model.ChannelConfig{{Name: "google-premature", Type: model.ProviderGemini, BaseURL: upstream.URL, APIKey: "k", Models: []string{"public"}}}))
+	engine := gin.New()
+	engine.GET("/ws", func(c *gin.Context) { responsesContextCaller(c, 101, "owner-key"); h.HandleGeminiLive(c) })
+	gateway := httptest.NewServer(engine)
+	defer gateway.Close()
+
+	for i := 0; i < 3; i++ {
+		conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(gateway.URL, "http")+"/ws", nil)
+		if err != nil {
+			t.Fatalf("dial %d: %v", i, err)
+		}
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"setup":{"model":"models/public"}}`))
+		_, body, err := conn.ReadMessage()
+		if err == nil && !strings.Contains(string(body), `"error"`) {
+			t.Fatalf("attempt %d: expected error frame on premature upstream close, got %s", i, body)
+		}
+		_ = conn.Close()
+	}
+
+	rows := edgeUsageRows(t, repo, 3)
+	for i, row := range rows {
+		if row.StatusCode != http.StatusBadGateway {
+			t.Fatalf("row %d status_code = %d, want 502", i, row.StatusCode)
+		}
+	}
+	if status := h.dispatcher.GetBreakerStatus("google-premature"); status != "OPEN" {
+		t.Fatalf("breaker status = %s, want OPEN after premature closes", status)
+	}
+}
+
+func TestGeminiLiveDialFailureRecordsAuditRow(t *testing.T) {
+	repo := edgeBillingRepo(t, &storage.ModelPriceRecord{Model: "public", GroupName: "default", PromptPrice: 1, CompletionPrice: 2, Currency: "CNY"})
+	h := NewHandler(router.NewDispatcher([]model.ChannelConfig{{Name: "google-dead", Type: model.ProviderGemini, BaseURL: "http://127.0.0.1:1", APIKey: "k", Models: []string{"public"}}}))
+	engine := gin.New()
+	engine.GET("/ws", func(c *gin.Context) { responsesContextCaller(c, 101, "owner-key"); h.HandleGeminiLive(c) })
+	gateway := httptest.NewServer(engine)
+	defer gateway.Close()
+
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(gateway.URL, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"setup":{"model":"models/public"}}`))
+	_, body, err := conn.ReadMessage()
+	if err == nil && !strings.Contains(string(body), `"error"`) {
+		t.Fatalf("expected error frame on dial failure, got %s", body)
+	}
+
+	rows := edgeUsageRows(t, repo, 1)
+	if rows[0].StatusCode != http.StatusBadGateway {
+		t.Fatalf("dial failure status_code = %d, want 502", rows[0].StatusCode)
+	}
+}

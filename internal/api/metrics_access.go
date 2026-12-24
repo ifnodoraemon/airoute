@@ -59,8 +59,7 @@ func metricsDeniedStatus(c *gin.Context) int {
 		return http.StatusForbidden
 	}
 	// No usable forwarding information: only loopback is attributable to this host.
-	// A private non-loopback peer may be an unconfigured proxy, and trusting it is
-	// what made the old check fail open.
+	// Private non-loopback peers may be unconfigured proxies and are never trusted implicitly.
 	if ip.IsLoopback() {
 		return 0
 	}

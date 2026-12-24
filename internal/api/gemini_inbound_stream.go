@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,16 +12,20 @@ import (
 	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
+type geminiStreamAdapter struct {
+	w                gin.ResponseWriter
+	flusher          http.Flusher
+	sess             *streamSession
+	toolsByCandidate map[int]*geminiStreamToolCalls
+}
+
 // handleGeminiStream handles streaming SSE responses for Google Gemini SDK clients.
 func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, canonicalReq *model.ChatCompletionRequest, modelName, sessionID string, start time.Time) {
-	// Track the in-flight stream for the dashboard's live telemetry gauges.
 	telemetry.GlobalLiveMetrics.BeginStream()
 	defer telemetry.GlobalLiveMetrics.EndStream()
 
 	if !topUpQuotaForRequest(c, canonicalReq) {
-
 		return
-
 	}
 	streamChan, err := h.dispatcher.DispatchStream(reqCtx, canonicalReq)
 	if err != nil {
@@ -31,254 +34,151 @@ func (h *Handler) handleGeminiStream(c *gin.Context, reqCtx context.Context, can
 		respondGeminiUpstreamError(c, statusCode, err)
 		return
 	}
-
 	var nativeHandled bool
 	streamChan, nativeHandled = h.useNativeStream(c, reqCtx, canonicalReq, streamChan, sessionID, start)
 	if nativeHandled {
 		return
 	}
-
 	flusher, ok := InitSSEStream(c)
 	if !ok {
 		RespondGeminiError(c, http.StatusInternalServerError, "Streaming unsupported", "INTERNAL")
 		return
 	}
+	h.runGeminiSSELoop(c, flusher, canonicalReq, modelName, streamChan, sessionID, start)
+}
 
-	w := c.Writer
-	totalPromptTokens := 0
-	totalCompTokens := 0
-	totalCachedTokens := 0
-	totalThoughtTokens := 0
-	totalCacheCreationTokens := 0
-	firstTokenRecorded := false
-	var ttftDuration time.Duration
-	upstreamChannel := ""      // populated from the first stream event
-	geminiUpstreamChatID := "" // upstream response ID, captured from the first chunk
-
-	accumulatedChars := 0
-	usageSource := "upstream"
-	var streamError error
-
-	// Settlement is deferred until the terminal frame has been flushed, so a
-	// saturated settlement writer cannot delay [DONE]. Preparation (cost
-	// calculation, headers, audit enqueue) already happened in recordStreamEnd.
-	var finalSettle func()
-	settled := false
-	runFinalSettle := func() {
-		if settled {
-			return
-		}
-		settled = true
-		if finalSettle != nil {
-			finalSettle()
-		}
+func (h *Handler) runGeminiSSELoop(c *gin.Context, flusher http.Flusher, canonicalReq *model.ChatCompletionRequest, modelName string, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
+	adapter := &geminiStreamAdapter{
+		w:                c.Writer,
+		flusher:          flusher,
+		sess:             newStreamSession(c, canonicalReq, modelName, sessionID, start),
+		toolsByCandidate: make(map[int]*geminiStreamToolCalls),
 	}
-	var recordOnce sync.Once
-	recordStreamEnd := func(statusCode int) {
-		finalSettle = recordGeminiStreamEnd(c, statusCode, &totalPromptTokens, &totalCompTokens, &usageSource, accumulatedChars, canonicalReq, AuditRecordParams{
-			SessionID:           sessionID,
-			ChatID:              geminiUpstreamChatID,
-			Channel:             upstreamChannel,
-			Model:               modelName,
-			CachedTokens:        totalCachedTokens,
-			CacheCreationTokens: totalCacheCreationTokens,
-			Duration:            time.Since(start),
-			TTFT:                ttftDuration,
-			StatusCode:          statusCode,
-			LiveTracked:         true, // stream deltas already fed the live token meter
-			ErrorMessage:        sanitizeErrorMessage(streamError),
-		})
-	}
-	defer runFinalSettle()
-	defer func() {
-		recordOnce.Do(func() {
-			statusCode := http.StatusOK
-			if streamError != nil {
-				statusCode = http.StatusBadGateway
-			}
-			recordStreamEnd(statusCode)
-		})
-	}()
+	defer adapter.sess.finishDeferred()
 
-	// BUG-GEMINI-TOOLCALL: OpenAI streams a tool call as fragments (index-keyed,
-	// arguments split across frames), while a Gemini functionCall part must carry
-	// the complete name and a complete args object. Accumulate the fragments and
-	// emit one functionCall per call — on the terminal frame, or when the stream
-	// ends without one.
-	toolsByCandidate := make(map[int]*geminiStreamToolCalls)
-	toolCallsFor := func(index int) *geminiStreamToolCalls {
-		if toolsByCandidate[index] == nil {
-			toolsByCandidate[index] = newGeminiStreamToolCalls()
-		}
-		return toolsByCandidate[index]
-	}
-
-	emitCandidate := func(index int, parts []gin.H, finishReason string, withUsage bool) {
-		var usage gin.H
-		if withUsage {
-			usage = geminiStreamUsage(totalPromptTokens, totalCompTokens, totalCachedTokens, totalThoughtTokens)
-		}
-		writeGeminiCandidate(w, flusher, index, parts, finishReason, usage)
-	}
-
-	clientGone := false
-	drainEnabled := upstreamDrainingEnabled()
 	doneCh := c.Request.Context().Done()
 	for {
 		select {
 		case <-doneCh:
-			if !drainEnabled {
+			if !adapter.sess.handleDisconnect(&doneCh, nil) {
 				return
 			}
-			// Customer left: keep reading so the provider's usage report arrives.
-			clientGone = true
-			doneCh = nil
-			markAbortedDrain(0)
 		case event, open := <-streamChan:
 			if !open {
-				// A tool call that never got its terminal frame must still reach the
-				// client as one complete functionCall, not be silently dropped.
-				for index, calls := range toolsByCandidate {
-					if calls.pending() {
-						emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
-					}
-				}
-				finalStatus := http.StatusOK
-				if clientGone {
-					finalStatus = statusClientClosed
-					markAbortedDrain(totalCompTokens)
-				}
-				recordOnce.Do(func() { recordStreamEnd(finalStatus) })
+				adapter.finishClosed()
 				return
 			}
-
-			// Capture the serving channel before any short-circuit (terminal
-			// events return/continue first); the dispatcher stamps every event.
-			if upstreamChannel == "" && event.Channel != "" {
-				upstreamChannel = event.Channel
-			}
-
-			if event.Err != nil {
-				streamError = event.Err
-				errChunk := gin.H{
-					"error": gin.H{
-						"code":    500,
-						"message": sanitizeErrorMessage(event.Err),
-					},
-				}
-				errBytes, _ := json.Marshal(errChunk)
-				fmt.Fprintf(w, "data: %s\n\n", errBytes)
-				flusher.Flush()
+			if adapter.handleEvent(event) {
 				return
-			}
-
-			if event.IsDone {
-				for index, calls := range toolsByCandidate {
-					if calls.pending() {
-						emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
-					}
-				}
-				continue
-			}
-
-			if event.Chunk != nil {
-				// Capture the upstream response ID from the first chunk
-				if event.Chunk.ID != "" && geminiUpstreamChatID == "" {
-					geminiUpstreamChatID = event.Chunk.ID
-				}
-
-				// Usage may arrive on a frame with an empty choices array; capture it
-				// before the choice-specific handling so prompt tokens are not lost.
-				usageOnly := len(event.Chunk.Choices) == 0 && event.Chunk.Usage != nil
-				if event.Chunk.Usage != nil {
-					// Usage counters are cumulative; a frame that reports only the
-					// completion side (or only a delta) must not erase input/cache
-					// counts an earlier frame already reported. Same rule as the chat
-					// and messages streaming handlers.
-					totalPromptTokens = max(totalPromptTokens, event.Chunk.Usage.PromptTokens)
-					totalCompTokens = max(totalCompTokens, event.Chunk.Usage.CompletionTokens)
-					// Cache reads are part of prompt_tokens but bill at the cache
-					// rate; not forwarding them charged cached tokens as fresh input.
-					totalCachedTokens = max(totalCachedTokens, event.Chunk.Usage.GetCachedTokens())
-					totalThoughtTokens = max(totalThoughtTokens, event.Chunk.Usage.GetReasoningTokens())
-					totalCacheCreationTokens = max(totalCacheCreationTokens, event.Chunk.Usage.GetCacheCreationTokens())
-				}
-				if usageOnly {
-					usageChunk := gin.H{"usageMetadata": geminiStreamUsage(totalPromptTokens, totalCompTokens, totalCachedTokens, totalThoughtTokens)}
-					if b, err := json.Marshal(usageChunk); err == nil {
-						fmt.Fprintf(w, "data: %s\n\n", b)
-						flusher.Flush()
-					}
-				}
-
-				for _, chunkChoice := range event.Chunk.Choices {
-					toolCalls := toolCallsFor(chunkChoice.Index)
-					var geminiParts []gin.H
-					if thought := chunkChoice.Delta.ReasoningContent; thought != "" {
-						geminiParts = append(geminiParts, gin.H{"text": thought, "thought": true})
-						accumulatedChars += len(thought)
-						telemetry.GlobalLiveMetrics.AddChars(len(thought))
-						if !firstTokenRecorded {
-							ttftDuration, firstTokenRecorded = time.Since(start), true
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-						}
-					}
-
-					if chunkChoice.Delta.Content != "" {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
-						accumulatedChars += len(chunkChoice.Delta.Content)
-						// 实时吞吐：流式 delta 到达即计入内存 token 计数。
-						telemetry.GlobalLiveMetrics.AddChars(len(chunkChoice.Delta.Content))
-						geminiParts = append(geminiParts, gin.H{"text": chunkChoice.Delta.Content})
-					}
-
-					// Tool-call fragments are accumulated, not translated one by one:
-					// they are emitted as complete functionCall parts on the terminal
-					// frame (or at stream end). Argument bytes count toward the
-					// completion fallback estimate, exactly like text does.
-					if len(chunkChoice.Delta.ToolCalls) > 0 {
-						if !firstTokenRecorded {
-							ttftDuration = time.Since(start)
-							telemetry.GlobalMetrics.RecordTTFT(ttftDuration)
-							firstTokenRecorded = true
-						}
-						for _, tc := range chunkChoice.Delta.ToolCalls {
-							toolCalls.add(tc)
-							if tc.Function.Arguments != "" {
-								accumulatedChars += len(tc.Function.Arguments)
-								telemetry.GlobalLiveMetrics.AddChars(len(tc.Function.Arguments))
-							}
-						}
-					}
-
-					finishReason := ""
-					if chunkChoice.FinishReason != nil {
-						if *chunkChoice.FinishReason == "tool_calls" {
-							finishReason = "STOP"
-						} else if *chunkChoice.FinishReason == "length" {
-							finishReason = "MAX_TOKENS"
-						} else if *chunkChoice.FinishReason == "content_filter" {
-							finishReason = "SAFETY"
-						} else {
-							finishReason = "STOP"
-						}
-					}
-
-					// The terminal frame carries the assembled tool calls, so a client
-					// sees each call exactly once with complete arguments.
-					if finishReason != "" && toolCalls.pending() {
-						geminiParts = append(geminiParts, geminiFunctionCallParts(toolCalls.drainFunctionCalls())...)
-					}
-
-					if len(geminiParts) > 0 || finishReason != "" {
-						emitCandidate(chunkChoice.Index, geminiParts, finishReason, event.Chunk.Usage != nil)
-					}
-				}
 			}
 		}
+	}
+}
+
+func (a *geminiStreamAdapter) toolCallsFor(index int) *geminiStreamToolCalls {
+	if a.toolsByCandidate[index] == nil {
+		a.toolsByCandidate[index] = newGeminiStreamToolCalls()
+	}
+	return a.toolsByCandidate[index]
+}
+
+func (a *geminiStreamAdapter) emitCandidate(index int, parts []gin.H, finishReason string, withUsage bool) {
+	if a.sess.clientGone || a.sess.c.Request.Context().Err() != nil {
+		return
+	}
+	var usage gin.H
+	if withUsage {
+		usage = geminiStreamUsage(a.sess.promptTokens, a.sess.compTokens, a.sess.cachedTokens, a.sess.reasoningTokens)
+	}
+	writeGeminiCandidate(a.w, a.flusher, index, parts, finishReason, usage)
+}
+
+func (a *geminiStreamAdapter) flushPendingToolCalls() {
+	if a.sess.clientGone {
+		return
+	}
+	for index, calls := range a.toolsByCandidate {
+		if calls.pending() {
+			a.emitCandidate(index, geminiFunctionCallParts(calls.drainFunctionCalls()), "", false)
+		}
+	}
+}
+
+func (a *geminiStreamAdapter) finishClosed() {
+	a.flushPendingToolCalls()
+	if a.sess.clientGone {
+		a.sess.markDrainAborted()
+		return
+	}
+	a.sess.prepareRecord(http.StatusOK)
+}
+
+func (a *geminiStreamAdapter) handleEvent(event *model.StreamEvent) bool {
+	if event == nil {
+		return false
+	}
+	a.sess.noteChannel(event.Channel)
+	if event.Err != nil {
+		if a.sess.clientGone {
+			a.sess.markDrainAborted()
+			return true
+		}
+		a.sess.err = event.Err
+		writeGeminiStreamError(a.w, a.flusher, event.Err)
+		return true
+	}
+	if event.IsDone {
+		a.flushPendingToolCalls()
+		return false
+	}
+	if event.Chunk != nil {
+		a.handleChunk(event.Chunk)
+	}
+	return false
+}
+
+func (a *geminiStreamAdapter) handleChunk(chunk *model.ChatCompletionChunk) {
+	a.sess.observeChatIDAndUsage(chunk)
+	if len(chunk.Choices) == 0 && chunk.Usage != nil && !a.sess.clientGone {
+		usageChunk := gin.H{"usageMetadata": geminiStreamUsage(a.sess.promptTokens, a.sess.compTokens, a.sess.cachedTokens, a.sess.reasoningTokens)}
+		if b, err := json.Marshal(usageChunk); err == nil {
+			fmt.Fprintf(a.w, "data: %s\n\n", b)
+			a.flusher.Flush()
+		}
+	}
+	for _, chunkChoice := range chunk.Choices {
+		a.handleChoice(chunkChoice, chunk.Usage != nil)
+	}
+}
+
+func (a *geminiStreamAdapter) handleChoice(chunkChoice model.ChunkChoice, hasUsage bool) {
+	toolCalls := a.toolCallsFor(chunkChoice.Index)
+	var geminiParts []gin.H
+	if thought := chunkChoice.Delta.ReasoningContent; thought != "" {
+		geminiParts = append(geminiParts, gin.H{"text": thought, "thought": true})
+		a.sess.addCompChars(len(thought))
+		a.sess.recordFirstToken()
+	}
+	if content := chunkChoice.Delta.Content; content != "" {
+		a.sess.recordFirstToken()
+		a.sess.addCompChars(len(content))
+		geminiParts = append(geminiParts, gin.H{"text": content})
+	}
+	if len(chunkChoice.Delta.ToolCalls) > 0 {
+		a.sess.recordFirstToken()
+		for _, tc := range chunkChoice.Delta.ToolCalls {
+			toolCalls.add(tc)
+			a.sess.addCompChars(len(tc.Function.Arguments))
+		}
+	}
+	finishReason := ""
+	if chunkChoice.FinishReason != nil {
+		finishReason = model.GeminiFinishReasonFromOpenAI(chunkChoice.FinishReason)
+	}
+	if finishReason != "" && toolCalls.pending() {
+		geminiParts = append(geminiParts, geminiFunctionCallParts(toolCalls.drainFunctionCalls())...)
+	}
+	if !a.sess.clientGone && (len(geminiParts) > 0 || finishReason != "") {
+		a.emitCandidate(chunkChoice.Index, geminiParts, finishReason, hasUsage)
 	}
 }

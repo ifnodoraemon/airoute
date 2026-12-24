@@ -1,3 +1,4 @@
+import DashboardAlerts from './DashboardAlerts';
 import buildDashboardAttention from '../lib/dashboardAttention';
 import useDashboardActions from '../hooks/useDashboardActions';
 import useDashboardSummary from '../hooks/useDashboardSummary';
@@ -27,8 +28,7 @@ export default function DashboardView({
   keys = [],
   models = [],
   channelLatencies = {},
-  testingId,
-  batchTesting,
+  testingId, batchTesting,
   handleBatchTest,
   handleTestChannel,
   fetchData,
@@ -50,28 +50,27 @@ export default function DashboardView({
   const isZh = lang === 'zh';
   const {
     chartMetric, dismissedAttentions, fetchDashboard, handleDismissAttention, handleSelectKeyDrilldown,
-    hoveredBucket, keyStats, lastRefreshed, liveStats, recentLogs, recentLogsLoading, refreshing, selectedKey,
-    setChartMetric, setHoveredBucket, setLastRefreshed, setRefreshing, setTimeframe, statsKey, timeframe,
-    timeseriesData
+    hoveredBucketIdx, keyStats, lastRefreshed, liveStats, recentLogs, recentLogsLoading, refreshing, selectedKey,
+    setChartMetric, setHoveredBucketIdx, setLastRefreshed, setRefreshing, setTimeframe, statsKey, timeframe,
+    timeseriesData, timeseriesLoading
   } = useDashboardData({
     DASHBOARD_REFRESH_MS, LIVE_POLL_MS, adminFetch, onSelectKey, propSelectedKey
   });
 
   const {
-    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, liveDetail, livePhase, logs,
-    maxMetricVal, peakRPM, peakTPM, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
+    activeKeyObj, activeRequests, activeStreams, currentRPM, currentTPM, errorLogs, hasMetricData, liveDetail, livePhase, logs,
+    maxMetricVal, peakRPM, peakTPM, rawMaxMetricVal, slaAvailability, stats, timeBuckets, totalErrorRequests, totalRequests
   } = useDashboardTraffic({
     chartMetric, isZh, keyStats, keys, liveStats, overviewLogs, overviewStats, recentLogs, selectedKey,
     statsKey, timeframe, timeseriesData
   });
 
-  // 2b. ACTIONABLE SIGNALS for the "needs attention" strip.
-  // Derived only from data already held in props — no extra requests.
+  // Prefer the authorized time-window summary; logs are a labelled fallback.
   const {
-    attention, chartSvgData, errorBudget, errorCountByCode, fmtPct, modalityStats, percentiles,
-    providerSlaStats, tokenMetrics, topModels
+    attention, chartSvgData, errorBudget, fmtPct, modalityStats, percentiles,
+    providerSlaStats, tokenMetrics, topModels, windowSummary
   } = useDashboardSummary({
-    channelLatencies, channels, chartMetric, errorLogs, isZh, logs, maxMetricVal, slaAvailability, stats,
+    channelLatencies, channels, chartMetric, errorLogs, hasMetricData, isZh, logs, maxMetricVal, slaAvailability, stats,
     timeBuckets, timeframe, timeseriesData, totalErrorRequests, totalRequests
   });
 
@@ -82,12 +81,10 @@ export default function DashboardView({
     setLastRefreshed, setRefreshing, showToast, slaAvailability, stats, tokenMetrics, totalRequests
   });
 
-  // Only signals we can actually derive from the props; `logs` is one page, so
-  // the failure count is always phrased as "of the last N logged requests".
   const {
     attentionItems, attentionTones
   } = buildDashboardAttention({
-    adminUser, attention, channels, errorCountByCode, errorLogs, isZh, onNavigateToErrors, setCurrentTab,
+    adminUser, attention, channels, isZh, onNavigateToErrors, setCurrentTab,
     setShowChannelModal
   });
 
@@ -104,6 +101,7 @@ export default function DashboardView({
         channels, keys, models, stats: overviewStats, attention, isZh, setCurrentTab,
         setShowChannelModal, onOpenOnboarding, onNavigateToErrors,
       }} />}
+      {adminUser?.role === 'admin' && <DashboardAlerts isZh={isZh} />}
       <DashboardAttention {...{
         attention, attentionItems, attentionTones, channels, dismissedAttentions, handleDismissAttention, isZh
       }} />
@@ -115,16 +113,16 @@ export default function DashboardView({
         stats
       }} />
 
-      {/* 3. CORE TELEMETRY KPIS (4 CARDS) */}
+      {/* 3. CORE TELEMETRY KPIS */}
       <DashboardKpis {...{
-        currentRPM, currentTPM, fmtPct, isZh, percentiles, slaAvailability, stats, tokenMetrics
+        fmtPct, isZh, percentiles, slaAvailability, stats, tokenMetrics
       }} />
 
       {/* 4. INTERACTIVE MULTI-METRIC TIME-SERIES VISUALIZER */}
       <DashboardTrend {...{
-        chartMetric, chartSvgData, errorLogs, fmtPct, hoveredBucket, isZh, maxMetricVal, percentiles,
-        setChartMetric, setHoveredBucket, setTimeframe, slaAvailability, timeBuckets, timeframe, totalErrorRequests,
-        totalRequests
+        chartMetric, chartSvgData, errorLogs, fmtPct, hasMetricData, hoveredBucketIdx, isZh, maxMetricVal,
+        percentiles, rawMaxMetricVal, setChartMetric, setHoveredBucketIdx, setTimeframe, slaAvailability,
+        timeBuckets, timeframe, timeseriesLoading, totalErrorRequests, totalRequests, windowSummary
       }} />
 
       {/* 5. WORKLOAD DISTRIBUTION & TELEMETRY PANELS (FOUR QUADRANTS) */}

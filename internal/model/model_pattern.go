@@ -17,11 +17,7 @@ import "strings"
 //	catch-all        "*"               matches everything
 //
 // A "*" stands for any run of characters, including the "/" that separates a
-// provider prefix from the upstream model name. Pricing used to accept only a
-// trailing "*" and stored every other pattern as an exact model name, so "*o1" or
-// "gpt-4o*mini" could be saved, displayed and never match anything - the rule
-// existed but silently fell through to the default rate. The validation rules
-// carried a second, subtly different implementation of the same language.
+// provider prefix from the upstream model name. Both pricing and validation share this matcher.
 //
 // Matching is case-insensitive because stored rates and requested model names are
 // both lowercased before lookup.

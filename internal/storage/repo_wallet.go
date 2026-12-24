@@ -136,10 +136,12 @@ func (r *Repository) RedeemCode(code, username string) (*RedemptionCodeRecord, e
 		return nil, fmt.Errorf("充值失败: 用户不存在或不可用 (%s): %w", username, err)
 	}
 
+	if err := linkCredit(tx, username, "redemption", fmt.Sprint(rec.ID), ToUnits(rec.Amount)); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-
 	rec.Status = "used"
 	rec.UsedBy = username
 	rec.UsedAt = &now

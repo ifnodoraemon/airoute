@@ -259,6 +259,8 @@ services:
     profiles: ["object-storage"]
     env_file: [.env]
     environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:-}
+      RUSTFS_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:-}
       RUSTFS_ROOT_USER: ${STORAGE_S3_ACCESS_KEY:-}
       RUSTFS_ROOT_PASSWORD: ${STORAGE_S3_SECRET_KEY:-}
     expose:

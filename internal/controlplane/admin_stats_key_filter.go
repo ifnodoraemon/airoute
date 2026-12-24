@@ -18,7 +18,7 @@ import (
 // statsKeyFilter resolves the dashboard's legacy `key` drill-down parameter to
 // the digest usage_logs actually stores.
 //
-// The parameter used to mean different things per role and per endpoint: a
+// Normalize the legacy parameter consistently across roles and endpoints: a
 // non-admin compared it byte-for-byte against its own digests (so only a raw
 // digest worked), while the admin path handed it to a repository helper that
 // hashed anything non-digest-shaped once — so a plaintext credential matched and

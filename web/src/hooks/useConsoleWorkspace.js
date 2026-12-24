@@ -16,13 +16,15 @@ import useConsoleLogPolling from './useConsoleLogPolling';
 export default function useConsoleWorkspace() {
   const preferences = useUiPreferences({ translations });
   const toasts = useToast();
-  const identity = useConsoleIdentity({ ...preferences, ...toasts });
+  const identity = useConsoleIdentity({
+    ...preferences, ...toasts,
+    onSessionEnded: () => reset.resetWorkspaceState(),
+  });
   // These callbacks run after hook initialization; retaining that order keeps
   // session restoration and logout tied to the current workspace.
   useConsoleSessionEffects({
     ...identity, ...preferences, ...toasts,
-    fetchData: (...args) => workspaceData.fetchData(...args),
-    fetchLogs: (...args) => workspaceData.fetchLogs(...args),
+    resetWorkspaceState: (...args) => reset.resetWorkspaceState(...args),
     setCurrentTab: (...args) => workspaceUi.setCurrentTab(...args),
   });
   useConsoleApiSession(identity);

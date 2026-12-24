@@ -10,20 +10,16 @@ func applyThinkingWire(req *model.ChatCompletionRequest, channel *model.ChannelC
 	switch req.PreparedThinking.Profile.Wire {
 	case "openai":
 		return applyOpenAIThinkingWire(req)
-	case "deepseek":
-		return applyDeepSeekThinkingWire(req)
+	case "deepseek", "glm":
+		applyThinkingType(req)
 	case "qwen":
 		return applyQwenThinkingWire(req)
-	case "glm":
-		return applyGLMThinkingWire(req)
 	case "deepseek-template":
-		return applyDeepSeekTemplateThinkingWire(req)
-	case "ollama":
-		return applyOllamaThinkingWire(req)
-	case "ollama-level":
-		return applyOllamaLevelThinkingWire(req)
+		return applyTemplateThinkingWire(req, "thinking")
+	case "ollama", "reasoning-effort":
+		applyChatEffort(req)
 	case "template":
-		return applyTemplateThinkingWire(req)
+		return applyTemplateThinkingWire(req, "enable_thinking")
 	case "gemini-level", "gemini-budget", "gemma", "gemini-summary":
 		return applyGeminiThinkingWire(req, channel)
 	case "claude-budget":
@@ -42,21 +38,30 @@ func preparedThinkingEffort(prepared *model.PreparedThinking) string {
 	return effort
 }
 
-func applyOpenAIThinkingWire(req *model.ChatCompletionRequest) error {
-	on := req.PreparedThinking.Control.Mode == "on"
-	off := req.PreparedThinking.Control.Mode == "off"
-	effort := preparedThinkingEffort(req.PreparedThinking)
-	set := func(key string, value any) { req.Extra[key], _ = json.Marshal(value) }
-	if off {
+// applyChatEffort only encodes the control. Token limits and sampling
+// restrictions belong to the upstream contract, not the effort field.
+func applyChatEffort(req *model.ChatCompletionRequest) {
+	var effort string
+	switch req.PreparedThinking.Control.Mode {
+	case "off":
 		effort = "none"
+	case "on":
+		effort = preparedThinkingEffort(req.PreparedThinking)
+	default:
+		return
 	}
-	if on || off {
-		set("reasoning_effort", effort)
+	if effort != "" {
+		req.Extra["reasoning_effort"], _ = json.Marshal(effort)
 	}
-	if on || off {
+}
+
+func applyOpenAIThinkingWire(req *model.ChatCompletionRequest) error {
+	applyChatEffort(req)
+	on := req.PreparedThinking.Control.Mode == "on"
+	if on || req.PreparedThinking.Control.Mode == "off" {
 		// Reasoning models use the combined answer+reasoning output limit.
 		if req.MaxTokens != nil {
-			set("max_completion_tokens", *req.MaxTokens)
+			req.Extra["max_completion_tokens"], _ = json.Marshal(*req.MaxTokens)
 			req.MaxTokens = nil
 		}
 		if on {
@@ -66,22 +71,23 @@ func applyOpenAIThinkingWire(req *model.ChatCompletionRequest) error {
 	return nil
 }
 
-func applyDeepSeekThinkingWire(req *model.ChatCompletionRequest) error {
-	on := req.PreparedThinking.Control.Mode == "on"
-	off := req.PreparedThinking.Control.Mode == "off"
-	effort := preparedThinkingEffort(req.PreparedThinking)
-	set := func(key string, value any) { req.Extra[key], _ = json.Marshal(value) }
-	if on || off {
-		kind := "enabled"
-		if off {
-			kind = "disabled"
+// Both dialects disable with thinking.type. Only the explicit toggle
+// dialect also requires this object when a named effort is enabled.
+func applyThinkingType(req *model.ChatCompletionRequest) {
+	var kind string
+	switch req.PreparedThinking.Control.Mode {
+	case "off":
+		kind = "disabled"
+	case "on":
+		applyChatEffort(req)
+		if req.PreparedThinking.Profile.Wire == "glm" {
+			return
 		}
-		set("thinking", map[string]string{"type": kind})
+		kind = "enabled"
+	default:
+		return
 	}
-	if on && effort != "" {
-		set("reasoning_effort", effort)
-	}
-	return nil
+	req.Extra["thinking"], _ = json.Marshal(map[string]string{"type": kind})
 }
 
 func applyQwenThinkingWire(req *model.ChatCompletionRequest) error {
@@ -95,47 +101,6 @@ func applyQwenThinkingWire(req *model.ChatCompletionRequest) error {
 	}
 	if on && control.Effort != "" {
 		set("thinking_budget", profile.Budgets[control.Effort])
-	}
-	return nil
-}
-
-func applyGLMThinkingWire(req *model.ChatCompletionRequest) error {
-	on := req.PreparedThinking.Control.Mode == "on"
-	off := req.PreparedThinking.Control.Mode == "off"
-	effort := preparedThinkingEffort(req.PreparedThinking)
-	set := func(key string, value any) { req.Extra[key], _ = json.Marshal(value) }
-	if off {
-		set("thinking", map[string]string{"type": "disabled"})
-	}
-	if on {
-		set("reasoning_effort", effort)
-	}
-	return nil
-}
-
-func applyOllamaThinkingWire(req *model.ChatCompletionRequest) error {
-	on := req.PreparedThinking.Control.Mode == "on"
-	off := req.PreparedThinking.Control.Mode == "off"
-	set := func(key string, value any) { req.Extra[key], _ = json.Marshal(value) }
-	if on || off {
-		value := "medium"
-		if off {
-			value = "none"
-		}
-		set("reasoning_effort", value)
-	}
-	return nil
-}
-
-func applyOllamaLevelThinkingWire(req *model.ChatCompletionRequest) error {
-	on := req.PreparedThinking.Control.Mode == "on"
-	off := req.PreparedThinking.Control.Mode == "off"
-	effort := preparedThinkingEffort(req.PreparedThinking)
-	set := func(key string, value any) { req.Extra[key], _ = json.Marshal(value) }
-	if off {
-		set("reasoning_effort", "none")
-	} else if on {
-		set("reasoning_effort", effort)
 	}
 	return nil
 }

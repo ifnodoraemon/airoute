@@ -41,7 +41,7 @@ func (e *UpstreamError) Error() string {
 	if e.Channel != "" {
 		channel = " " + e.Channel
 	}
-	// An empty body used to render a dangling "status 404: " — noise that read
+	// Omit the trailing colon when the upstream body is empty.
 	// like a truncated message. Say only what is known.
 	if body == "" {
 		return fmt.Sprintf("upstream%s returned status %d", channel, e.Status)
@@ -138,9 +138,7 @@ func IsModelNotFound(err error) bool {
 // dispatcher may stop and surface it verbatim. 404 is deliberately excluded; see
 // IsModelNotFound.
 //
-// This pair replaces the former IsClientError predicate, which lumped 400/413/422
-// together with 404. The two need opposite actions (abort the fan-out vs try the
-// next node), so a single "is 4xx" answer invited exactly the bug B-03 reported.
+// Keeping 404 separate from 400/413/422 distinguishes node-local misses from fatal payloads.
 func IsFatalPayloadError(err error) bool {
 	ue, ok := AsUpstreamError(err)
 	if !ok {
@@ -153,10 +151,7 @@ func IsFatalPayloadError(err error) bool {
 // unary equivalent would have returned.
 //
 // Providers report mid-stream failures (overload, quota, model errors) as an
-// error object inside a 200 SSE stream, which is why they used to be plain
-// fmt.Errorf values: the router's health accounting is status-driven, so those
-// frames could not be classified and a channel that aborted every long stream
-// stayed healthy forever (B-02). Carrying the status keeps the shared
+// error object inside a 200 SSE stream. Carrying the status keeps the shared
 // IsChannelFailure semantics intact: a mid-stream rate limit is still
 // backpressure, a mid-stream overload is still a channel failure.
 //

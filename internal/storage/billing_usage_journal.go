@@ -21,8 +21,8 @@ func (r *Repository) PendBillingRecord(ctx context.Context, rec *UsageLogRecord)
 		return err
 	}
 	return r.reservationTransaction(ctx, func(tx *Tx) error {
-		var key string
-		err := tx.QueryRowContext(ctx, `SELECT api_key FROM billing_reservations WHERE id = ?`, rec.ReservationID).Scan(&key)
+		var key, org string
+		err := tx.QueryRowContext(ctx, `SELECT api_key,enterprise_name FROM billing_reservations WHERE id = ?`, rec.ReservationID).Scan(&key, &org)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -30,6 +30,9 @@ func (r *Repository) PendBillingRecord(ctx context.Context, rec *UsageLogRecord)
 			if _, err := r.lockBillingAccount(ctx, tx, key); err != nil {
 				return err
 			}
+		}
+		if err := r.enterpriseHeadroom(ctx, tx, &BillingReservation{enterprise: org}, false); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO billing_usage_journal (billing_id, payload) VALUES (?, ?) ON CONFLICT (billing_id) DO NOTHING`, rec.BillingID, string(payload)); err != nil {
 			return err
