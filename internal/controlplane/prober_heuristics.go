@@ -1,79 +1,25 @@
 package controlplane
 
 import (
-	"fmt"
-	"net"
 	"net/http"
-	"net/url"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/netguard"
 )
 
-// validateProbeURL blocks cloud metadata endpoints unconditionally and can
-// additionally block loopback/private ranges via environment flags. Self-hosted
-// gateways legitimately probe intranet vLLM/Ollama instances, so private
-// addresses are allowed by default while metadata stays forbidden.
+// validateProbeURL delegates to netguard so cloud metadata, link-local,
+// IPv4-mapped IPv6, and optional private/loopback restrictions stay unified.
 func validateProbeURL(targetURL string) error {
-	u, err := url.Parse(targetURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL format: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("only http/https URLs can be probed")
-	}
-
-	hostname := u.Hostname()
-	if hostname == "" {
-		return fmt.Errorf("empty hostname in URL")
-	}
-
-	// Cloud metadata endpoints are never a valid LLM upstream.
-	if hostname == "169.254.169.254" || strings.HasPrefix(hostname, "169.254.") {
-		return fmt.Errorf("probing cloud metadata IP (%s) is strictly forbidden for security", hostname)
-	}
-
-	blockPrivate := os.Getenv("GATEWAY_BLOCK_PRIVATE_PROBE") == "true"
-	blockLoopback := os.Getenv("GATEWAY_BLOCK_LOOPBACK_PROBE") == "true"
-	if !blockPrivate && !blockLoopback {
-		return nil
-	}
-
-	ips, err := net.LookupIP(hostname)
-	if err != nil {
-		return fmt.Errorf("cannot resolve host %s: %w", hostname, err)
-	}
-	if len(ips) == 0 {
-		return fmt.Errorf("host %s resolved to no addresses", hostname)
-	}
-	for _, ip := range ips {
-		if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
-			return fmt.Errorf("probing link-local/unspecified address (%s) is forbidden", ip.String())
-		}
-		if ip.IsLoopback() && blockLoopback {
-			return fmt.Errorf("probing loopback address (%s) is forbidden (set GATEWAY_BLOCK_LOOPBACK_PROBE=false to allow)", ip.String())
-		}
-		if ip.IsPrivate() && blockPrivate && !ip.IsLoopback() {
-			return fmt.Errorf("probing private address (%s) is forbidden by GATEWAY_BLOCK_PRIVATE_PROBE", ip.String())
-		}
-	}
-	return nil
+	_, err := netguard.ValidateURL(targetURL, netguard.ProbePolicyFromEnv())
+	return err
 }
 
-// safeProbeClient returns an HTTP client that pins redirects off, so a public
-// URL cannot bounce the probe into the intranet.
+// safeProbeClient validates DNS at connect time, guards redirects, and strips
+// credentials on cross-origin hops.
 func safeProbeClient(timeout time.Duration) *http.Client {
-	return &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 3 {
-				return fmt.Errorf("too many redirects")
-			}
-			return validateProbeURL(req.URL.String())
-		},
-	}
+	return netguard.NewSafeHTTPClient(timeout, 3, netguard.ProbePolicyFromEnv())
 }
 
 // inferProviderType guesses the specific provider category from headers, URL, and model IDs.

@@ -76,29 +76,25 @@ func (h *AdminHandler) AdminAuthMiddleware() gin.HandlerFunc {
 		//
 		// Query-string tokens are disallowed so credentials never leak into URLs or logs;
 		// EventSource log streams authenticate via the HttpOnly session cookie.
-		authHeader := c.GetHeader("Authorization")
-		var token string
-		cookieAuth := false
-		if strings.HasPrefix(authHeader, "Bearer ") {
-			token = strings.TrimPrefix(authHeader, "Bearer ")
-		} else if xToken := c.GetHeader("x-admin-token"); xToken != "" {
-			token = xToken
-		} else if cookieToken := sessionTokenFromCookie(c); cookieToken != "" {
-			token = cookieToken
-			cookieAuth = true
-		}
-
+		token, cookieAuth := extractSessionToken(c)
 		if token == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": 401, "error": "请先登录管理员账号 (未提供凭证)"})
 			return
 		}
 
-		// Cookie-authenticated writes additionally require the double-submit
-		// CSRF token; Bearer/header clients are immune to CSRF by construction.
-		if cookieAuth && !CSRFValid(c) {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "error": "CSRF 校验失败，请刷新页面后重试"})
-			return
+		// Cookie-authenticated writes require same-origin plus double-submit CSRF.
+		if cookieAuth && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && c.Request.Method != http.MethodOptions {
+			if !requireSameOrigin(c) {
+				return
+			}
+			if !CSRFValid(c) {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "error": "CSRF 校验失败，请刷新页面后重试"})
+				return
+			}
 		}
+
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("Vary", "Authorization, Cookie, x-api-key, x-admin-token")
 
 		claims, err := VerifyAdminToken(token)
 		if err != nil {

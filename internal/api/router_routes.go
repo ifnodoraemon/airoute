@@ -1,7 +1,10 @@
 package api
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 )
 
 // registerDataPlaneRoutes wires the protocol ingress once and applies it to every
@@ -32,17 +35,27 @@ func registerDataPlaneRoutes(g *gin.RouterGroup, handler *Handler, mmHandler *Mu
 	g.GET("/videos/tasks/:id", mmHandler.HandleVideoTask)
 }
 
+func isRestrictedCORSPath(path string) bool {
+	return path == "/mcp" || strings.HasPrefix(path, "/mcp/") ||
+		path == "/v1/mcp" || strings.HasPrefix(path, "/v1/mcp/") ||
+		strings.HasPrefix(path, "/api/v1/admin") ||
+		strings.HasPrefix(path, "/api/v1/user") ||
+		strings.HasPrefix(path, "/api/v1/auth")
+}
+
 // securityHeadersMiddleware applies enterprise CORS and security headers.
 // Extracted from SetupRouter to keep the router assembly under the size red line.
 func securityHeadersMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
+		if !isRestrictedCORSPath(c.Request.URL.Path) {
+			c.Header("Access-Control-Allow-Origin", "*")
+		}
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key, x-api-key, X-API-Key, anthropic-version, anthropic-beta, OpenAI-Beta, x-goog-api-key, x-admin-token, X-Session-ID, X-Request-ID, X-Airoute-Trace-Id, MCP-Protocol-Version, Stripe-Signature, X-Goog-Upload-Protocol, X-Goog-Upload-Command, X-Goog-Upload-Offset, X-Goog-Upload-Header-Content-Type, X-Goog-Upload-Header-Content-Length, Range, If-Match, X-CSRF-Token, X-Airoute-Key-ID")
-		c.Header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length, X-Airoute-Trace-Id, X-Request-Id, X-Airoute-Cost, X-Airoute-Off-Peak, X-Airoute-Off-Peak-Discount, X-Airoute-Cached-Tokens, X-Airoute-Saved-Cost, X-Airoute-Warning, X-Airoute-Thinking, X-Cache-Status, X-RateLimit-Limit-Requests, Retry-After, X-Goog-Upload-URL, X-Goog-Upload-Status, X-Goog-Upload-Size-Received, Content-Range")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key, x-api-key, X-API-Key, anthropic-version, anthropic-beta, OpenAI-Beta, x-goog-api-key, x-admin-token, X-Session-ID, X-Request-ID, X-Airoute-Trace-Id, MCP-Protocol-Version, Mcp-Session-Id, Stripe-Signature, X-Goog-Upload-Protocol, X-Goog-Upload-Command, X-Goog-Upload-Offset, X-Goog-Upload-Header-Content-Type, X-Goog-Upload-Header-Content-Length, Range, If-Match, X-CSRF-Token, X-Airoute-Key-ID")
+		c.Header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length, X-Airoute-Trace-Id, X-Request-Id, X-Airoute-Cost, X-Airoute-Off-Peak, X-Airoute-Off-Peak-Discount, X-Airoute-Cached-Tokens, X-Airoute-Saved-Cost, X-Airoute-Warning, X-Airoute-Thinking, X-Cache-Status, X-RateLimit-Limit-Requests, X-RateLimit-Remaining-Requests, X-RateLimit-Limit-Tokens, X-RateLimit-Remaining-Tokens, Mcp-Session-Id, Retry-After, X-Goog-Upload-URL, X-Goog-Upload-Status, X-Goog-Upload-Size-Received, Content-Range")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "SAMEORIGIN")
-		c.Header("X-XSS-Protection", "1; mode=block")
+		c.Header("X-XSS-Protection", "0")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		// The console is a fully self-hosted SPA using local/system font stacks
@@ -57,6 +70,8 @@ func securityHeadersMiddleware() gin.HandlerFunc {
 				"connect-src 'self'; "+
 				"base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 		if c.Request.TLS != nil {
+			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		} else if proto, ok := middleware.TrustedForwardedProto(c); ok && strings.EqualFold(proto, "https") {
 			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 

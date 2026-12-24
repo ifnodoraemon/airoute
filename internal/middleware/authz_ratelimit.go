@@ -13,7 +13,7 @@ import (
 // it through RateLimitMiddleware; the MCP transport calls it directly, because
 // /mcp/* was never mounted behind the rate-limit middleware.
 func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLimitOutcome {
-	outcome := KeyRateLimitOutcome{RemainingTPM: -1}
+	outcome := KeyRateLimitOutcome{RemainingTPM: -1, RemainingRPM: -1}
 	if key == nil {
 		return outcome
 	}
@@ -63,6 +63,7 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 	// limit (see rpmWindowSpan).
 	bucket := GlobalRateLimiter.GetBucket(key.Key, key.RPM)
 	if !bucket.Allow() {
+		outcome.RemainingRPM = 0
 		outcome.Denial = &AccessDenial{
 			StatusCode: http.StatusTooManyRequests,
 			Message:    "Rate limit exceeded (RPM limit reached). Please slow down requests.",
@@ -74,6 +75,8 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 			},
 			LogMessage: "local rate limit exceeded (RPM)",
 		}
+	} else {
+		outcome.RemainingRPM = bucket.Remaining()
 	}
 	return outcome
 }

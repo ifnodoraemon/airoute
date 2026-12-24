@@ -233,13 +233,23 @@ func (h *AdminHandler) ChangePassword(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "密码修改成功，请使用新密码重新登录"})
 }
 
-// Logout clears the browser session cookies. The stateless token itself remains
-// valid until expiry, so browsers should rely on the cookie being removed.
+// Logout revokes the caller's issued tokens by incrementing session_version and
+// clears the browser session cookies.
 func (h *AdminHandler) Logout(c *gin.Context) {
 	// Logout clears the session cookie, so a cross-site POST could sign a user out
 	// at will. There is no body to gate on; the origin check is enough (CP-05).
 	if !requireSameOrigin(c) {
 		return
+	}
+	token, cookieAuth := extractSessionToken(c)
+	if token != "" && (!cookieAuth || CSRFValid(c)) && h.repo != nil {
+		if claims, err := VerifyAdminToken(token); err == nil {
+			if user, err := h.repo.GetUserByUsername(claims.Username); err == nil && user != nil && user.Status != "deleted" {
+				if sessionCredentialTag(user) == claims.CredentialTag {
+					_ = h.repo.BumpUserSessionVersion(user.ID)
+				}
+			}
+		}
 	}
 	ClearSessionCookies(c)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "已安全退出"})

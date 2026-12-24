@@ -55,6 +55,7 @@ func (h *AdminHandler) accountCode(c *gin.Context) {
 		return
 	}
 	if !h.repo.AccountLimit(accountDigest("settings", in.Purpose, strings.ToLower(u.Email)), 1, time.Minute) {
+		c.Header("Retry-After", "60")
 		accountError(c, 429, "请一分钟后再试")
 		return
 	}
@@ -102,6 +103,7 @@ func (h *AdminHandler) exportAccount(c *gin.Context) {
 		return
 	}
 	if !h.repo.AccountLimit(accountDigest("export", fmt.Sprint(u.ID)), 3, time.Minute) {
+		c.Header("Retry-After", "60")
 		accountError(c, 429, "导出过于频繁，请稍后重试")
 		return
 	}

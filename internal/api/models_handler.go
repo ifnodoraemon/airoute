@@ -29,6 +29,8 @@ func (h *Handler) HandleModels(c *gin.Context) {
 		})
 	}
 
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("Vary", "Authorization, Cookie, x-api-key, x-admin-token")
 	c.JSON(http.StatusOK, model.ModelListResponse{
 		Object: "list",
 		Data:   items,
@@ -54,6 +56,8 @@ func (h *Handler) HandleModelDetail(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("Vary", "Authorization, Cookie, x-api-key, x-admin-token")
 	c.JSON(http.StatusOK, model.ModelItem{
 		ID:      modelID,
 		Object:  "model",

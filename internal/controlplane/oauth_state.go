@@ -79,28 +79,45 @@ func verifyOAuthState(state, provider string) error {
 	return nil
 }
 
+// oauthPKCEVerifier derives an RFC 7636 verifier deterministically bound to the
+// signed state token, avoiding extra cookie or server-side state storage.
+func oauthPKCEVerifier(state string) string {
+	mac := hmac.New(sha256.New, oauthStateKey())
+	mac.Write([]byte("airoute-oauth-pkce-v1|" + strings.TrimSpace(state)))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func oauthPKCEChallenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
 func setOAuthStateCookie(c *gin.Context, state string) {
+	secure := cookieSecure(c)
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     OAuthStateCookieName,
+		Name:     cookieNameFor(OAuthStateCookieName, secure),
 		Value:    state,
 		Path:     "/",
 		MaxAge:   int(oauthStateTTL.Seconds()),
 		HttpOnly: true,
-		Secure:   cookieSecure(c),
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
 
 func clearOAuthStateCookie(c *gin.Context) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     OAuthStateCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   cookieSecure(c),
-		SameSite: http.SameSiteLaxMode,
-	})
+	secure := cookieSecure(c)
+	for _, name := range []string{cookieNameFor(OAuthStateCookieName, true), OAuthStateCookieName} {
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name:     name,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+			Secure:   strings.HasPrefix(name, hostCookiePrefix) || secure,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
 }
 
 // bindOAuthState validates the returned state against both its signature and
@@ -110,7 +127,7 @@ func bindOAuthState(c *gin.Context, state, provider string) error {
 	if err := verifyOAuthState(state, provider); err != nil {
 		return err
 	}
-	cookieState, _ := c.Cookie(OAuthStateCookieName)
+	cookieState := readCookieWithHostPrefix(c, OAuthStateCookieName)
 	if cookieState == "" || subtle.ConstantTimeCompare([]byte(cookieState), []byte(state)) != 1 {
 		return fmt.Errorf("OAuth state 与当前浏览器会话不匹配，请重新发起登录")
 	}

@@ -110,6 +110,24 @@ func etagMatches(ifNoneMatch, etag string) bool {
 	return false
 }
 
+// sanitizeETagToken restricts dynamic segments interpolated into quoted ETags
+// to RFC 9110 safe visible characters (excluding quotes, whitespace, and controls).
+func sanitizeETagToken(raw string) string {
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' || c == '+' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "0"
+	}
+	return b.String()
+}
+
 // DownloadSkillZip streams a standard .zip archive containing the skill bundle directory:
 // <skill-id>/
 // ├── SKILL.md
@@ -121,7 +139,7 @@ func etagMatches(ifNoneMatch, etag string) bool {
 func (h *AdminHandler) DownloadSkillZip(c *gin.Context) {
 	id := c.Param("id")
 	skill, err := h.repo.GetSkill(id)
-	if err != nil || skill == nil {
+	if err != nil || skill == nil || !skill.Enabled {
 		c.JSON(http.StatusNotFound, gin.H{"error": "未找到指定的技能"})
 		return
 	}
@@ -162,7 +180,7 @@ func (h *AdminHandler) DownloadSkillZip(c *gin.Context) {
 	// The ETag carries the content hash, not just id+version: content can change
 	// without a version bump. Responses revalidate on
 	// every use, and a 304 is only sent for genuinely identical content.
-	etag := fmt.Sprintf("\"skill-%s-%s-%s\"", skill.ID, skill.Version, fingerprint)
+	etag := fmt.Sprintf("\"skill-%s-%s-%s\"", sanitizeETagToken(skill.ID), sanitizeETagToken(skill.Version), fingerprint)
 	c.Header("Content-Type", "application/zip")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.zip\"", skill.ID))
 	c.Header("Cache-Control", "public, max-age=0, must-revalidate")

@@ -176,7 +176,8 @@ func sanitizeURLQuery(raw string) string {
 			// log reader take over another caller's session. api_key is the
 			// snake_case spelling of the same credential.
 			if k == "key" || k == "apikey" || k == "api_key" || k == "token" ||
-				k == "secret" || k == "password" || k == "sessionid" || k == "session_id" {
+				k == "secret" || k == "password" || k == "sessionid" || k == "session_id" ||
+				k == "code" || k == "state" {
 				parts[i] = kv[0] + "=[REDACTED]"
 			}
 		}

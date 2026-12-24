@@ -9,7 +9,38 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/ifnodoraemon/airoute/internal/netguard"
 )
+
+// mcpClientHTTPClient is shared between HTTP transports and enforces connect-time SSRF guards.
+var mcpClientHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         netguard.NewDynamicDialContext(nil, netguard.ProbePolicyFromEnv),
+		ForceAttemptHTTP2:   true,
+		MaxIdleConns:        128,
+		MaxIdleConnsPerHost: 32,
+		IdleConnTimeout:     90 * time.Second,
+		TLSHandshakeTimeout: 10 * time.Second,
+	},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if _, err := netguard.ValidateURL(req.URL.String(), netguard.ProbePolicyFromEnv()); err != nil {
+			return err
+		}
+		if len(via) > 0 {
+			origin := via[0].URL
+			if !strings.EqualFold(req.URL.Scheme, origin.Scheme) || !strings.EqualFold(req.URL.Host, origin.Host) {
+				return fmt.Errorf("refusing cross-origin redirect from %s://%s to %s://%s", origin.Scheme, origin.Host, req.URL.Scheme, req.URL.Host)
+			}
+		}
+		return nil
+	},
+}
 
 // HTTP transports for the outbound MCP client.
 //
@@ -123,7 +154,7 @@ func mcpStreamableRequest(ctx context.Context, endpoint, sessionID string, paylo
 	}
 
 	if resp.StatusCode >= 400 {
-		body, _ := mcpReadBody(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		statusErr := fmt.Errorf("upstream MCP server '%s' returned HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
 		if allowFallback && mcpFallbackStatus(resp.StatusCode) {
 			return nil, sessionID, mcpFallbackError("%v", statusErr)
@@ -198,8 +229,8 @@ func mcpStreamableNotify(ctx context.Context, endpoint, sessionID string, payloa
 		return mcpTransportError(endpoint, err)
 	}
 	defer resp.Body.Close()
-	body, _ := mcpReadBody(resp.Body)
 	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("upstream MCP server '%s' rejected the initialized notification with HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil

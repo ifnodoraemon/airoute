@@ -48,11 +48,12 @@ func (h *AdminHandler) OAuthInitiate(c *gin.Context) {
 	}
 	setOAuthStateCookie(c, state)
 
+	challenge := oauthPKCEChallenge(oauthPKCEVerifier(state))
 	var authURL string
 	if provider == "github" {
-		authURL = fmt.Sprintf("https://github.com/login/oauth/authorize?client_id=%s&redirect_uri=%s&scope=user:email&state=%s", clientID, url.QueryEscape(redirectURI), url.QueryEscape(state))
+		authURL = fmt.Sprintf("https://github.com/login/oauth/authorize?client_id=%s&redirect_uri=%s&scope=user:email&state=%s&code_challenge=%s&code_challenge_method=S256", clientID, url.QueryEscape(redirectURI), url.QueryEscape(state), url.QueryEscape(challenge))
 	} else {
-		authURL = fmt.Sprintf("https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile&state=%s", clientID, url.QueryEscape(redirectURI), url.QueryEscape(state))
+		authURL = fmt.Sprintf("https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile&state=%s&code_challenge=%s&code_challenge_method=S256", clientID, url.QueryEscape(redirectURI), url.QueryEscape(state), url.QueryEscape(challenge))
 	}
 
 	c.JSON(http.StatusOK, gin.H{

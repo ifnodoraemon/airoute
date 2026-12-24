@@ -76,6 +76,7 @@ func EnsureAdminSecret(repo *storage.Repository) {
 type AdminClaims struct {
 	Username      string `json:"sub"`
 	Role          string `json:"role"`
+	IssuedAt      int64  `json:"iat,omitempty"`
 	ExpiresAt     int64  `json:"exp"`
 	CredentialTag string `json:"credentials"`
 }
@@ -85,11 +86,13 @@ func GenerateAdminToken(user *storage.UserRecord, duration time.Duration) (strin
 	if user == nil || user.ID <= 0 {
 		return "", errors.New("必须提供持久化账号")
 	}
+	now := time.Now()
 	claims := AdminClaims{
 		Username:      user.Username,
 		Role:          user.Role,
 		CredentialTag: sessionCredentialTag(user),
-		ExpiresAt:     time.Now().Add(duration).Unix(),
+		IssuedAt:      now.Unix(),
+		ExpiresAt:     now.Add(duration).Unix(),
 	}
 	data, err := json.Marshal(claims)
 	if err != nil {
@@ -138,6 +141,6 @@ func VerifyAdminToken(token string) (*AdminClaims, error) {
 // sessionCredentialTag is opaque; no password hash is exposed in the token.
 func sessionCredentialTag(user *storage.UserRecord) string {
 	mac := hmac.New(sha256.New, getAdminSecret())
-	fmt.Fprintf(mac, "airoute-session-credentials-v1|%d|%s", user.ID, user.PasswordHash)
+	fmt.Fprintf(mac, "airoute-session-credentials-v1|%d|v%d|%s", user.ID, user.SessionVersion, user.PasswordHash)
 	return hex.EncodeToString(mac.Sum(nil))
 }

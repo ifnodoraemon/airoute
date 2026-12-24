@@ -10,11 +10,14 @@ import (
 )
 
 // exchangeGitHubOAuth exchanges an authorization code for GitHub user profile info.
-func exchangeGitHubOAuth(code, clientID, clientSecret string) (string, string, error) {
+func exchangeGitHubOAuth(code, clientID, clientSecret, codeVerifier string) (string, string, error) {
 	data := url.Values{}
 	data.Set("client_id", clientID)
 	data.Set("client_secret", clientSecret)
 	data.Set("code", code)
+	if codeVerifier != "" {
+		data.Set("code_verifier", codeVerifier)
+	}
 
 	req, err := http.NewRequest("POST", "https://github.com/login/oauth/access_token", strings.NewReader(data.Encode()))
 	if err != nil {
@@ -68,12 +71,9 @@ func exchangeGitHubOAuth(code, clientID, clientSecret string) (string, string, e
 		return "", "", fmt.Errorf("invalid GitHub identity")
 	}
 	username := fmt.Sprintf("%d", ghUser.ID)
-	// Prefer the primary verified email: the /user public email may be unverified,
-	// which would let an attacker register a victim's address.
+	// Accept only the primary verified email from /user/emails: /user public
+	// email may be unverified and would let an attacker squat a victim's address.
 	email := fetchGitHubVerifiedEmail(client, tokenResp.AccessToken)
-	if email == "" {
-		email = ghUser.Email
-	}
 	if email == "" {
 		email = fmt.Sprintf("%s@github.oauth.local", username)
 	}
@@ -82,7 +82,7 @@ func exchangeGitHubOAuth(code, clientID, clientSecret string) (string, string, e
 }
 
 // fetchGitHubVerifiedEmail returns the account's primary verified email from
-// /user/emails, or "" when none is available (the caller then falls back).
+// /user/emails, or "" when none is available.
 func fetchGitHubVerifiedEmail(client *http.Client, token string) string {
 	req, err := http.NewRequest("GET", "https://api.github.com/user/emails", nil)
 	if err != nil {
@@ -115,13 +115,16 @@ func fetchGitHubVerifiedEmail(client *http.Client, token string) string {
 }
 
 // exchangeGoogleOAuth exchanges an authorization code for Google user profile info.
-func exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI string) (string, string, error) {
+func exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI, codeVerifier string) (string, string, error) {
 	data := url.Values{}
 	data.Set("client_id", clientID)
 	data.Set("client_secret", clientSecret)
 	data.Set("code", code)
 	data.Set("grant_type", "authorization_code")
 	data.Set("redirect_uri", redirectURI)
+	if codeVerifier != "" {
+		data.Set("code_verifier", codeVerifier)
+	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.PostForm("https://oauth2.googleapis.com/token", data)
@@ -152,9 +155,10 @@ func exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI string) (stri
 	defer userResp.Body.Close()
 
 	var ggUser struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
-		Name  string `json:"name"`
+		ID            string `json:"id"`
+		Email         string `json:"email"`
+		VerifiedEmail bool   `json:"verified_email"`
+		Name          string `json:"name"`
 	}
 	if err := json.NewDecoder(userResp.Body).Decode(&ggUser); err != nil {
 		return "", "", err
@@ -162,6 +166,9 @@ func exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI string) (stri
 
 	if userResp.StatusCode != http.StatusOK || ggUser.ID == "" {
 		return "", "", fmt.Errorf("invalid Google identity")
+	}
+	if !ggUser.VerifiedEmail || strings.TrimSpace(ggUser.Email) == "" {
+		return "", "", fmt.Errorf("Google account email is missing or unverified")
 	}
 	return ggUser.ID, ggUser.Email, nil
 }

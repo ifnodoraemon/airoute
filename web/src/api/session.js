@@ -54,6 +54,6 @@ export function clearStoredAuth() {
 // the session cookie.
 export function readCSRFCookie() {
   if (typeof document === 'undefined') return '';
-  const match = document.cookie.match(/(?:^|;\s*)airoute_csrf=([^;]+)/);
+  const match = document.cookie.match(/(?:^|;\s*)(?:__Host-)?airoute_csrf=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : '';
 }

@@ -205,6 +205,8 @@ type KeyRateLimitOutcome struct {
 	Denial *AccessDenial
 	// RemainingTPM is -1 when the key has no TPM limit configured.
 	RemainingTPM int
+	// RemainingRPM is -1 when unknown or not configured (e.g. Redis path).
+	RemainingRPM int
 }
 
 // ---------------------------------------------------------------------------

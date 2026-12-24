@@ -41,6 +41,15 @@ func (h *AdminHandler) ProbeModelRoute(c *gin.Context) {
 			defer wg.Done()
 			start := time.Now()
 			probeURL := strings.TrimRight(c.BaseURL, "/") + "/models"
+			if err := validateProbeURL(probeURL); err != nil {
+				results[idx] = ProbeResultItem{
+					ChannelID: c.ID,
+					Name:      c.Name,
+					Status:    "blocked",
+					Error:     err.Error(),
+				}
+				return
+			}
 			httpReq, err := http.NewRequest("GET", probeURL, nil)
 			if err != nil {
 				results[idx] = ProbeResultItem{

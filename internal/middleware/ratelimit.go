@@ -78,6 +78,24 @@ func (w *rpmWindow) allowAt(now time.Time) bool {
 	return true
 }
 
+// Remaining reports how many requests fit in the current trailing window.
+func (w *rpmWindow) Remaining() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.rpm <= 0 {
+		return -1
+	}
+	cutoff := time.Now().Add(-rpmWindowSpan).UnixNano()
+	evict := sort.Search(len(w.hits), func(i int) bool { return w.hits[i] > cutoff })
+	if evict > 0 {
+		w.hits = w.hits[evict:]
+	}
+	if rem := w.rpm - len(w.hits); rem > 0 {
+		return rem
+	}
+	return 0
+}
+
 // RateLimiter manages one sliding window per key.
 type RateLimiter struct {
 	mu      sync.RWMutex
@@ -184,6 +202,15 @@ func RateLimitMiddleware() gin.HandlerFunc {
 		// The TPM/RPM rules live in CheckKeyRateLimits so the MCP transport
 		// applies the same limits; this handler only renders the outcome.
 		outcome := CheckKeyRateLimits(c.Request.Context(), k)
+		if k.RPM > 0 {
+			c.Header("X-RateLimit-Limit-Requests", strconv.Itoa(k.RPM))
+		}
+		if outcome.RemainingRPM >= 0 {
+			c.Header("X-RateLimit-Remaining-Requests", strconv.Itoa(outcome.RemainingRPM))
+		}
+		if k.TPM > 0 {
+			c.Header("X-RateLimit-Limit-Tokens", strconv.Itoa(k.TPM))
+		}
 		if outcome.RemainingTPM >= 0 {
 			c.Header("X-RateLimit-Remaining-Tokens", strconv.Itoa(outcome.RemainingTPM))
 		}

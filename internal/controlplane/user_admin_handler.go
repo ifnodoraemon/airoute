@@ -167,6 +167,10 @@ func (h *AdminHandler) ResetUserPassword(c *gin.Context) {
 		respondUserUpdateError(c, err, "重置密码失败")
 		return
 	}
+	if err := h.repo.DeleteOAuthIdentitiesByUserID(targetUser.ID); err != nil {
+		respondUserUpdateError(c, err, "解除第三方登录绑定失败")
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": fmt.Sprintf("已成功重置用户 [%s] 的密码", targetUsername)})
 }

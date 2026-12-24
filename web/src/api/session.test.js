@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   SESSION_MARKER,
   getStoredToken,
@@ -67,6 +67,17 @@ describe('session storage', () => {
     document.cookie = 'airoute_csrf=token%2Bwith%2Bplus';
 
     expect(readCSRFCookie()).toBe('token+with+plus');
+  });
+
+  it('reads the __Host- prefixed CSRF cookie', () => {
+    // jsdom runs on http://localhost where browser rules reject setting __Host-
+    // cookies directly, so stub the cookie getter to verify regex matching.
+    const spy = vi.spyOn(document, 'cookie', 'get').mockReturnValue('__Host-airoute_csrf=secure-token');
+    try {
+      expect(readCSRFCookie()).toBe('secure-token');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('returns an empty CSRF token when the cookie is absent', () => {

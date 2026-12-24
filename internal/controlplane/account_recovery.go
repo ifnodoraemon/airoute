@@ -48,6 +48,7 @@ func (h *AdminHandler) accountInput(c *gin.Context, scope string, limit int) (ac
 		return in, false
 	}
 	if !h.repo.AccountLimit(accountDigest("ip", scope, middleware.ResolveClientIP(c)), limit, time.Minute) {
+		c.Header("Retry-After", "60")
 		accountError(c, 429, "请求过于频繁，请稍后再试")
 		return in, false
 	}

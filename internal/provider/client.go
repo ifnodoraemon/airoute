@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/ifnodoraemon/airoute/internal/netguard"
 )
 
 // DefaultDirectCallTimeout is the backstop for provider calls that carry no
@@ -35,10 +37,10 @@ const DefaultDirectCallTimeout = 10 * time.Minute
 var SharedDefaultHTTPClient = &http.Client{
 	Transport: &deadlineGuardTransport{base: &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
+		DialContext: netguard.NewDialContext(&net.Dialer{
 			Timeout:   10 * time.Second,
 			KeepAlive: 60 * time.Second,
-		}).DialContext,
+		}, netguard.Policy{}),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          2048,
 		MaxIdleConnsPerHost:   512,
@@ -50,6 +52,16 @@ var SharedDefaultHTTPClient = &http.Client{
 			MinVersion: tls.VersionTLS12,
 		},
 	}},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return http.ErrUseLastResponse
+		}
+		if _, err := netguard.ValidateURL(req.URL.String(), netguard.Policy{}); err != nil {
+			return err
+		}
+		netguard.StripSensitiveRedirectHeaders(req, via)
+		return nil
+	},
 	Timeout: 0, // No client-level body deadline to allow long-running SSE streams; the request context is the budget.
 }
 

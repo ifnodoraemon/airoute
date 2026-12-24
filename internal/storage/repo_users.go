@@ -20,6 +20,7 @@ type UserRecord struct {
 	Balance               float64   `json:"balance"`       // Wallet balance in CNY (derived for API display)
 	BalanceUnits          int64     `json:"balance_units"` // Wallet balance in 1e-9 CNY (authoritative integer ledger)
 	GroupName             string    `json:"group_name"`    // "default", "vip", "enterprise"
+	SessionVersion        int64     `json:"-"`
 	CreatedAt             time.Time `json:"created_at"`
 	UpdatedAt             time.Time `json:"updated_at"`
 }
@@ -111,4 +112,10 @@ func (r *Repository) ListUsers() ([]*UserRecord, error) {
 		return nil, err
 	}
 	return list, nil
+}
+
+// BumpUserSessionVersion increments the user's session version so all previously
+// issued stateless tokens fail verification immediately.
+func (r *Repository) BumpUserSessionVersion(userID int64) error {
+	return requireUserUpdated(r.db.Exec(`UPDATE users SET session_version = COALESCE(session_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status <> 'deleted'`, userID))
 }

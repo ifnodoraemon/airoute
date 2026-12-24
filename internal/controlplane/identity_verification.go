@@ -56,13 +56,12 @@ func sendVerificationEmail(targetEmail, code, purpose string) error {
 	}
 
 	body := verificationMessage(smtpFrom, targetEmail, code, purpose)
-	addr := fmt.Sprintf("%s:%s", smtpHost, smtpPort)
 	var auth smtp.Auth
 	if smtpUser != "" && smtpPass != "" {
 		auth = smtp.PlainAuth("", smtpUser, smtpPass, smtpHost)
 	}
 
-	return smtp.SendMail(addr, auth, smtpFrom, []string{targetEmail}, []byte(body))
+	return deliverSMTPMessage(smtpHost, smtpPort, auth, smtpFrom, targetEmail, []byte(body))
 }
 
 // SendVerificationCodeRequest defines request to send email verification code.
@@ -152,14 +151,14 @@ func verificationMessage(smtpFrom, targetEmail, code, purpose string) string {
 		actionName = "重置登录密码"
 	}
 
-	return fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+
-		"<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.6;color:#333;\">"+
-		"<div style=\"max-width:540px;margin:20px auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;\">"+
-		"<h2 style=\"color:#4f46e5;margin-top:0;\">Airoute 智能网关安全验证</h2>"+
-		"<p>您正在进行 <strong>%s</strong> 操作，本次安全验证码为：</p>"+
-		"<div style=\"font-size:32px;font-weight:bold;letter-spacing:6px;color:#1e293b;background:#f1f5f9;padding:16px;text-align:center;border-radius:12px;margin:20px 0;\">%s</div>"+
-		"<p style=\"color:#64748b;font-size:13px;\">验证码在 10 分钟内有效。如非本人操作，请忽略此邮件。</p>"+
-		"</div></body></html>", smtpFrom, targetEmail, subject, actionName, code)
+	return formatVerificationHeaders(smtpFrom, targetEmail, subject) +
+		fmt.Sprintf("<!DOCTYPE html><html><body style=\"font-family:sans-serif;line-height:1.6;color:#333;\">"+
+			"<div style=\"max-width:540px;margin:20px auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;\">"+
+			"<h2 style=\"color:#4f46e5;margin-top:0;\">Airoute 智能网关安全验证</h2>"+
+			"<p>您正在进行 <strong>%s</strong> 操作，本次安全验证码为：</p>"+
+			"<div style=\"font-size:32px;font-weight:bold;letter-spacing:6px;color:#1e293b;background:#f1f5f9;padding:16px;text-align:center;border-radius:12px;margin:20px 0;\">%s</div>"+
+			"<p style=\"color:#64748b;font-size:13px;\">验证码在 10 分钟内有效。如非本人操作，请忽略此邮件。</p>"+
+			"</div></body></html>", actionName, code)
 
 }
 
@@ -169,10 +168,12 @@ func allowRegistrationEmail(c *gin.Context, email string) bool {
 	// arrive from a configured trusted proxy.
 	clientIP := middleware.ResolveClientIP(c)
 	if !middleware.GlobalRateLimiter.GetBucket("vcode:ip:"+clientIP, 5).Allow() {
+		c.Header("Retry-After", "60")
 		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "验证码发送过于频繁，请稍后再试"})
 		return false
 	}
 	if !middleware.GlobalRateLimiter.GetBucket("vcode:email:"+email, 1).Allow() {
+		c.Header("Retry-After", "60")
 		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "error": "该邮箱发送验证码过于频繁，请1分钟后再试"})
 		return false
 	}

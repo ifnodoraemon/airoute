@@ -3,6 +3,7 @@ package controlplane
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/netguard"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 	"net/http"
 	"strings"
@@ -57,6 +58,11 @@ func (h *AdminHandler) SaveMCPServer(c *gin.Context) {
 	if req.Transport == "stdio" {
 		if _, err := model.ParseMCPCommand(req.Endpoint); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "error": err.Error()})
+			return
+		}
+	} else {
+		if _, err := netguard.ValidateURL(req.Endpoint, netguard.ProbePolicyFromEnv()); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "error": "MCP Endpoint 未通过安全校验: " + err.Error()})
 			return
 		}
 	}

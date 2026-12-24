@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 )
 
 const (
+	hostCookiePrefix = "__Host-"
 	// SessionCookieName holds the signed admin token in an HttpOnly cookie.
 	SessionCookieName = "airoute_session"
 	// CSRFCookieName holds the double-submit CSRF token (readable by JS).
@@ -20,6 +22,25 @@ const (
 	// SessionTTLSeconds keeps the cookie aligned with the 7-day token lifetime.
 	SessionTTLSeconds = 7 * 24 * 60 * 60
 )
+
+func cookieNameFor(base string, secure bool) string {
+	if secure {
+		return hostCookiePrefix + base
+	}
+	return base
+}
+
+func readCookieWithHostPrefix(c *gin.Context, base string) string {
+	if c == nil {
+		return ""
+	}
+	for _, name := range []string{hostCookiePrefix + base, base} {
+		if cookie, err := c.Cookie(name); err == nil && strings.TrimSpace(cookie) != "" {
+			return strings.TrimSpace(cookie)
+		}
+	}
+	return ""
+}
 
 // cookieSecure decides whether the session cookies may carry the Secure flag.
 //
@@ -48,7 +69,7 @@ func SetSessionCookies(c *gin.Context, token string) {
 	secure := cookieSecure(c)
 	csrf := newCSRFToken()
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     SessionCookieName,
+		Name:     cookieNameFor(SessionCookieName, secure),
 		Value:    token,
 		Path:     "/",
 		MaxAge:   SessionTTLSeconds,
@@ -57,7 +78,7 @@ func SetSessionCookies(c *gin.Context, token string) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     CSRFCookieName,
+		Name:     cookieNameFor(CSRFCookieName, secure),
 		Value:    csrf,
 		Path:     "/",
 		MaxAge:   SessionTTLSeconds,
@@ -67,38 +88,44 @@ func SetSessionCookies(c *gin.Context, token string) {
 	})
 }
 
-// ClearSessionCookies expires both session cookies.
+// ClearSessionCookies expires both session cookies (including __Host- variants).
 func ClearSessionCookies(c *gin.Context) {
 	secure := cookieSecure(c)
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     SessionCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     CSRFCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: false,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	for _, base := range []struct {
+		name     string
+		httpOnly bool
+	}{{SessionCookieName, true}, {CSRFCookieName, false}} {
+		for _, name := range []string{cookieNameFor(base.name, true), base.name} {
+			http.SetCookie(c.Writer, &http.Cookie{
+				Name:     name,
+				Value:    "",
+				Path:     "/",
+				MaxAge:   -1,
+				HttpOnly: base.httpOnly,
+				Secure:   strings.HasPrefix(name, hostCookiePrefix) || secure,
+				SameSite: http.SameSiteLaxMode,
+			})
+		}
+	}
 }
 
 // sessionTokenFromCookie returns the session token stored in the HttpOnly cookie.
 func sessionTokenFromCookie(c *gin.Context) string {
-	if c == nil {
-		return ""
+	return readCookieWithHostPrefix(c, SessionCookieName)
+}
+
+func extractSessionToken(c *gin.Context) (string, bool) {
+	authHeader := c.GetHeader("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		return strings.TrimPrefix(authHeader, "Bearer "), false
 	}
-	if cookie, err := c.Cookie(SessionCookieName); err == nil {
-		return strings.TrimSpace(cookie)
+	if xToken := c.GetHeader("x-admin-token"); xToken != "" {
+		return xToken, false
 	}
-	return ""
+	if cookieToken := sessionTokenFromCookie(c); cookieToken != "" {
+		return cookieToken, true
+	}
+	return "", false
 }
 
 // CSRFValid reports whether a cookie-authenticated request carries the matching
@@ -111,11 +138,12 @@ func CSRFValid(c *gin.Context) bool {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
-	cookie, err := c.Cookie(CSRFCookieName)
-	if err != nil || cookie == "" {
+	cookie := readCookieWithHostPrefix(c, CSRFCookieName)
+	header := strings.TrimSpace(c.GetHeader(CSRFHeaderName))
+	if cookie == "" || header == "" {
 		return false
 	}
-	return strings.EqualFold(cookie, strings.TrimSpace(c.GetHeader(CSRFHeaderName)))
+	return subtle.ConstantTimeCompare([]byte(cookie), []byte(header)) == 1
 }
 
 func newCSRFToken() string {

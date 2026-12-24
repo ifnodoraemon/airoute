@@ -84,7 +84,7 @@ func RegisterStaticRoutes(r *gin.Engine) {
 	serveIndex := func(c *gin.Context) {
 		c.Header("Cache-Control", shellCacheControl)
 		c.Header("ETag", indexETag)
-		if match := c.GetHeader("If-None-Match"); match != "" && strings.Contains(match, indexETag) {
+		if match := c.GetHeader("If-None-Match"); match != "" && (strings.TrimSpace(match) == "*" || strings.Contains(match, indexETag)) {
 			c.Status(http.StatusNotModified)
 			return
 		}

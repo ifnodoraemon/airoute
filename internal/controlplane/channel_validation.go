@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/netguard"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
@@ -14,6 +15,9 @@ import (
 func validateNewChannel(rec *storage.ChannelRecord) error {
 	if rec == nil || rec.Name == "" || rec.BaseURL == "" || rec.Type == "" {
 		return &ValidationError{Message: "渠道名称、类型与 base_url 为必填项"}
+	}
+	if _, err := netguard.ValidateURL(rec.BaseURL, netguard.ProbePolicyFromEnv()); err != nil {
+		return &ValidationError{Message: "渠道 base_url 未通过安全校验: " + err.Error()}
 	}
 	// A provided status must be one the data plane understands; see the note in
 	// mergeChannelUpdate.
@@ -105,6 +109,9 @@ func mergeChannelUpdate(existing *storage.ChannelRecord, patch *channelPatch) er
 		existing.Type = patch.Type
 	}
 	if patch.BaseURL != "" {
+		if _, err := netguard.ValidateURL(patch.BaseURL, netguard.ProbePolicyFromEnv()); err != nil {
+			return &ValidationError{Message: "渠道 base_url 未通过安全校验: " + err.Error()}
+		}
 		existing.BaseURL = patch.BaseURL
 	}
 	if patch.APIKey != "" {

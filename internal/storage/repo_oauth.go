@@ -9,6 +9,12 @@ func (r *Repository) GetUserByOAuthIdentity(provider, subject string) (*UserReco
 	return r.GetUserByID(id)
 }
 
+// DeleteOAuthIdentitiesByUserID unlinks all external OAuth bindings for a user.
+func (r *Repository) DeleteOAuthIdentitiesByUserID(userID int64) error {
+	_, err := r.db.Exec(`DELETE FROM oauth_identities WHERE user_id = ?`, userID)
+	return err
+}
+
 func createOAuthIdentities(db *DB) error {
 	_, err := db.DB.Exec(`CREATE TABLE IF NOT EXISTS oauth_identities (
 		provider TEXT NOT NULL,

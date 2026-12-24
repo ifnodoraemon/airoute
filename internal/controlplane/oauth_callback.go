@@ -84,12 +84,13 @@ func (h *AdminHandler) exchangeRealOAuthIdentity(c *gin.Context, provider, code,
 		return oauthIdentityInfo{}, false
 	}
 	clearOAuthStateCookie(c)
+	verifier := oauthPKCEVerifier(stateParam)
 	var subject, email string
 	var err error
 	if provider == "github" {
-		subject, email, err = exchangeGitHubOAuth(code, clientID, clientSecret)
+		subject, email, err = exchangeGitHubOAuth(code, clientID, clientSecret, verifier)
 	} else {
-		subject, email, err = exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI)
+		subject, email, err = exchangeGoogleOAuth(code, clientID, clientSecret, redirectURI, verifier)
 	}
 	if err != nil {
 		h.oauthError(c, http.StatusBadRequest, fmt.Sprintf("%s 授权失败: %s", strings.ToUpper(provider[:1])+provider[1:], err.Error()))

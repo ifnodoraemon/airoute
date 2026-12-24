@@ -61,5 +61,6 @@ func sharedLateMigrations() []Migration {
 		{Version: 68, Name: "key_rotation", Up: migrateRotation},
 		{Version: 69, Name: "wallet_sources_and_invoices", Up: migrateDocuments},
 		{Version: 70, Name: "closed_account_invoice_guard", Up: installClosedAccountGuards},
+		{Version: 71, Name: "user_session_version", Up: addUsersSessionVersion},
 	}
 }
