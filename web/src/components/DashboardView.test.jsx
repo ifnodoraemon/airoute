@@ -490,6 +490,14 @@ describe('DashboardView key drill-down', () => {
       expect(urls.some(u => u.startsWith('/api/v1/admin/stats/overview') && u.includes('key_id=7'))).toBe(true);
     });
 
+    const requests = queriedUrls(adminFetch).filter(url => url.startsWith('/api/v1/admin/logs?'));
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    for (const request of requests) {
+      const params = new URL(request, 'http://localhost').searchParams;
+      expect(params.get('count')).toBe('0');
+      expect(params.get('facets')).toBe('0');
+    }
+
     // The old `key=` parameter (which would have sent the mask) must be gone.
     const keyed = queriedUrls(adminFetch).filter(u => /[?&]key=/.test(u));
     expect(keyed).toEqual([]);

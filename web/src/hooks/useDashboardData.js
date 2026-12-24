@@ -74,7 +74,7 @@ function useDashboardFetchers({
     const suffix = selectedKey ? `&key_id=${encodeURIComponent(selectedKey)}` : '';
     setRecentLogsLoading(true);
     const results = await Promise.allSettled([
-      readDashboardJson(fetcher, `/api/v1/admin/logs?limit=10${suffix}`),
+      readDashboardJson(fetcher, `/api/v1/admin/logs?limit=10&count=0&facets=0${suffix}`),
       selectedKey
         ? readDashboardJson(fetcher, `/api/v1/admin/stats/overview?key_id=${encodeURIComponent(selectedKey)}`)
         : Promise.resolve(null),
