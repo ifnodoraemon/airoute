@@ -34,11 +34,9 @@ function useMultimodalState({ imgModels, ttsModels, sttModels, videoModels, embe
   const ttsSpeed = 1.0;
   const [ttsInput, setTtsInput] = useState('');
   const [ttsAudioUrl, setTtsAudioUrl] = useState(null);
-  // Mirror of the synthesised audio object URL so unmount can release it; the
-  // setter only revokes the previous URL, leaving one Blob URL leaked on exit.
-  const ttsAudioUrlRef = useRef(null);
-  useEffect(() => { ttsAudioUrlRef.current = ttsAudioUrl; }, [ttsAudioUrl]);
-  useEffect(() => () => { if (ttsAudioUrlRef.current) URL.revokeObjectURL(ttsAudioUrlRef.current); }, []);
+  useEffect(() => () => {
+    if (ttsAudioUrl) URL.revokeObjectURL(ttsAudioUrl);
+  }, [ttsAudioUrl]);
 
   const [sttModel, setSttModel] = useState(sttModels[0] || '');
   const [sttFile, setSttFile] = useState(null);

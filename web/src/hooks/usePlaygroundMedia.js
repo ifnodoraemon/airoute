@@ -16,7 +16,7 @@ async function runMediaRequest({
       ...fetchOptions.init,
       signal: controller.signal,
     });
-    await handleResponse(res, start);
+    await handleResponse(res, start, controller.signal);
   } catch (e) {
     if (!isAbortError(e) && showToast) showToast(e.message, 'error');
   } finally {
@@ -93,12 +93,12 @@ function createTtsHandler(opts, shared) {
     await runMediaRequest({
       ...shared, keyId: credentials.keyId, fetchOptions: buildJsonInit(opts.buildTtsRequest(), opts.buildHeaders),
       resetResult: () => opts.setTtsAudioUrl(null),
-      handleResponse: async (res, start) => {
+      handleResponse: async (res, start, signal) => {
         opts.setPlayDurationMs(Date.now() - start);
         if (res.ok) {
-          const url = URL.createObjectURL(await res.blob());
-          // Release previous audio object URL to avoid leaking memory on every synthesis.
-          opts.setTtsAudioUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+          const audio = await res.blob();
+          signal.throwIfAborted();
+          opts.setTtsAudioUrl(URL.createObjectURL(audio));
         } else {
           const err = await res.json().catch(() => ({}));
           if (opts.showToast) opts.showToast(opts.isZh ? `TTS 失败: ${err.error?.message || '未知错误'}` : `TTS failed: ${err.error?.message || 'Unknown error'}`, 'error');
