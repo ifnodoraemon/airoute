@@ -14,7 +14,7 @@ function getPeriodPresets(isZh) {
 
 function CustomPeriodInputs({ customStart, setCustomStart, customEnd, setCustomEnd, onQuery, isZh }) {
   return (
-    <div className="flex items-center space-x-1.5 animate-in fade-in">
+    <div className="flex max-w-full flex-wrap items-center gap-1.5 animate-in fade-in">
       <input
         type="text"
         value={customStart}
@@ -56,7 +56,7 @@ function PeriodPresetRow({
           <Calendar className="w-3.5 h-3.5 text-secondary" />
           <span>{isZh ? '对账周期:' : 'Period:'}</span>
         </span>
-        <div className="inline-flex bg-subtle p-0.5 rounded-lg border border-light">
+        <div className="inline-flex max-w-full flex-wrap bg-subtle p-0.5 rounded-lg border border-light">
           {getPeriodPresets(isZh).map((preset) => (
             <button
               key={preset.id}

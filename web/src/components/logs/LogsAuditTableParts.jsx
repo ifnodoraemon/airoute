@@ -133,7 +133,7 @@ export function LogsAuditPagination({
   onLogPageChange,
 }) {
   return (
-    <div className="flex items-center justify-between p-4 border-t border-light">
+    <div className="flex flex-wrap items-center gap-4 p-4 border-t border-light">
       <span className="text-xs text-secondary font-mono tabular-nums">
         {isZh
           ? `第 ${Math.floor(logOffset / logPageSize) + 1} 页 · 本页 ${displayedCount} 条${logTotal > 0 ? ` · 筛选结果共 ${logTotal} 条` : ''}`

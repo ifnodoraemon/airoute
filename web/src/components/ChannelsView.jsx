@@ -67,7 +67,7 @@ function ChannelsHeader({
   return (
     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
       <div>
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="ui-page-title">{isZh ? '服务商管理' : 'Channel Providers'}</h2>
           <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-subtle text-secondary">
             {channelsCount} {isZh ? '个节点' : 'nodes'}
@@ -82,7 +82,7 @@ function ChannelsHeader({
           {isZh ? '接入上游凭证与负载权重' : 'Provider credentials, health and weights'}
         </p>
       </div>
-      <div className="flex items-center space-x-2.5">
+      <div className="flex max-w-full flex-wrap items-center gap-2.5">
         {onNavigateToProcurement && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => onNavigateToProcurement()}><Coins className="w-3.5 h-3.5" />{isZh ? '渠道采购报价' : 'Purchase quotes'}</button>}
         {onNavigateToReconciliation && (
           <button type="button" onClick={onNavigateToReconciliation} className="ui-btn-secondary ui-btn-sm">
