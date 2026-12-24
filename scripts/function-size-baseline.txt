@@ -29,11 +29,9 @@ internal/controlplane/admin_channels_probe.go:AdminHandler.TestChannel 131
 internal/controlplane/admin_cost_csv.go:parseSupplierCSV 71
 internal/controlplane/admin_keys_batch.go:AdminHandler.BatchStatusAPIKeys 61
 internal/controlplane/admin_logs.go:AdminHandler.ListLogs 118
-internal/controlplane/admin_mcp_mutations.go:AdminHandler.SaveMCPServer 65
 internal/controlplane/admin_middlewares.go:AdminHandler.GetSystemMiddlewares 113
 internal/controlplane/admin_overview.go:AdminHandler.GetStatsOverview 85
 internal/controlplane/admin_overview.go:AdminHandler.GetStatsTimeSeries 66
-internal/controlplane/admin_routes_probe.go:AdminHandler.ProbeModelRoute 63
 internal/controlplane/admin_skill_artifacts.go:AdminHandler.DownloadSkillZip 67
 internal/controlplane/admin_skills.go:AdminHandler.SaveSkill 62
 internal/controlplane/auth.go:AdminHandler.AdminAuthMiddleware 74
@@ -56,7 +54,6 @@ internal/controlplane/prober_gemini_anthropic.go:DownstreamProber.probeGemini 69
 internal/controlplane/route_pricing.go:RouteService.buildRoutePricing 114
 internal/controlplane/route_thinking_validation.go:RouteService.validateThinkingDefault 66
 internal/controlplane/user_create.go:AdminHandler.CreateUser 130
-internal/middleware/authz_ratelimit.go:CheckKeyRateLimits 65
 internal/middleware/trace.go:AccessLogMiddleware 61
 internal/model/multimodal.go:ParseMessageContent 93
 internal/provider/anthropic.go:AnthropicProvider.ChatComplete 112
@@ -91,5 +88,4 @@ internal/storage/s3_presign.go:S3Storage.GetDownloadURL 69
 internal/storage/s3_sigv4.go:S3Storage.signRequest 63
 internal/telemetry/ring_buffer.go:LogRingBuffer.GetRecentLogs 63
 internal/validator/anthropic.go:ValidateAnthropic 189
-internal/validator/gemini.go:ValidateGemini 203
 internal/validator/openai.go:ValidateOpenAI 130

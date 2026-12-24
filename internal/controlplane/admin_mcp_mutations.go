@@ -74,22 +74,7 @@ func (h *AdminHandler) SaveMCPServer(c *gin.Context) {
 		req.Tools = []string{req.ID + "_tool"}
 	}
 
-	record := &storage.MCPServerRecord{
-		ID:          req.ID,
-		Name:        req.Name,
-		Description: req.Description,
-		Category:    req.Category,
-		Transport:   req.Transport,
-		Endpoint:    req.Endpoint,
-		Status:      "online",
-		Author:      req.Author,
-		Version:     req.Version,
-		Tools:       req.Tools,
-		Prompts:     req.Prompts,
-		Resources:   req.Resources,
-		EnvVars:     req.EnvVars,
-		Enabled:     req.Enabled,
-	}
+	record := req.record()
 
 	if err := h.repo.SaveMCPServer(record); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "error": "保存 MCP 服务器失败: " + err.Error()})
@@ -131,4 +116,23 @@ func (h *AdminHandler) DeleteMCPServer(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "MCP 服务已删除"})
+}
+
+func (req SaveMCPServerRequest) record() *storage.MCPServerRecord {
+	return &storage.MCPServerRecord{
+		ID:          req.ID,
+		Name:        req.Name,
+		Description: req.Description,
+		Category:    req.Category,
+		Transport:   req.Transport,
+		Endpoint:    req.Endpoint,
+		Status:      "online",
+		Author:      req.Author,
+		Version:     req.Version,
+		Tools:       req.Tools,
+		Prompts:     req.Prompts,
+		Resources:   req.Resources,
+		EnvVars:     req.EnvVars,
+		Enabled:     req.Enabled,
+	}
 }

@@ -41,17 +41,7 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 		cancel()
 		if err == nil {
 			if !allowed {
-				outcome.Denial = &AccessDenial{
-					StatusCode: http.StatusTooManyRequests,
-					Message:    "Cluster rate limit exceeded (RPM limit reached). Please slow down requests.",
-					Type:       "rate_limit_error",
-					Code:       "rate_limit_exceeded",
-					Headers: map[string]string{
-						"X-RateLimit-Limit-Requests": strconv.Itoa(key.RPM),
-						"Retry-After":                "1",
-					},
-					LogMessage: "cluster rate limit exceeded (RPM)",
-				}
+				outcome.Denial = rpmDenial(key.RPM, true)
 			}
 			return outcome
 		}
@@ -64,17 +54,7 @@ func CheckKeyRateLimits(ctx context.Context, key *model.APIKeyConfig) KeyRateLim
 	bucket := GlobalRateLimiter.GetBucket(key.Key, key.RPM)
 	if !bucket.Allow() {
 		outcome.RemainingRPM = 0
-		outcome.Denial = &AccessDenial{
-			StatusCode: http.StatusTooManyRequests,
-			Message:    "Rate limit exceeded (RPM limit reached). Please slow down requests.",
-			Type:       "rate_limit_error",
-			Code:       "rate_limit_exceeded",
-			Headers: map[string]string{
-				"X-RateLimit-Limit-Requests": strconv.Itoa(key.RPM),
-				"Retry-After":                "1",
-			},
-			LogMessage: "local rate limit exceeded (RPM)",
-		}
+		outcome.Denial = rpmDenial(key.RPM, false)
 	} else {
 		outcome.RemainingRPM = bucket.Remaining()
 	}
@@ -111,5 +91,25 @@ func tpmExceededDenial(limit int) *AccessDenial {
 			"Retry-After":              "60",
 		},
 		LogMessage: "token rate limit exceeded (TPM)",
+	}
+}
+
+func rpmDenial(limit int, cluster bool) *AccessDenial {
+	message := "Rate limit exceeded (RPM limit reached). Please slow down requests."
+	logMessage := "local rate limit exceeded (RPM)"
+	if cluster {
+		message = "Cluster rate limit exceeded (RPM limit reached). Please slow down requests."
+		logMessage = "cluster rate limit exceeded (RPM)"
+	}
+	return &AccessDenial{
+		StatusCode: http.StatusTooManyRequests,
+		Message:    message,
+		Type:       "rate_limit_error",
+		Code:       "rate_limit_exceeded",
+		Headers: map[string]string{
+			"X-RateLimit-Limit-Requests": strconv.Itoa(limit),
+			"Retry-After":                "1",
+		},
+		LogMessage: logMessage,
 	}
 }

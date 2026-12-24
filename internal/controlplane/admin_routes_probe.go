@@ -39,57 +39,41 @@ func (h *AdminHandler) ProbeModelRoute(c *gin.Context) {
 		wg.Add(1)
 		go func(idx int, c model.ChannelConfig) {
 			defer wg.Done()
-			start := time.Now()
-			probeURL := strings.TrimRight(c.BaseURL, "/") + "/models"
-			if err := validateProbeURL(probeURL); err != nil {
-				results[idx] = ProbeResultItem{
-					ChannelID: c.ID,
-					Name:      c.Name,
-					Status:    "blocked",
-					Error:     err.Error(),
-				}
-				return
-			}
-			httpReq, err := http.NewRequest("GET", probeURL, nil)
-			if err != nil {
-				results[idx] = ProbeResultItem{
-					ChannelID: c.ID,
-					Name:      c.Name,
-					Status:    "error",
-					Error:     err.Error(),
-				}
-				return
-			}
-			if c.APIKey != "" && c.APIKey != "none" {
-				httpReq.Header.Set("Authorization", "Bearer "+c.APIKey)
-				httpReq.Header.Set("x-api-key", c.APIKey)
-			}
-			resp, err := client.Do(httpReq)
-			lat := time.Since(start).Milliseconds()
-			if err != nil {
-				results[idx] = ProbeResultItem{
-					ChannelID: c.ID,
-					Name:      c.Name,
-					LatencyMs: lat,
-					Status:    "unreachable",
-					Error:     err.Error(),
-				}
-				return
-			}
-			defer resp.Body.Close()
-			status := "healthy"
-			if resp.StatusCode >= 400 && resp.StatusCode != 404 && resp.StatusCode != 405 {
-				status = fmt.Sprintf("status_%d", resp.StatusCode)
-			}
-			results[idx] = ProbeResultItem{
-				ChannelID: c.ID,
-				Name:      c.Name,
-				LatencyMs: lat,
-				Status:    status,
-			}
+			results[idx] = probeRouteChannel(client, c)
 		}(i, *ch)
 	}
 	wg.Wait()
 
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": results})
+}
+
+func probeRouteChannel(client *http.Client, c model.ChannelConfig) ProbeResultItem {
+	start := time.Now()
+	result := ProbeResultItem{ChannelID: c.ID, Name: c.Name}
+	probeURL := strings.TrimRight(c.BaseURL, "/") + "/models"
+	if err := validateProbeURL(probeURL); err != nil {
+		result.Status, result.Error = "blocked", err.Error()
+		return result
+	}
+	req, err := http.NewRequest(http.MethodGet, probeURL, nil)
+	if err != nil {
+		result.Status, result.Error = "error", err.Error()
+		return result
+	}
+	if c.APIKey != "" && c.APIKey != "none" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+		req.Header.Set("x-api-key", c.APIKey)
+	}
+	resp, err := client.Do(req)
+	result.LatencyMs = time.Since(start).Milliseconds()
+	if err != nil {
+		result.Status, result.Error = "unreachable", err.Error()
+		return result
+	}
+	defer resp.Body.Close()
+	result.Status = "healthy"
+	if resp.StatusCode >= 400 && resp.StatusCode != 404 && resp.StatusCode != 405 {
+		result.Status = fmt.Sprintf("status_%d", resp.StatusCode)
+	}
+	return result
 }
