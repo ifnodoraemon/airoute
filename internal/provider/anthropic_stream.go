@@ -64,6 +64,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 		outputTokens := 0
 		cacheReadTokens := 0
 		cacheCreationTokens := 0
+		cacheCreation1hTokens := 0
 
 		// Anthropic numbers content blocks (text block 0, thinking block 1, tool_use
 		// block 2 ...), while OpenAI numbers tool calls only and they must start at
@@ -176,6 +177,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 							if cc, ok := u["cache_creation_input_tokens"].(float64); ok {
 								cacheCreationTokens = int(cc)
 							}
+							if detail, ok := u["cache_creation"].(map[string]any); ok {
+								if h1, ok := detail["ephemeral_1h_input_tokens"].(float64); ok {
+									cacheCreation1hTokens = int(h1)
+								}
+							}
 						}
 					}
 					// Emit initial chunk with role assistant
@@ -220,6 +226,11 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 						if created, ok := u["cache_creation_input_tokens"].(float64); ok {
 							cacheCreationTokens = int(created)
 						}
+						if detail, ok := u["cache_creation"].(map[string]any); ok {
+							if h1, ok := detail["ephemeral_1h_input_tokens"].(float64); ok {
+								cacheCreation1hTokens = int(h1)
+							}
+						}
 						if out, ok := u["output_tokens"].(float64); ok {
 							outputTokens = int(out)
 						}
@@ -254,7 +265,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 							// count to split promptTokens into its three buckets.
 							// Reporting only the read count billed the write bucket
 							// at the plain input rate (F-05).
-							PromptTokensDetails: cacheTokenDetails(cacheReadTokens, cacheCreationTokens),
+							PromptTokensDetails: cacheTokenDetailsWithTiers(cacheReadTokens, cacheCreationTokens, cacheCreation1hTokens),
 						},
 					}
 					if !sendEvent(&model.StreamEvent{Chunk: chunk}) {

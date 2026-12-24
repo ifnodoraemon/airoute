@@ -114,8 +114,10 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	// When the canonical response carries the prompt-cache write count, pass it
 	// through so the cache-write premium is billed instead of the plain input rate.
 	cacheCreationTokens := 0
+	cacheCreation1hTokens := 0
 	if resp.Usage != nil {
 		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
+		cacheCreation1hTokens = resp.Usage.GetCacheCreation1hTokens()
 	}
 	// Anthropic's input_tokens excludes prompt-cache reads and writes; our canonical
 	// PromptTokens includes both, so subtract before rendering the response.
@@ -159,8 +161,9 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		Model:               req.Model,
 		PromptTokens:        pTokens,
 		CompletionTokens:    outputTokens,
-		CachedTokens:        cachedTokens,
-		CacheCreationTokens: cacheCreationTokens,
+		CachedTokens:          cachedTokens,
+		CacheCreationTokens:   cacheCreationTokens,
+		CacheCreation1hTokens: cacheCreation1hTokens,
 		Duration:            time.Since(start),
 		StatusCode:          http.StatusOK,
 		UsageSource:         usageSource,

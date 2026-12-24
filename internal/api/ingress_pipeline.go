@@ -29,18 +29,21 @@ func recordUnaryIngressUsage(
 ) (int, int, int, string) {
 	pTokens, cTokens, cachedTokens, usageSource := resolveChatUsage(req, resp)
 	cacheCreationTokens := 0
+	cacheCreation1hTokens := 0
 	if resp != nil && resp.Usage != nil {
 		cacheCreationTokens = resp.Usage.GetCacheCreationTokens()
+		cacheCreation1hTokens = resp.Usage.GetCacheCreation1hTokens()
 	}
 	RecordUsage(c, AuditRecordParams{
-		SessionID:           sessionID,
-		ChatID:              chatID,
-		Channel:             resp.Channel,
-		Model:               modelName,
-		PromptTokens:        pTokens,
-		CompletionTokens:    cTokens,
-		CachedTokens:        cachedTokens,
-		CacheCreationTokens: cacheCreationTokens,
+		SessionID:             sessionID,
+		ChatID:                chatID,
+		Channel:               resp.Channel,
+		Model:                 modelName,
+		PromptTokens:          pTokens,
+		CompletionTokens:      cTokens,
+		CachedTokens:          cachedTokens,
+		CacheCreationTokens:   cacheCreationTokens,
+		CacheCreation1hTokens: cacheCreation1hTokens,
 		Duration:            dur,
 		TTFT:                ttft,
 		StatusCode:          http.StatusOK,

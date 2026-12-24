@@ -389,9 +389,12 @@ func TestPaymentRejectsModeVersionAmountAndForeignOrder(t *testing.T) {
 	for _, input := range []struct {
 		live    bool
 		version string
-	}{{true, StripeAPIVersion}, {false, "2020-08-27"}} {
+	}{{true, StripeAPIVersion}, {false, ""}} {
 		require.Equal(t, 400, f.event("evt_bad_environment", "checkout.session.completed", f.order().StripeSessionID, input.live, input.version).Code)
 	}
+	// A different api_version on the notification envelope is accepted because
+	// authoritative state is pulled with Stripe-Version: StripeAPIVersion.
+	require.Equal(t, 200, f.event("evt_other_api_version", "checkout.session.completed", f.order().StripeSessionID, false, "2020-08-27").Code)
 	f.paid()
 	f.provider.mu.Lock()
 	s := f.provider.sessions[f.order().StripeSessionID]

@@ -53,13 +53,14 @@ func prepareUsagePricing(params AuditRecordParams, keyGroup string, success bool
 			(params.PromptTokens > 0 || params.CompletionTokens > 0 || params.BillableUnits > 0))
 
 	if billable && !params.SkipBilling && billing.GlobalEngine != nil {
-		pricing.cost, pricing.saved, _, pricing.offPeak, pricing.discount, pricing.snapshot = billing.GlobalEngine.CalculateCostForUnitsWithCacheCreation(
+		pricing.cost, pricing.saved, _, pricing.offPeak, pricing.discount, pricing.snapshot = billing.GlobalEngine.CalculateCostWithCacheTiers(
 			billingModelFor(params, keyGroup),
 			keyGroup,
 			params.PromptTokens,
 			params.CompletionTokens,
 			params.CachedTokens,
 			params.CacheCreationTokens,
+			params.CacheCreation1hTokens,
 			params.BillableUnits,
 			time.Now(),
 		)

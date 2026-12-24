@@ -24,9 +24,10 @@ type streamSession struct {
 	firstTokenSeen    bool
 	promptTokens      int
 	compTokens        int
-	cachedTokens      int
-	cacheCreateTokens int
-	reasoningTokens   int
+	cachedTokens        int
+	cacheCreateTokens   int
+	cacheCreate1hTokens int
+	reasoningTokens     int
 	compChars         int
 	usageSource       string
 	usageSeen         bool
@@ -104,6 +105,7 @@ func (s *streamSession) observeUsage(u *model.Usage) {
 	s.compTokens = max(s.compTokens, u.CompletionTokens)
 	s.cachedTokens = max(s.cachedTokens, u.GetCachedTokens())
 	s.cacheCreateTokens = max(s.cacheCreateTokens, u.GetCacheCreationTokens())
+	s.cacheCreate1hTokens = max(s.cacheCreate1hTokens, u.GetCacheCreation1hTokens())
 	s.reasoningTokens = max(s.reasoningTokens, u.GetReasoningTokens())
 }
 
@@ -176,8 +178,9 @@ func (s *streamSession) prepareRecord(statusCode int) {
 		Model:               s.billingModel,
 		PromptTokens:        s.promptTokens,
 		CompletionTokens:    s.compTokens,
-		CachedTokens:        s.cachedTokens,
-		CacheCreationTokens: s.cacheCreateTokens,
+		CachedTokens:          s.cachedTokens,
+		CacheCreationTokens:   s.cacheCreateTokens,
+		CacheCreation1hTokens: s.cacheCreate1hTokens,
 		Duration:            dur,
 		TTFT:                s.ttft,
 		StatusCode:          statusCode,

@@ -100,6 +100,9 @@ type PromptTokensDetails struct {
 	// what lets billing apply the cache-write premium instead of the plain input
 	// rate.
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+	// CacheCreation1hTokens is the subset of CacheCreationTokens written with
+	// a 1-hour ephemeral TTL (billed at 2.0x input rate instead of 1.25x).
+	CacheCreation1hTokens int `json:"cache_creation_1h_tokens,omitempty"`
 	// Extra preserves unmodeled token-detail fields.
 	Extra ExtraFields `json:"-"`
 }
@@ -130,6 +133,15 @@ func (u *Usage) GetCacheCreationTokens() int {
 		return 0
 	}
 	return u.PromptTokensDetails.CacheCreationTokens
+}
+
+// GetCacheCreation1hTokens returns the subset of cache-creation tokens billed
+// at the 1-hour TTL rate (Anthropic's cache_creation.ephemeral_1h_input_tokens).
+func (u *Usage) GetCacheCreation1hTokens() int {
+	if u == nil || u.PromptTokensDetails == nil {
+		return 0
+	}
+	return u.PromptTokensDetails.CacheCreation1hTokens
 }
 
 // GetReasoningTokens returns the reasoning/thinking tokens the upstream reported

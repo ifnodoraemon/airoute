@@ -17,12 +17,20 @@ func anthropicUsageToModel(u *AnthropicUsage) *model.Usage {
 	if u == nil {
 		return nil
 	}
-	prompt := u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+	createTotal := u.CacheCreationInputTokens
+	create1h := 0
+	if u.CacheCreation != nil {
+		create1h = u.CacheCreation.Ephemeral1hInputTokens
+		if sum := u.CacheCreation.Ephemeral5mInputTokens + create1h; sum > createTotal {
+			createTotal = sum
+		}
+	}
+	prompt := u.InputTokens + u.CacheReadInputTokens + createTotal
 	return &model.Usage{
 		PromptTokens:        prompt,
 		CompletionTokens:    u.OutputTokens,
 		TotalTokens:         prompt + u.OutputTokens,
-		PromptTokensDetails: cacheTokenDetails(u.CacheReadInputTokens, u.CacheCreationInputTokens),
+		PromptTokensDetails: cacheTokenDetailsWithTiers(u.CacheReadInputTokens, createTotal, create1h),
 	}
 }
 
@@ -32,12 +40,20 @@ func anthropicUsageToModel(u *AnthropicUsage) *model.Usage {
 // cache-write premium, so dropping either one silently misprices the request
 // (F-05: the streaming path used to report only the read count).
 func cacheTokenDetails(cacheReadTokens, cacheCreationTokens int) *model.PromptTokensDetails {
-	if cacheReadTokens <= 0 && cacheCreationTokens <= 0 {
+	return cacheTokenDetailsWithTiers(cacheReadTokens, cacheCreationTokens, 0)
+}
+
+func cacheTokenDetailsWithTiers(cacheReadTokens, cacheCreationTokens, cacheCreation1hTokens int) *model.PromptTokensDetails {
+	if cacheReadTokens <= 0 && cacheCreationTokens <= 0 && cacheCreation1hTokens <= 0 {
 		return nil
 	}
+	if cacheCreation1hTokens > cacheCreationTokens {
+		cacheCreationTokens = cacheCreation1hTokens
+	}
 	return &model.PromptTokensDetails{
-		CachedTokens:        cacheReadTokens,
-		CacheCreationTokens: cacheCreationTokens,
+		CachedTokens:          cacheReadTokens,
+		CacheCreationTokens:   cacheCreationTokens,
+		CacheCreation1hTokens: cacheCreation1hTokens,
 	}
 }
 

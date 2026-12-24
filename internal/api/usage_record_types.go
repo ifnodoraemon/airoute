@@ -23,8 +23,9 @@ type AuditRecordParams struct {
 	// CacheCreationTokens is how many of PromptTokens were written into the
 	// provider's prompt cache (Anthropic's cache_creation_input_tokens). They are
 	// billed at the cache-write premium instead of the plain prompt rate.
-	CacheCreationTokens int
-	TotalTokens         int
+	CacheCreationTokens   int
+	CacheCreation1hTokens int
+	TotalTokens           int
 	Duration            time.Duration
 	TTFT                time.Duration
 	StatusCode          int

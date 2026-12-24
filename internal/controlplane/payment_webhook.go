@@ -135,7 +135,7 @@ func (h *AdminHandler) StripeWebhook(c *gin.Context) {
 		c.JSON(200, gin.H{"received": true})
 		return
 	}
-	if event.ID == "" || event.Data.Object.ID == "" || event.LiveMode == nil || *event.LiveMode != (cfg.Mode == "live") || event.Version != StripeAPIVersion {
+	if event.ID == "" || event.Data.Object.ID == "" || event.LiveMode == nil || *event.LiveMode != (cfg.Mode == "live") || strings.TrimSpace(event.Version) == "" {
 		c.JSON(400, gin.H{"error": "支付事件的标识、环境或 API 版本不匹配"})
 		return
 	}
@@ -149,7 +149,7 @@ func (h *AdminHandler) StripeWebhook(c *gin.Context) {
 		c.JSON(200, gin.H{"received": true})
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 	err = h.processStripeEvent(ctx, e, cfg)
 	if finishErr := h.repo.FinishStripeEvent(e.ID, err); finishErr != nil {

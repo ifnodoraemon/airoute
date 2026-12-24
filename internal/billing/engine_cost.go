@@ -54,23 +54,21 @@ func (e *BillingEngine) IsOffPeak(p *storage.ModelPriceRecord, t time.Time) (boo
 }
 
 // cacheWritePriceMultiplier is the premium a provider charges for writing a
-// prompt to its cache, relative to the plain input rate (Anthropic: 1.25x).
-//
-// The multiplier is applied to the resolved prompt price without a separate price column.
-const cacheWritePriceMultiplier = 1.25
+// prompt to its 5-minute cache, relative to the plain input rate (Anthropic: 1.25x).
+// cacheWrite1hPriceMultiplier is the premium for 1-hour ephemeral writes (2.0x).
+const (
+	cacheWritePriceMultiplier   = 1.25
+	cacheWrite1hPriceMultiplier = 2.0
+)
 
-// CalculateCostForUnitsWithCacheCreation is the single cost-calculation entry
-// point: every billable request goes through it.
-//
-// It applies one resolved price and its discounts to every fixed-price unit,
-// charges the request's token usage once, and bills cache writes at their
-// premium so every caller accounts for fixed-price units and cache writes consistently.
-//
-// promptTokens must include the cache-read and cache-write tokens (that is how
-// Anthropic's input_tokens, cache_read_input_tokens and
-// cache_creation_input_tokens compose); this function splits them into three
-// priced buckets so each is billed at its own rate.
+// CalculateCostForUnitsWithCacheCreation bills cache writes at the 5m rate.
 func (e *BillingEngine) CalculateCostForUnitsWithCacheCreation(modelName, groupName string, promptTokens, completionTokens, cachedTokens, cacheCreationTokens, units int, t time.Time) (cost float64, totalSaved float64, cacheSaved float64, isOffPeak bool, discount float64, snapshot *storage.UsagePricingSnapshot) {
+	return e.CalculateCostWithCacheTiers(modelName, groupName, promptTokens, completionTokens, cachedTokens, cacheCreationTokens, 0, units, t)
+}
+
+// CalculateCostWithCacheTiers is the single cost-calculation entry point with
+// separate 5-minute (1.25x) and 1-hour (2.0x) prompt-cache write buckets.
+func (e *BillingEngine) CalculateCostWithCacheTiers(modelName, groupName string, promptTokens, completionTokens, cachedTokens, cacheCreationTokens, cacheCreation1hTokens, units int, t time.Time) (cost float64, totalSaved float64, cacheSaved float64, isOffPeak bool, discount float64, snapshot *storage.UsagePricingSnapshot) {
 	if e == nil {
 		return 0, 0, 0, false, 1.0, nil
 	}
@@ -106,13 +104,21 @@ func (e *BillingEngine) CalculateCostForUnitsWithCacheCreation(modelName, groupN
 		cacheCreationTokens = promptTokens - cachedTokens
 	}
 
+	if cacheCreation1hTokens < 0 {
+		cacheCreation1hTokens = 0
+	}
+	if cacheCreation1hTokens > cacheCreationTokens {
+		cacheCreation1hTokens = cacheCreationTokens
+	}
+	cacheCreation5mTokens := cacheCreationTokens - cacheCreation1hTokens
 	uncachedPrompt := promptTokens - cachedTokens - cacheCreationTokens
 	cacheWritePrice := p.PromptPrice * cacheWritePriceMultiplier
+	cacheWrite1hPrice := p.PromptPrice * cacheWrite1hPriceMultiplier
 
 	// Standard benchmark token costs
 	promptCost := (float64(uncachedPrompt) * p.PromptPrice) / 1_000_000.0
 	cachedCost := (float64(cachedTokens) * p.CacheReadPrice) / 1_000_000.0
-	cacheWriteCost := (float64(cacheCreationTokens) * cacheWritePrice) / 1_000_000.0
+	cacheWriteCost := (float64(cacheCreation5mTokens)*cacheWritePrice + float64(cacheCreation1hTokens)*cacheWrite1hPrice) / 1_000_000.0
 	compCost := (float64(completionTokens) * p.CompletionPrice) / 1_000_000.0
 	baseTokenCost := promptCost + cachedCost + cacheWriteCost + compCost
 
@@ -165,7 +171,8 @@ func (e *BillingEngine) CalculateCostForUnitsWithCacheCreation(modelName, groupN
 	snapshot = &storage.UsagePricingSnapshot{
 		Model: p.Model, GroupName: groupName, PriceGroup: p.GroupName, Currency: p.Currency,
 		PromptPrice: p.PromptPrice, CompletionPrice: p.CompletionPrice, CacheReadPrice: p.CacheReadPrice,
-		CacheWritePrice: cacheWritePrice, CacheCreationTokens: cacheCreationTokens,
+		CacheWritePrice: cacheWritePrice, CacheWrite1hPrice: cacheWrite1hPrice,
+		CacheCreationTokens: cacheCreationTokens, CacheCreation1hTokens: cacheCreation1hTokens,
 		FixedPrice: p.FixedPrice, GroupMultiplier: multiplier, OffPeakDiscount: discount, BillableUnits: units,
 	}
 	return cost, totalSaved, cacheSaved, isOffPeak, discount, snapshot

@@ -21,6 +21,10 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 		CacheHit      *int                 `json:"prompt_cache_hit_tokens"`
 		CacheRead     *int                 `json:"cache_read_input_tokens"`
 		CacheCreation int                  `json:"cache_creation_input_tokens"`
+		CacheDetail   *struct {
+			Ephemeral5m int `json:"ephemeral_5m_input_tokens"`
+			Ephemeral1h int `json:"ephemeral_1h_input_tokens"`
+		} `json:"cache_creation"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -56,12 +60,21 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 	// at the top level; keep the write count readable instead of losing it inside
 	// the prompt total (the prompt total itself is unchanged on purpose: cache
 	// writes are a subset of it, see the comment above).
-	if raw.CacheCreation > 0 {
+	if raw.CacheCreation > 0 || (raw.CacheDetail != nil && (raw.CacheDetail.Ephemeral5m > 0 || raw.CacheDetail.Ephemeral1h > 0)) {
 		if u.PromptTokensDetails == nil {
 			u.PromptTokensDetails = &PromptTokensDetails{}
 		}
 		if u.PromptTokensDetails.CacheCreationTokens == 0 {
 			u.PromptTokensDetails.CacheCreationTokens = raw.CacheCreation
+		}
+		if raw.CacheDetail != nil {
+			total := raw.CacheDetail.Ephemeral5m + raw.CacheDetail.Ephemeral1h
+			if total > u.PromptTokensDetails.CacheCreationTokens {
+				u.PromptTokensDetails.CacheCreationTokens = total
+			}
+			if raw.CacheDetail.Ephemeral1h > 0 && u.PromptTokensDetails.CacheCreation1hTokens == 0 {
+				u.PromptTokensDetails.CacheCreation1hTokens = raw.CacheDetail.Ephemeral1h
+			}
 		}
 	}
 	if u.TotalTokens == 0 {

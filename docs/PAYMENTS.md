@@ -27,7 +27,7 @@ https://gateway.example.com/api/v1/public/stripe/webhook
 - `refund.created`、`refund.updated`、`refund.failed`、`charge.refunded`
 - `charge.dispute.created`、`charge.dispute.updated`、`charge.dispute.closed`、`charge.dispute.funds_withdrawn`、`charge.dispute.funds_reinstated`
 
-事件验签使用原始请求体，要求五分钟时间窗、环境与 API 版本匹配。处理器把事件保存后从 Stripe 查询当前状态，不直接用通知里的金额或状态改余额。未知事件类型可以忽略；暂时失败的已保存事件由后台恢复，同时向 Stripe 返回可重试的失败状态。参考 [Stripe 官方通知指南](https://docs.stripe.com/webhooks)。
+事件验签使用原始请求体，要求五分钟时间窗、环境匹配且 `api_version` 非空。处理器把事件保存后使用固定 `Stripe-Version` 从 Stripe 查询当前状态，不直接用通知里的金额、状态或版本载荷改余额。未知事件类型可以忽略；在线同步核验预算 5 秒，超时或暂时失败的已保存事件由后台恢复，同时向 Stripe 返回可重试的失败状态。参考 [Stripe 官方通知指南](https://docs.stripe.com/webhooks)。
 
 ## 下单、重试与补偿
 

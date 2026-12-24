@@ -44,14 +44,21 @@ type AnthropicContentBlock struct {
 	Input     json.RawMessage `json:"input,omitempty"`
 }
 
+// AnthropicCacheCreation breaks down ephemeral prompt-cache writes by TTL.
+type AnthropicCacheCreation struct {
+	Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens,omitempty"`
+	Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens,omitempty"`
+}
+
 // AnthropicUsage represents token consumption stats.
 // InputTokens excludes prompt-cache reads/creations; those are reported separately
 // and must be added to obtain the total prompt token count.
 type AnthropicUsage struct {
-	InputTokens              int `json:"input_tokens"`
-	OutputTokens             int `json:"output_tokens"`
-	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	InputTokens              int                     `json:"input_tokens"`
+	OutputTokens             int                     `json:"output_tokens"`
+	CacheReadInputTokens     int                     `json:"cache_read_input_tokens,omitempty"`
+	CacheCreationInputTokens int                     `json:"cache_creation_input_tokens,omitempty"`
+	CacheCreation            *AnthropicCacheCreation `json:"cache_creation,omitempty"`
 }
 
 // AnthropicResponse represents Claude Messages API non-streaming response.
