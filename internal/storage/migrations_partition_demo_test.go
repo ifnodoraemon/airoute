@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -32,13 +31,18 @@ func TestPartitionDemoLargeTable(t *testing.T) {
 		t.Fatalf("open plain demo db: %v", err)
 	}
 	seedStart := time.Now()
-	if _, err := plain.Exec(`INSERT INTO usage_logs
+	// Keep each seed statement within the gateway's normal 30s query budget.
+	const batch = 10000
+	for first := 1; first <= totalRows; first += batch {
+		last := min(first+batch-1, totalRows)
+		if _, err := plain.Exec(`INSERT INTO usage_logs
 		(trace_id, api_key, tenant_id, model, channel, prompt_tokens, completion_tokens, total_tokens,
 		 cost_units, status_code, created_at, billing_id)
 		SELECT 'tr-' || g, 'sk-demo-key', 'tenant-demo', 'demo-model', 'demo-channel', 500, 500, 1000,
 		       1000000, 200, now() - ((g % 400) || ' days')::interval, 'demo-' || g
-		  FROM generate_series(1, ` + fmt.Sprint(totalRows) + `) g`); err != nil {
-		t.Fatalf("seed rows: %v", err)
+		  FROM generate_series($1::int, $2::int) g`, first, last); err != nil {
+			t.Fatalf("seed rows %d-%d: %v", first, last, err)
+		}
 	}
 	var rows, units int64
 	if err := plain.QueryRow(`SELECT COUNT(*), COALESCE(SUM(cost_units), 0) FROM usage_logs`).Scan(&rows, &units); err != nil {
@@ -66,6 +70,9 @@ func TestPartitionDemoLargeTable(t *testing.T) {
 	var afterRows, afterUnits int64
 	if err := db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(cost_units), 0) FROM usage_logs`).Scan(&afterRows, &afterUnits); err != nil {
 		t.Fatalf("stats after migration: %v", err)
+	}
+	if relkind != "p" || rows != totalRows || units != totalRows*1000000 || afterRows != rows || afterUnits != units {
+		t.Fatalf("partition conversion mismatch: kind=%q rows=%d->%d units=%d->%d", relkind, rows, afterRows, units, afterUnits)
 	}
 	repo := NewRepository(db)
 	partitions, err := repo.usageLogPartitions()
@@ -108,7 +115,9 @@ func TestPartitionDemoLargeTable(t *testing.T) {
 		t.Log("  " + line)
 	}
 	planRows.Close()
-	t.Logf("partitions scanned for one month: %d", scannedPartitionCount(t, db, from, to))
+	if scanned := scannedPartitionCount(t, db, from, to); scanned != 1 {
+		t.Fatalf("single month scanned %d partitions, want 1", scanned)
+	}
 
 	// A year-wide range must still prune to the months in that range.
 	yearStart := usageLogMonthStart(time.Now().AddDate(0, 0, -400))
@@ -134,6 +143,9 @@ func TestPartitionDemoLargeTable(t *testing.T) {
 	var dedupeRows int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM usage_logs WHERE billing_id = 'demo-dedupe'`).Scan(&dedupeRows); err != nil {
 		t.Fatalf("count dedupe rows: %v", err)
+	}
+	if dedupeRows != 1 {
+		t.Fatalf("registry dedupe: got %d rows, want 1", dedupeRows)
 	}
 	t.Logf("registry dedupe: %d row(s) after two deliveries in %s", dedupeRows, time.Since(dedupeStart).Round(time.Millisecond))
 }
