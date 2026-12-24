@@ -23,7 +23,7 @@ function useLogsAutoRefresh(fetchLogs, autoRefreshInterval) {
   useEffect(() => {
     if (!autoRefreshInterval || autoRefreshInterval <= 0) return undefined;
     const timer = setInterval(() => {
-      fetchLogsRef.current();
+      if (!document.hidden) fetchLogsRef.current();
     }, autoRefreshInterval * 1000);
     return () => clearInterval(timer);
   }, [autoRefreshInterval]);
@@ -123,7 +123,7 @@ export function useLogsViewState({
   const setCacheFilter = (value) => setFilters({ cache: value });
   const setLatencyFilter = (value) => setFilters({ latency: value });
 
-  useLogsAutoRefresh(fetchLogs, autoRefreshInterval);
+  useLogsAutoRefresh(fetchLogs, logViewMode === 'inference' ? autoRefreshInterval : 0);
   useEscapeClose(menuOpen, setMenuOpen);
 
   const copyWithFeedback = async (text, type = 'Trace ID') => {
