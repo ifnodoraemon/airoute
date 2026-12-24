@@ -1,4 +1,5 @@
 import { Plus, Trash2, X, Sliders } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 
 export default function PricingGroupTiers({
   getGroupBadge, handleCreateNewGroupTier, handleDeleteGroupTier, handleSaveGroupMultipliers,
@@ -6,6 +7,7 @@ export default function PricingGroupTiers({
   newGroupInputMultiplier, savingGroups, setNewGroupInputKey, setNewGroupInputMultiplier,
   setShowAddGroupModal, showAddGroupModal
 }) {
+  useModalA11y(!!showAddGroupModal, () => setShowAddGroupModal(false));
   return (
     <div className="space-y-6">
       {/* Architecture Banner */}
@@ -164,9 +166,7 @@ export default function PricingGroupTiers({
       {showAddGroupModal && (
         <div
           className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAddGroupModal(false);
-          }}
+          onClick={(e) => e.target === e.currentTarget && setShowAddGroupModal(false)}
         >
           <div role="dialog" aria-modal="true" aria-labelledby="pricing-group-tiers-title-1" className="bg-surface border border-light rounded-xl p-6 max-w-md w-full shadow-xl space-y-4 animate-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-light pb-3">

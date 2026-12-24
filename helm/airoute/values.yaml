@@ -32,14 +32,21 @@ podAnnotations: {}
 
 podSecurityContext:
   fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
+  allowPrivilegeEscalation: false
   capabilities:
     drop:
     - ALL
   readOnlyRootFilesystem: false
   runAsNonRoot: true
   runAsUser: 1000
+
+pdb:
+  enabled: true
+  minAvailable: 1
 
 # How long the process may take to drain in-flight requests after SIGTERM. Must be
 # >= GATEWAY_DRAIN_TIMEOUT_SEC (default 120) + audit flush, and below

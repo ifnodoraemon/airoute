@@ -1,23 +1,23 @@
 import { Plus, X } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 
 export default function SkillCreateModal({
   editingSkillId, handleCreateSkill, isZh, newSkill, savingSkill, setCreateModalOpen, setNewSkill
 }) {
+  useModalA11y(true, () => setCreateModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setCreateModalOpen(false);
-      }}
+      onClick={(e) => e.target === e.currentTarget && setCreateModalOpen(false)}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="skill-create-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
+      <div role="dialog" aria-modal="true" aria-labelledby="skill-create-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-light">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-linear-to-br from-amber-500 to-orange-600 text-white rounded-lg">
               <Plus className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="skill-create-modal-title-1" className="text-base font-bold text-gray-900 dark:text-white">
+              <h3 id="skill-create-modal-title-1" className="text-base font-bold text-primary">
                 {editingSkillId ? (isZh ? '编辑 Agent 技能' : 'Edit Agent Skill') : (isZh ? '新建自定义 Agent 技能' : 'Create Custom Agent Skill')}
               </h3>
               <p className="ui-meta">
@@ -46,7 +46,7 @@ export default function SkillCreateModal({
                 readOnly={!!editingSkillId}
                 value={newSkill.id}
                 onChange={(e) => setNewSkill({ ...newSkill, id: e.target.value })}
-                className="ui-field bg-gray-50 dark:bg-gray-900"
+                className="ui-field bg-subtle"
               />
             </div>
             <div>
@@ -59,7 +59,7 @@ export default function SkillCreateModal({
                 placeholder={isZh ? '如: OpenAPI 3.0 接口规范设计' : 'e.g. OpenAPI 3.0 API Design'}
                 value={newSkill.name}
                 onChange={(e) => setNewSkill({ ...newSkill, name: e.target.value })}
-                className="ui-field bg-gray-50 dark:bg-gray-900"
+                className="ui-field bg-subtle"
               />
             </div>
           </div>
@@ -72,7 +72,7 @@ export default function SkillCreateModal({
               <select
                 value={newSkill.category}
                 onChange={(e) => setNewSkill({ ...newSkill, category: e.target.value })}
-                className="ui-field bg-gray-50 dark:bg-gray-900"
+                className="ui-field bg-subtle"
               >
                 <option value="dev">{isZh ? '研发工程 (dev)' : 'Dev Engineering (dev)'}</option>
                 <option value="test">{isZh ? '质量保障 (test)' : 'QA & TDD (test)'}</option>
@@ -89,7 +89,7 @@ export default function SkillCreateModal({
                 placeholder={isZh ? "如: run_command, view_file" : "e.g. run_command, view_file"}
                 value={newSkill.tools}
                 onChange={(e) => setNewSkill({ ...newSkill, tools: e.target.value })}
-                className="ui-field bg-gray-50 dark:bg-gray-900 font-mono"
+                className="ui-field bg-subtle font-mono"
               />
             </div>
           </div>
@@ -104,7 +104,7 @@ export default function SkillCreateModal({
               placeholder={isZh ? '说明该技能的功能以及智能体在何时应当激活...' : 'Describe skill capabilities and trigger situations...'}
               value={newSkill.description}
               onChange={(e) => setNewSkill({ ...newSkill, description: e.target.value })}
-              className="ui-field bg-gray-50 dark:bg-gray-900"
+              className="ui-field bg-subtle"
             />
           </div>
 
@@ -126,15 +126,15 @@ export default function SkillCreateModal({
     2. ${isZh ? '第二步...' : 'Step 2...'}`}
               value={newSkill.manifest}
               onChange={(e) => setNewSkill({ ...newSkill, manifest: e.target.value })}
-              className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-900 text-gray-100"
+              className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-light bg-code-bg text-code-text"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-light">
             <button
               type="button"
               onClick={() => setCreateModalOpen(false)}
-              className="px-4 py-2 text-xs font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+              className="ui-btn-secondary ui-btn-sm"
             >
               {isZh ? '取消' : 'Cancel'}
             </button>

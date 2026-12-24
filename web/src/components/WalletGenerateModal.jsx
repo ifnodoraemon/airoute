@@ -1,15 +1,15 @@
 import { Gift, RefreshCw, Sparkles, X } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 
 export default function WalletGenerateModal({
   genAmount, genCount, genName, generating, handleGenerateRedemptions, isZh, setGenAmount, setGenCount,
   setGenName, setShowGenModal
 }) {
+  useModalA11y(true, () => setShowGenModal(false));
   return (
     <div
       className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setShowGenModal(false);
-      }}
+      onClick={(e) => e.target === e.currentTarget && setShowGenModal(false)}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="wallet-generate-modal-title-1" className="bg-surface border border-light rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-light pb-3">

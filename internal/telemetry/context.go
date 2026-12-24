@@ -2,7 +2,11 @@ package telemetry
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,6 +36,54 @@ func TraceIDFromContext(ctx context.Context) string {
 	}
 	traceID, _ := ctx.Value(traceIDContextKey{}).(string)
 	return traceID
+}
+
+// OutboundTraceHeaders derives X-Request-ID and a W3C traceparent header from
+// the request trace ID carried by ctx, preserving incoming 32-hex trace IDs.
+func OutboundTraceHeaders(ctx context.Context) (requestID, traceparent string) {
+	traceID := TraceIDFromContext(ctx)
+	if traceID == "" {
+		return "", ""
+	}
+	w3cTraceID := deriveW3CTraceID(traceID)
+	var spanID [8]byte
+	if _, err := rand.Read(spanID[:]); err != nil || isAllZeroBytes(spanID[:]) {
+		spanID[0] = 1
+	}
+	return traceID, "00-" + w3cTraceID + "-" + hex.EncodeToString(spanID[:]) + "-01"
+}
+
+func deriveW3CTraceID(traceID string) string {
+	if strings.HasPrefix(traceID, "tr-") && len(traceID) == 35 {
+		candidate := traceID[3:]
+		if isLowerHexString(candidate) && strings.Trim(candidate, "0") != "" {
+			return candidate
+		}
+	}
+	sum := sha256.Sum256([]byte(traceID))
+	if isAllZeroBytes(sum[:16]) {
+		sum[0] = 1
+	}
+	return hex.EncodeToString(sum[:16])
+}
+
+func isLowerHexString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func isAllZeroBytes(b []byte) bool {
+	for _, v := range b {
+		if v != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // warnGate remembers, per throttling key, when a warning was last emitted.

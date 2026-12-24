@@ -29,7 +29,7 @@ export default function GeminiMediaOutput({ item, index, lang = 'zh', keyId = ''
   const label = `${lang === 'zh' ? '生成内容' : 'Generated media'} ${index + 1}`;
   if (!source) return error || uri ? <p className="text-xs break-all">{error || uri}</p> : null;
   return (
-    <figure className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+    <figure className="space-y-2 rounded-xl border border-light p-3">
       {item.mime?.startsWith('image/') && <img src={source} alt={label} className="max-h-96 rounded-lg object-contain" />}
       {item.mime?.startsWith('audio/') && <audio controls src={source} aria-label={label} className="w-full" />}
       {item.mime?.startsWith('video/') && <video controls src={source} aria-label={label} className="max-h-96 rounded-lg" />}

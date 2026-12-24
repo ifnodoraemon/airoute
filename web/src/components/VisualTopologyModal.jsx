@@ -45,13 +45,13 @@ export default function VisualTopologyModal({ isOpen, onClose, adminFetch, onVie
           <p className="ui-meta">{isZh ? '熔断状态属于本次响应实例，不代表其他副本；闭合仅表示允许尝试，不等于上游已通过验证。' : 'Breaker state belongs to the responding node. Closed means eligible, not a verified healthy upstream.'}</p>
           {snapshot.activity_error && <p role="alert" className="text-amber-600 text-sm">{snapshot.activity_error}</p>}
           {routing.model ? <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-light border-y border-light">
               {[
                 [isZh ? '24h 调用记录' : '24h requests', activity?.requests ?? '—'],
                 [isZh ? '24h 异常记录' : '24h failures', activity?.errors ?? '—'],
                 [isZh ? '24h 已记录渠道切换' : '24h recorded failovers', activity?.failovers ?? '—'],
                 [isZh ? '当前可尝试渠道' : 'Eligible channels', available],
-              ].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3"><div className="ui-meta">{label}</div><div className="font-mono text-xl mt-1">{value}</div></div>)}
+              ].map(([label, value]) => <div key={label} className="px-4 py-3"><div className="ui-meta">{label}</div><div className="font-mono tabular-nums text-xl mt-1">{value}</div></div>)}
             </div>
             {available < 2 && <p role="status" className="text-amber-700 dark:text-amber-400 text-sm flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{available === 0 ? (isZh ? '此兜底链当前没有可尝试渠道。' : 'No eligible channel in this chain.') : (isZh ? '此兜底链当前仅有一个可尝试渠道，存在单点风险。' : 'Only one eligible channel: a single point of failure.')}</p>}
             <div className="space-y-3">
@@ -61,9 +61,9 @@ export default function VisualTopologyModal({ isOpen, onClose, adminFetch, onVie
               </div>)}
             </div>
             {routing.chain_error && <p role="alert" className="text-rose-600 text-sm">{routing.chain_error}</p>}
-            <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
+            <section className="space-y-2 border-t border-light pt-4">
               <h3 className="font-semibold text-sm">{isZh ? '最近异常与真实切换记录（24h）' : 'Recent failures and recorded failovers (24h)'}</h3>
-              {!activity ? <p className="ui-meta">{isZh ? '调用统计不可用。' : 'Audit activity unavailable.'}</p> : activity.recent.length === 0 ? <p className="ui-meta">{isZh ? '没有已落盘的异常或渠道切换记录；尚不能据此确认备用渠道已经成功接管。' : 'No recorded failures or failovers. Backup takeover has not been demonstrated.'}</p> : <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {!activity ? <p className="ui-meta">{isZh ? '调用统计不可用。' : 'Audit activity unavailable.'}</p> : activity.recent.length === 0 ? <p className="ui-meta">{isZh ? '没有已落盘的异常或渠道切换记录；尚不能据此确认备用渠道已经成功接管。' : 'No recorded failures or failovers. Backup takeover has not been demonstrated.'}</p> : <ul className="divide-y divide-light">
                 {activity.recent.map(event => <li key={event.id} className="py-2 text-xs flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0"><span className="font-mono break-all">{event.channel_trail || event.channel || '—'}</span><span className="ml-2">HTTP {event.status_code}</span><p className="ui-meta mt-1">{time(event.created_at)}{event.error && ` · ${event.error}`}</p></div>
                   {onViewLogs && <button className="ui-btn-ghost ui-btn-sm" onClick={() => openLogs(event.trace_id)}>{isZh ? '查看记录' : 'Inspect'}</button>}

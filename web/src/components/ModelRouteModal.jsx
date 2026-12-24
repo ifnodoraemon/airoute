@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, Cpu, RefreshCw, X } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 import useModelRouteForm, { getChannelModels } from '../hooks/useModelRouteForm';
 import RouteThinkingPolicyEditor from './RouteThinkingPolicyEditor';
 import DiscardChangesDialog from './DiscardChangesDialog';
@@ -81,15 +82,14 @@ export default function ModelRouteModal({
   const form = useModelRouteForm({
     isOpen, onClose, modelRoute, allChannels, onSaveSuccess, adminFetch, showToast, isZh,
   });
+  useModalA11y(isOpen, form.dismiss);
 
   if (!isOpen) return null;
 
   return (
     <div
       className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) form.dismiss();
-      }}
+      onClick={(e) => e.target === e.currentTarget && form.dismiss()}
     >
       <div
         role="dialog"

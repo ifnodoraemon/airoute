@@ -82,16 +82,20 @@ airoute_aborted_drained_requests_total 18446744073709551589
 # HELP airoute_aborted_drained_completion_tokens_total Completion tokens paid for and discarded by abort draining
 # TYPE airoute_aborted_drained_completion_tokens_total counter
 airoute_aborted_drained_completion_tokens_total 18446744073709551588
+# HELP airoute_billing_estimate_bias_global_ppm Fleet-wide weighted local estimate vs upstream tokenizer bias, parts per million
+# TYPE airoute_billing_estimate_bias_global_ppm gauge
+airoute_billing_estimate_bias_global_ppm -972
 # HELP airoute_billing_estimate_bias_ppm Local estimate vs upstream tokenizer, parts per million
 # TYPE airoute_billing_estimate_bias_ppm gauge
-airoute_billing_estimate_bias_ppm -972
 airoute_billing_estimate_bias_ppm{model="model-B"} 200003
 airoute_billing_estimate_bias_ppm{model="model\\\"\\\\\\nA"} -100001
-# HELP airoute_billing_estimate_samples Upstream usage reports behind each model's learned token ratio
-# TYPE airoute_billing_estimate_samples gauge
-airoute_billing_estimate_samples{model="model-B"} 3
-airoute_billing_estimate_samples{model="model\\\"\\\\\\nA"} 7
-airoute_billing_estimate_samples 10
+# HELP airoute_billing_estimate_samples_total Upstream usage reports behind each model's learned token ratio
+# TYPE airoute_billing_estimate_samples_total counter
+airoute_billing_estimate_samples_total{model="model-B"} 3
+airoute_billing_estimate_samples_total{model="model\\\"\\\\\\nA"} 7
+# HELP airoute_billing_estimate_samples_global_total Total upstream usage reports across all models' learned token ratios
+# TYPE airoute_billing_estimate_samples_global_total counter
+airoute_billing_estimate_samples_global_total 10
 # HELP airoute_billing_audit_lag_units Absolute settlement-vs-audit difference in 1e-9 units
 # TYPE airoute_billing_audit_lag_units gauge
 airoute_billing_audit_lag_units -968
@@ -215,3 +219,40 @@ airoute_ttft_duration_ms_bucket{le="120000"} 1
 airoute_ttft_duration_ms_bucket{le="+Inf"} 2
 airoute_ttft_duration_ms_sum 135036.00
 airoute_ttft_duration_ms_count 2
+# HELP airoute_request_duration_seconds Request latency duration histogram in seconds
+# TYPE airoute_request_duration_seconds histogram
+airoute_request_duration_seconds_bucket{le="0.025"} 0
+airoute_request_duration_seconds_bucket{le="0.05"} 0
+airoute_request_duration_seconds_bucket{le="0.1"} 0
+airoute_request_duration_seconds_bucket{le="0.25"} 1
+airoute_request_duration_seconds_bucket{le="0.5"} 1
+airoute_request_duration_seconds_bucket{le="1"} 1
+airoute_request_duration_seconds_bucket{le="2.5"} 2
+airoute_request_duration_seconds_bucket{le="5"} 2
+airoute_request_duration_seconds_bucket{le="10"} 2
+airoute_request_duration_seconds_bucket{le="30"} 2
+airoute_request_duration_seconds_bucket{le="60"} 2
+airoute_request_duration_seconds_bucket{le="120"} 2
+airoute_request_duration_seconds_bucket{le="300"} 2
+airoute_request_duration_seconds_bucket{le="600"} 2
+airoute_request_duration_seconds_bucket{le="+Inf"} 3
+airoute_request_duration_seconds_sum 701.526000
+airoute_request_duration_seconds_count 3
+# HELP airoute_ttft_duration_seconds Time To First Token histogram in seconds
+# TYPE airoute_ttft_duration_seconds histogram
+airoute_ttft_duration_seconds_bucket{le="0.01"} 0
+airoute_ttft_duration_seconds_bucket{le="0.025"} 0
+airoute_ttft_duration_seconds_bucket{le="0.05"} 1
+airoute_ttft_duration_seconds_bucket{le="0.1"} 1
+airoute_ttft_duration_seconds_bucket{le="0.25"} 1
+airoute_ttft_duration_seconds_bucket{le="0.5"} 1
+airoute_ttft_duration_seconds_bucket{le="1"} 1
+airoute_ttft_duration_seconds_bucket{le="2.5"} 1
+airoute_ttft_duration_seconds_bucket{le="5"} 1
+airoute_ttft_duration_seconds_bucket{le="10"} 1
+airoute_ttft_duration_seconds_bucket{le="30"} 1
+airoute_ttft_duration_seconds_bucket{le="60"} 1
+airoute_ttft_duration_seconds_bucket{le="120"} 1
+airoute_ttft_duration_seconds_bucket{le="+Inf"} 2
+airoute_ttft_duration_seconds_sum 135.036000
+airoute_ttft_duration_seconds_count 2

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/netguard"
+	"github.com/ifnodoraemon/airoute/internal/telemetry"
 )
 
 // DefaultDirectCallTimeout is the backstop for provider calls that carry no
@@ -74,6 +75,19 @@ type deadlineGuardTransport struct {
 }
 
 func (t *deadlineGuardTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if reqID, tp := telemetry.OutboundTraceHeaders(req.Context()); reqID != "" {
+		needReqID := req.Header.Get("X-Request-ID") == ""
+		needTraceParent := req.Header.Get("traceparent") == ""
+		if needReqID || needTraceParent {
+			req = req.Clone(req.Context())
+			if needReqID {
+				req.Header.Set("X-Request-ID", reqID)
+			}
+			if needTraceParent {
+				req.Header.Set("traceparent", tp)
+			}
+		}
+	}
 	if _, ok := req.Context().Deadline(); ok {
 		return t.base.RoundTrip(req)
 	}

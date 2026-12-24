@@ -85,7 +85,7 @@ export default function GeminiPlayground({ models = [], thinkingCapabilities = {
 
   return (
     <section className="grid lg:grid-cols-2 gap-4" aria-label={isZh ? 'Gemini 原生调试' : 'Gemini native playground'}>
-      <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
+      <div className="space-y-3 rounded-2xl border border-light bg-surface p-5">
         <label className="block text-xs font-semibold">{isZh ? '模型' : 'Model'}
           <select aria-label={isZh ? 'Gemini 模型' : 'Gemini model'} value={activeModel} onChange={event => {setModel(event.target.value);if (document) {const next={...document};delete next.thinking_control;if (next.generationConfig?.thinkingConfig) {next.generationConfig={...next.generationConfig};delete next.generationConfig.thinkingConfig;}if (thinkingCapabilities[event.target.value]?.summary) next.thinking_control={mode:'auto',include_summary:true};setBody(JSON.stringify(next,null,2));}}} className="ui-field mt-1">{models.map(name => <option key={name}>{name}</option>)}</select>
         </label>
@@ -104,7 +104,7 @@ export default function GeminiPlayground({ models = [], thinkingCapabilities = {
         </div>
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       </div>
-      <div className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 overflow-auto">
+      <div className="space-y-4 rounded-2xl border border-light bg-surface p-5 overflow-auto">
         {notice && !error && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{notice}</p>}
         {outcome === 'stopped' && <p role="status" className="text-sm text-slate-500">{isZh ? '生成已停止，已保留收到的内容。' : 'Generation stopped. Received content is preserved.'}</p>}
         {(result.feedback?.safetyRatings || result.safetyRatings.length > 0) && <details><summary>{isZh ? '安全评估' : 'Safety ratings'}</summary><pre className="text-xs whitespace-pre-wrap">{JSON.stringify(result.feedback?.safetyRatings || result.safetyRatings, null, 2)}</pre></details>}

@@ -1,25 +1,25 @@
 import { FileText, Check, Copy, X, Terminal, Code2, DownloadCloud, HardDrive, Server, Folder, FolderTree } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 
 export default function SkillManifestModal({
   copiedKey, handleCopyText, isZh, manifestSkill, manifestTab, origin, setClientGuideModalOpen,
   setManifestSkill, setManifestTab, setSelectedSkillForGuide, storageStatus
 }) {
+  useModalA11y(true, () => setManifestSkill(null));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setManifestSkill(null);
-      }}
+      onClick={(e) => e.target === e.currentTarget && setManifestSkill(null)}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="skill-manifest-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-gray-200 dark:border-slate-800 max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="skill-manifest-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         {/* 模态框头部 */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center justify-between pb-3 border-b border-light">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 rounded-lg">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="skill-manifest-modal-title-1" className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <h3 id="skill-manifest-modal-title-1" className="text-base font-bold text-primary flex items-center gap-2">
                 {manifestSkill.name}
                 <span className="text-xs font-mono font-normal text-amber-600 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded-sm border border-amber-200 dark:border-amber-800">
                   {manifestSkill.id}
@@ -57,14 +57,14 @@ export default function SkillManifestModal({
         </div>
 
         {/* Tab 导航 */}
-        <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-2">
+        <div className="flex items-center justify-between border-b border-light pb-2">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setManifestTab('skill_md')}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 manifestTab === 'skill_md'
                   ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  : 'text-secondary hover:bg-subtle'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -75,7 +75,7 @@ export default function SkillManifestModal({
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 manifestTab === 'bundle_tree'
                   ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  : 'text-secondary hover:bg-subtle'
               }`}
             >
               <FolderTree className="w-3.5 h-3.5" />
@@ -86,7 +86,7 @@ export default function SkillManifestModal({
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 manifestTab === 'metadata'
                   ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  : 'text-secondary hover:bg-subtle'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -97,7 +97,7 @@ export default function SkillManifestModal({
           {manifestTab === 'skill_md' && (
             <button
               onClick={() => handleCopyText(manifestSkill.manifest, 'manifest-full')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-subtle text-primary rounded-lg hover:bg-light transition-colors"
             >
               {copiedKey === 'manifest-full' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
               <span>{copiedKey === 'manifest-full' ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制 SOP' : 'Copy SOP')}</span>
@@ -112,7 +112,7 @@ export default function SkillManifestModal({
               <span>{isZh ? '纯业务 SOP 指令契约 (不包含客户端下载逻辑，三级渐进披露规范)' : 'Pure business SOP contract (3-tier progressive disclosure)'}</span>
               <span className="font-mono">{manifestSkill.manifest.length} {isZh ? '字符' : 'chars'}</span>
             </div>
-            <div className="bg-gray-900 text-gray-100 p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-[55vh] border border-gray-800">
+            <div className="bg-code-bg text-code-text p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-[55vh] border border-light">
               <pre>{manifestSkill.manifest}</pre>
             </div>
           </div>
@@ -122,9 +122,9 @@ export default function SkillManifestModal({
         {manifestTab === 'bundle_tree' && (
           <div className="space-y-4">
             {/* 存储后端与加速说明 */}
-            <div className="p-3 bg-linear-to-r from-gray-50 to-slate-100 dark:from-gray-900 dark:to-[#191B1F] rounded-xl border border-gray-200 dark:border-gray-800 flex items-start justify-between gap-3 text-xs">
+            <div className="p-3 bg-subtle rounded-xl border border-light flex items-start justify-between gap-3 text-xs">
               <div className="space-y-1">
-                <div className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                <div className="font-semibold text-primary flex items-center gap-1.5">
                   {storageStatus?.driver === 's3' ? (
                     <>
                       <Server className="w-4 h-4 text-emerald-600" />
@@ -149,7 +149,7 @@ export default function SkillManifestModal({
             </div>
 
             {/* 目录树预览 */}
-            <div className="bg-gray-900 text-gray-100 p-4 rounded-xl font-mono text-xs border border-gray-800 space-y-1.5">
+            <div className="bg-code-bg text-code-text p-4 rounded-xl font-mono text-xs border border-light space-y-1.5">
               <div className="text-amber-400 font-bold flex items-center gap-1.5 pb-2 border-b border-gray-800">
                 <Folder className="w-4 h-4" />
                 <span>{manifestSkill.id}.zip ({isZh ? 'agentskills.io 标准封装包' : 'agentskills.io standard bundle'})</span>
@@ -175,7 +175,7 @@ export default function SkillManifestModal({
             </div>
 
             {/* 快速拉取命令 */}
-            <div className="p-3 bg-gray-50 dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 space-y-1.5 text-xs">
+            <div className="p-3 bg-subtle rounded-xl border border-light space-y-1.5 text-xs">
               <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 font-medium">
                 <span>{isZh ? '终端下载并解压命令 (Terminal Quickstart)' : 'Terminal Quickstart Download & Unzip'}</span>
                 <button
@@ -186,7 +186,7 @@ export default function SkillManifestModal({
                   {isZh ? '复制命令' : 'Copy Command'}
                 </button>
               </div>
-              <pre className="p-2 bg-gray-900 text-gray-200 rounded-sm font-mono text-xs overflow-x-auto">
+              <pre className="p-2 bg-code-bg text-code-text rounded-sm font-mono text-xs overflow-x-auto">
     {`curl -sL ${origin}/api/v1/skills/${manifestSkill.id}/download -o ${manifestSkill.id}.zip
     unzip -q -o ${manifestSkill.id}.zip -d skills/`}
               </pre>
@@ -221,7 +221,7 @@ export default function SkillManifestModal({
                 <span>{copiedKey === 'meta-json' ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制 JSON' : 'Copy JSON')}</span>
               </button>
             </div>
-            <div className="bg-gray-900 text-gray-100 p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-[55vh] border border-gray-800">
+            <div className="bg-code-bg text-code-text p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-[55vh] border border-light">
               <pre>
     {JSON.stringify({
     schema_version: "agentskills.io/v1",
@@ -245,10 +245,10 @@ export default function SkillManifestModal({
         )}
 
         {/* 模态框底部 */}
-        <div className="flex justify-end pt-2 border-t border-gray-100 dark:border-gray-800">
+        <div className="flex justify-end pt-2 border-t border-light">
           <button
             onClick={() => setManifestSkill(null)}
-            className="px-4 py-2 text-xs font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+            className="ui-btn-secondary ui-btn-sm"
           >
             {isZh ? '关闭' : 'Close'}
           </button>

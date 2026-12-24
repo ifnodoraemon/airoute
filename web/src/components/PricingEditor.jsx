@@ -1,4 +1,5 @@
 import { RefreshCw, AlertCircle, X } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 import PricingOffPeakFields from './PricingOffPeakFields';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
@@ -8,13 +9,12 @@ export default function PricingEditor({
   isDayActive, isZh, keepEditingPricing, lang, pricingConfirming, requestClosePricing, saving, setFormData,
   toggleSlotDay, unpricedModels
 }) {
+  useModalA11y(true, () => requestClosePricing());
   return (
     <div
       data-testid="pricing-modal-overlay"
       className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestClosePricing();
-      }}
+      onClick={(e) => e.target === e.currentTarget && requestClosePricing()}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="pricing-editor-title-1" className="relative bg-surface border border-light rounded-xl p-6 sm:p-8 max-w-xl w-full shadow-xl space-y-5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
         <div className="border-b border-light pb-3 flex items-center justify-between">

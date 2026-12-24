@@ -45,7 +45,7 @@ func TestEstimateBiasModelLabelsAreBounded(t *testing.T) {
 	body := m.ToPrometheusFormat()
 	for _, prefix := range []string{
 		"airoute_billing_estimate_bias_ppm{model=",
-		"airoute_billing_estimate_samples{model=",
+		"airoute_billing_estimate_samples_total{model=",
 	} {
 		if got := strings.Count(body, prefix); got > modelLabelCap+1 {
 			t.Fatalf("%s exported %d series, want <= %d", prefix, got, modelLabelCap+1)

@@ -26,7 +26,7 @@ export default function OneTimeKeyDialog({ credential, username, onClose, lang =
         <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">
           {isZh ? '明文仅显示这一次，关闭后无法再次查看。请保存后再继续。' : 'The plaintext is shown only once. Save it before continuing; it cannot be viewed again.'}
         </p>
-        <code className="block select-all break-all rounded-lg bg-slate-100 dark:bg-slate-900 p-3 text-xs" data-testid="initial-api-key">{credential}</code>
+        <code className="block select-all break-all rounded-lg bg-code-bg text-code-text p-3 font-mono text-xs" data-testid="initial-api-key">{credential}</code>
         {copyError && <p role="alert" className="text-xs text-rose-600">{isZh ? '复制失败，请手动选中并复制密钥。' : 'Copy failed. Select and copy the key manually.'}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={copy} className="ui-btn-secondary">{copied ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制 API 密钥' : 'Copy API key')}</button>

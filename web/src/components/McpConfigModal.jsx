@@ -1,16 +1,16 @@
 import { Check, Copy, X, AlertCircle, FileCode, Lock } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 
 export default function McpConfigModal({
   activeConfigClient, configToken, copiedKey, getClaudeConfig, getClineConfig, getCurlSnippet,
   getCursorConfig, getPythonSnippet, handleCopyText, isZh, selectedServerForConfig, setActiveConfigClient,
   setConfigModalOpen, setConfigToken
 }) {
+  useModalA11y(true, () => setConfigModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setConfigModalOpen(false);
-      }}
+      onClick={(e) => e.target === e.currentTarget && setConfigModalOpen(false)}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="mcp-config-modal-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light">

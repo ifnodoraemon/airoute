@@ -63,9 +63,10 @@ func TestMetrics_EstimateCalibrationSamplesAreExposed(t *testing.T) {
 
 	promText := m.ToPrometheusFormat()
 	for _, want := range []string{
-		`airoute_billing_estimate_samples{model="gpt-4o"} 7`,
-		`airoute_billing_estimate_samples{model="claude-3-5-sonnet"} 3`,
-		"airoute_billing_estimate_samples 10",
+		`airoute_billing_estimate_samples_total{model="gpt-4o"} 7`,
+		`airoute_billing_estimate_samples_total{model="claude-3-5-sonnet"} 3`,
+		"airoute_billing_estimate_samples_global_total 10",
+		"airoute_billing_estimate_bias_global_ppm ",
 	} {
 		if !strings.Contains(promText, want) {
 			t.Fatalf("expected %q in Prometheus text, got:\n%s", want, promText)

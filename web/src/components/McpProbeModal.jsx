@@ -1,4 +1,5 @@
 import { X, Send, Radio, BookOpen, Lock, Check, XCircle } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 import McpProbeSelection from './McpProbeSelection';
 import McpProbeArguments from './McpProbeArguments';
 import McpProbeTrace from './McpProbeTrace';
@@ -10,6 +11,7 @@ export default function McpProbeModal({
   probeToolArgs, probeToolName, requestViewTab, servers, setProbeMethod, setProbeModalOpen, setProbeServer,
   setProbeToken, setProbeToolArgs, setRequestViewTab
 }) {
+  useModalA11y(true, () => setProbeModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"

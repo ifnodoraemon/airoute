@@ -65,7 +65,7 @@ export default function SupplierCSVImport({ adminFetch, onImported, showToast, l
         </div> : <>
           <p className="text-xs">{isZh ? `共 ${preview.items.length} 行，通过校验后确认写入；相同渠道和模型将覆盖原价。` : `${preview.items.length} valid rows. Confirm to import; matching channel/model prices will be overwritten.`}</p>
           <div className="max-h-72 overflow-auto text-xs">
-            {preview.items.slice(0, 20).map((item, index) => <div key={index} className="py-2 border-b dark:border-slate-700"><p className="font-mono mb-1">{item.channel} / {item.model}</p><SupplierQuoteSummary quote={item} lang={lang} /></div>)}
+            {preview.items.slice(0, 20).map((item, index) => <div key={index} className="py-2 border-b border-light"><p className="font-mono mb-1">{item.channel} / {item.model}</p><SupplierQuoteSummary quote={item} lang={lang} /></div>)}
             {preview.items.length > 20 && <p>{isZh ? '预览仅展示前 20 行' : 'Preview shows the first 20 rows'}</p>}
           </div>
         </>}

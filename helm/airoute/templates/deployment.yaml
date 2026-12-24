@@ -9,7 +9,14 @@ metadata:
     {{- include "airoute.labels" . | nindent 4 }}
 spec:
   strategy:
+    {{- if .Values.persistence.enabled }}
     type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}

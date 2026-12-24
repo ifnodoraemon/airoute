@@ -1,16 +1,16 @@
 import { RefreshCw, Coins, X } from 'lucide-react';
+import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 export default function UserQuotaModal({
   adjustingQuota, discardQuota, handleAdjustQuota, isZh, keepEditingQuota, lang, quotaConfirming,
   quotaModalError, quotaMode, quotaTargetUser, quotaValue, requestCloseQuota, setQuotaMode, setQuotaValue
 }) {
+  useModalA11y(true, () => requestCloseQuota());
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestCloseQuota();
-      }}
+      onClick={(e) => e.target === e.currentTarget && requestCloseQuota()}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="user-quota-modal-title-1" className="relative bg-surface border border-light rounded-xl p-6 max-w-sm w-full shadow-xl space-y-4 animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-light pb-3">

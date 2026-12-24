@@ -144,25 +144,26 @@ func (m *Metrics) writePipelineMetrics(sb *strings.Builder, stats prometheusSnap
 }
 
 func (m *Metrics) writeEstimateMetrics(sb *strings.Builder, stats prometheusSnapshot) {
-	// The per-model series are bounded by modelLabelCap in metrics.go: models past
-	// the cap fold into the "_unrecognized" bucket, so a client-influenced model
-	// string cannot grow the exported series set without bound.
-	writePrometheusScalar(sb, "airoute_billing_estimate_bias_ppm", "Local estimate vs upstream tokenizer, parts per million", "gauge", "%d", m.EstimateBiasPPM.Load())
+	// Keep unlabeled global totals and per-model series in separate OpenMetrics
+	// families so scrapers never reject mixed label sets. Per-model series remain
+	// bounded by modelLabelCap in metrics.go (overflow folds into "_unrecognized").
+	writePrometheusScalar(sb, "airoute_billing_estimate_bias_global_ppm", "Fleet-wide weighted local estimate vs upstream tokenizer bias, parts per million", "gauge", "%d", m.EstimateBiasPPM.Load())
+	sb.WriteString("# HELP airoute_billing_estimate_bias_ppm Local estimate vs upstream tokenizer, parts per million\n")
+	sb.WriteString("# TYPE airoute_billing_estimate_bias_ppm gauge\n")
 	for model, ppm := range m.EstimateBiasByModel() {
-		sb.WriteString(fmt.Sprintf("airoute_billing_estimate_bias_ppm{model=%q} %d\n", escapePrometheusLabel(model), ppm))
+		fmt.Fprintf(sb, "airoute_billing_estimate_bias_ppm{model=%q} %d\n", escapePrometheusLabel(model), ppm)
 	}
 
 	// A learned ratio is only applied after a minimum number of samples for that
-	// model, so the counts are exported next to the bias: without them a bias value
-	// cannot be told apart from one that is deliberately not in effect yet.
-	sb.WriteString("# HELP airoute_billing_estimate_samples Upstream usage reports behind each model's learned token ratio\n")
-	sb.WriteString("# TYPE airoute_billing_estimate_samples gauge\n")
+	// model, so the counts are exported next to the bias.
+	sb.WriteString("# HELP airoute_billing_estimate_samples_total Upstream usage reports behind each model's learned token ratio\n")
+	sb.WriteString("# TYPE airoute_billing_estimate_samples_total counter\n")
 	var estimateSamplesTotal uint64
 	for model, samples := range m.EstimateSamplesByModel() {
 		estimateSamplesTotal += samples
-		sb.WriteString(fmt.Sprintf("airoute_billing_estimate_samples{model=%q} %d\n", escapePrometheusLabel(model), samples))
+		fmt.Fprintf(sb, "airoute_billing_estimate_samples_total{model=%q} %d\n", escapePrometheusLabel(model), samples)
 	}
-	sb.WriteString(fmt.Sprintf("airoute_billing_estimate_samples %d\n", estimateSamplesTotal))
+	writePrometheusScalar(sb, "airoute_billing_estimate_samples_global_total", "Total upstream usage reports across all models' learned token ratios", "counter", "%d", estimateSamplesTotal)
 }
 
 func (m *Metrics) writeSettlementMetrics(sb *strings.Builder, stats prometheusSnapshot) {
@@ -218,28 +219,6 @@ func (m *Metrics) writeModelMetrics(sb *strings.Builder, stats prometheusSnapsho
 			}
 		}
 	}
-}
-
-func (m *Metrics) writeDurationHistograms(sb *strings.Builder, stats prometheusSnapshot) {
-	// Prometheus Histogram for Request Duration
-	sb.WriteString("# HELP airoute_request_duration_ms Request latency duration histogram in milliseconds\n")
-	sb.WriteString("# TYPE airoute_request_duration_ms histogram\n")
-	for _, b := range defaultLatencyBuckets {
-		sb.WriteString(fmt.Sprintf("airoute_request_duration_ms_bucket{le=\"%.0f\"} %d\n", b, stats.latCounts[b]))
-	}
-	sb.WriteString(fmt.Sprintf("airoute_request_duration_ms_bucket{le=\"+Inf\"} %d\n", stats.durCount))
-	sb.WriteString(fmt.Sprintf("airoute_request_duration_ms_sum %.2f\n", stats.durTotal))
-	sb.WriteString(fmt.Sprintf("airoute_request_duration_ms_count %d\n", stats.durCount))
-
-	// Prometheus Histogram for TTFT
-	sb.WriteString("# HELP airoute_ttft_duration_ms Time To First Token histogram in milliseconds\n")
-	sb.WriteString("# TYPE airoute_ttft_duration_ms histogram\n")
-	for _, b := range defaultTTFTBuckets {
-		sb.WriteString(fmt.Sprintf("airoute_ttft_duration_ms_bucket{le=\"%.0f\"} %d\n", b, stats.ttftCounts[b]))
-	}
-	sb.WriteString(fmt.Sprintf("airoute_ttft_duration_ms_bucket{le=\"+Inf\"} %d\n", stats.ttftCount))
-	sb.WriteString(fmt.Sprintf("airoute_ttft_duration_ms_sum %.2f\n", stats.ttftTotal))
-	sb.WriteString(fmt.Sprintf("airoute_ttft_duration_ms_count %d\n", stats.ttftCount))
 }
 
 func writePrometheusScalar(sb *strings.Builder, name, help, kind, format string, value any) {
