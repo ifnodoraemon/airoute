@@ -20,7 +20,6 @@ internal/api/ops_handler.go:Handler.HandlePublicStatus 67
 internal/api/rerank_handler.go:Handler.HandleRerank 68
 internal/api/responses_handler.go:Handler.HandleResponses 87
 internal/billing/engine.go:BillingEngine.ReloadPrices 83
-internal/billing/engine_cost.go:BillingEngine.CalculateCostForUnitsWithCacheCreation 100
 internal/billing/engine_price_resolve.go:BillingEngine.resolvePriceWithSource 61
 internal/billing/strategy.go:CustomOffPeakStrategy.Evaluate 82
 internal/billing/strategy_validation.go:validateSlots 84
@@ -60,7 +59,6 @@ internal/controlplane/user_create.go:AdminHandler.CreateUser 130
 internal/middleware/authz_ratelimit.go:CheckKeyRateLimits 65
 internal/middleware/trace.go:AccessLogMiddleware 61
 internal/model/multimodal.go:ParseMessageContent 93
-internal/model/usage.go:Usage.UnmarshalJSON 64
 internal/provider/anthropic.go:AnthropicProvider.ChatComplete 112
 internal/provider/anthropic_convert.go:convertOpenAIToAnthropic 192
 internal/provider/anthropic_stream.go:AnthropicProvider.ChatCompleteStream 280

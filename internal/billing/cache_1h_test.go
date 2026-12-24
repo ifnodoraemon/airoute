@@ -29,3 +29,17 @@ func TestCacheWrite1hTierBilledAt2x(t *testing.T) {
 		t.Fatalf("unexpected snapshot: %+v", snap)
 	}
 }
+
+func TestCacheTiersClampWritesAfterReads(t *testing.T) {
+	engine := engineWithPrice(&storage.ModelPriceRecord{
+		Model: "mixed", GroupName: "default", PromptPrice: 10, CacheReadPrice: 1, FixedPrice: 1,
+	})
+	cost, _, saved, _, _, snap := engine.CalculateCostWithCacheTiers(
+		"mixed", "default", 100, -5, 70, 200, 300, 0, time.Now(),
+	)
+	// 70 reads and the remaining 30 hourly writes, with one fixed charge.
+	if cost != 1.00067 || saved != 0.00063 || snap == nil || snap.BillableUnits != 1 ||
+		snap.CacheCreationTokens != 30 || snap.CacheCreation1hTokens != 30 {
+		t.Fatalf("cost=%v saved=%v snapshot=%+v", cost, saved, snap)
+	}
+}

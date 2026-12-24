@@ -77,70 +77,11 @@ func (e *BillingEngine) CalculateCostWithCacheTiers(modelName, groupName string,
 	if p == nil {
 		return 0, 0, 0, false, 1.0, nil
 	}
-	if units < 1 {
-		units = 1
-	}
+	units = max(units, 1)
 	fixedCost := p.FixedPrice * float64(units)
-
-	if promptTokens < 0 {
-		promptTokens = 0
-	}
-	if completionTokens < 0 {
-		completionTokens = 0
-	}
-	if cachedTokens < 0 {
-		cachedTokens = 0
-	}
-	if cacheCreationTokens < 0 {
-		cacheCreationTokens = 0
-	}
-	if cachedTokens > promptTokens {
-		cachedTokens = promptTokens
-	}
-	// Cache writes and cache reads are disjoint and both live inside promptTokens;
-	// clamping the write count after the read count keeps the three buckets from
-	// exceeding the prompt.
-	if cacheCreationTokens > promptTokens-cachedTokens {
-		cacheCreationTokens = promptTokens - cachedTokens
-	}
-
-	if cacheCreation1hTokens < 0 {
-		cacheCreation1hTokens = 0
-	}
-	if cacheCreation1hTokens > cacheCreationTokens {
-		cacheCreation1hTokens = cacheCreationTokens
-	}
-	cacheCreation5mTokens := cacheCreationTokens - cacheCreation1hTokens
-	uncachedPrompt := promptTokens - cachedTokens - cacheCreationTokens
-	cacheWritePrice := p.PromptPrice * cacheWritePriceMultiplier
-	cacheWrite1hPrice := p.PromptPrice * cacheWrite1hPriceMultiplier
-
-	// Standard benchmark token costs
-	promptCost := (float64(uncachedPrompt) * p.PromptPrice) / 1_000_000.0
-	cachedCost := (float64(cachedTokens) * p.CacheReadPrice) / 1_000_000.0
-	cacheWriteCost := (float64(cacheCreation5mTokens)*cacheWritePrice + float64(cacheCreation1hTokens)*cacheWrite1hPrice) / 1_000_000.0
-	compCost := (float64(completionTokens) * p.CompletionPrice) / 1_000_000.0
-	baseTokenCost := promptCost + cachedCost + cacheWriteCost + compCost
-
-	if cachedTokens > 0 && p.PromptPrice > p.CacheReadPrice {
-		cacheSaved = (float64(cachedTokens) * (p.PromptPrice - p.CacheReadPrice)) / 1_000_000.0
-	}
-
-	// Group Multiplier Evaluation:
-	// A pricing group scales base rates by a multiplier (e.g. vip: 0.8x, enterprise: 1.5x).
-	// If the price record is not a group-specific override (i.e. it resolved to the
-	// default base rate or standard fallback), apply the group multiplier.
-	grp := strings.ToLower(strings.TrimSpace(groupName))
-	multiplier := 1.0
-	if grp != "" && grp != "default" {
-		pGrp := strings.ToLower(strings.TrimSpace(p.GroupName))
-		if pGrp != grp {
-			multiplier = e.GetGroupMultiplier(grp)
-			if multiplier <= 0 {
-				multiplier = 1.0
-			}
-		}
-	}
+	tokens := priceUsageTokens(p, promptTokens, completionTokens, cachedTokens, cacheCreationTokens, cacheCreation1hTokens)
+	baseTokenCost, cacheSaved := tokens.cost, tokens.saved
+	multiplier := e.priceGroupMultiplier(p, groupName)
 
 	groupedTokenCost := baseTokenCost * multiplier
 	groupedFixedCost := fixedCost * multiplier
@@ -171,8 +112,8 @@ func (e *BillingEngine) CalculateCostWithCacheTiers(modelName, groupName string,
 	snapshot = &storage.UsagePricingSnapshot{
 		Model: p.Model, GroupName: groupName, PriceGroup: p.GroupName, Currency: p.Currency,
 		PromptPrice: p.PromptPrice, CompletionPrice: p.CompletionPrice, CacheReadPrice: p.CacheReadPrice,
-		CacheWritePrice: cacheWritePrice, CacheWrite1hPrice: cacheWrite1hPrice,
-		CacheCreationTokens: cacheCreationTokens, CacheCreation1hTokens: cacheCreation1hTokens,
+		CacheWritePrice: tokens.writePrice, CacheWrite1hPrice: tokens.write1hPrice,
+		CacheCreationTokens: tokens.writes, CacheCreation1hTokens: tokens.writes1h,
 		FixedPrice: p.FixedPrice, GroupMultiplier: multiplier, OffPeakDiscount: discount, BillableUnits: units,
 	}
 	return cost, totalSaved, cacheSaved, isOffPeak, discount, snapshot
@@ -182,4 +123,46 @@ func (e *BillingEngine) CalculateCostWithCacheTiers(modelName, groupName string,
 // to eliminate IEEE-754 binary floating point precision drift.
 func roundPrecision(val float64) float64 {
 	return math.Round(val*1e8) / 1e8
+}
+
+type tokenCharges struct {
+	cost, saved              float64
+	writePrice, write1hPrice float64
+	writes, writes1h         int
+}
+
+func priceUsageTokens(p *storage.ModelPriceRecord, prompt, completion, reads, writes, writes1h int) tokenCharges {
+	// Reads and writes are disjoint subsets of the prompt. Hourly writes are
+	// included in the write total, so only the remainder uses the 5m rate.
+	prompt = max(prompt, 0)
+	reads = min(max(reads, 0), prompt)
+	writes = min(max(writes, 0), prompt-reads)
+	writes1h = min(max(writes1h, 0), writes)
+	charges := tokenCharges{
+		writes: writes, writes1h: writes1h,
+		writePrice:   p.PromptPrice * cacheWritePriceMultiplier,
+		write1hPrice: p.PromptPrice * cacheWrite1hPriceMultiplier,
+	}
+	promptCost := float64(prompt-reads-writes) * p.PromptPrice / 1_000_000
+	cachedCost := float64(reads) * p.CacheReadPrice / 1_000_000
+	writeCost := (float64(writes-writes1h)*charges.writePrice + float64(writes1h)*charges.write1hPrice) / 1_000_000
+	completionCost := float64(max(completion, 0)) * p.CompletionPrice / 1_000_000
+	charges.cost = promptCost + cachedCost + writeCost + completionCost
+	if reads > 0 && p.PromptPrice > p.CacheReadPrice {
+		charges.saved = float64(reads) * (p.PromptPrice - p.CacheReadPrice) / 1_000_000
+	}
+	return charges
+}
+
+// Group-specific overrides already include the group's pricing.
+func (e *BillingEngine) priceGroupMultiplier(p *storage.ModelPriceRecord, group string) float64 {
+	group = strings.ToLower(strings.TrimSpace(group))
+	if group == "" || group == "default" || group == strings.ToLower(strings.TrimSpace(p.GroupName)) {
+		return 1
+	}
+	m := e.GetGroupMultiplier(group)
+	if m <= 0 {
+		return 1
+	}
+	return m
 }
