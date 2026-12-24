@@ -10,6 +10,9 @@ import (
 
 // HandleMCPInfo returns JSON discovery info and copyable configurations.
 func (h *Handler) HandleMCPInfo(c *gin.Context) {
+	if !validateMCPOrigin(c) {
+		return
+	}
 	origin := controlplane.ResolvePublicBaseURL(c)
 	sseURL := fmt.Sprintf("%s/mcp/sse", origin)
 	mcpEnabled := true
@@ -35,8 +38,9 @@ func (h *Handler) HandleMCPInfo(c *gin.Context) {
 			"enabled_skills":     enabledSkills,
 		},
 		"endpoints": gin.H{
-			"messages": fmt.Sprintf("%s/mcp/messages", origin),
-			"sse":      sseURL,
+			"streamable_http": fmt.Sprintf("%s/mcp", origin),
+			"messages":        fmt.Sprintf("%s/mcp/messages", origin),
+			"sse":             sseURL,
 		},
 		"configs": gin.H{
 			"claude_desktop": gin.H{"mcpServers": gin.H{"airoute-gateway": gin.H{"command": "airoute", "args": []string{"mcp", "stdio"}}}},

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,10 +21,10 @@ import (
 
 // SupportedVersions lists the MCP protocol revisions this server implements,
 // newest first.
-var SupportedVersions = []string{"2026-07-28", "2025-11-25", "2024-11-05"}
+var SupportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // DefaultProtocolVersion is the newest MCP revision this server speaks.
-const DefaultProtocolVersion = "2026-07-28"
+const DefaultProtocolVersion = "2025-11-25"
 
 // UsageRecord carries billing and audit data from airoute_chat back to the API layer.
 type UsageRecord struct {
@@ -122,7 +123,7 @@ func requestedProtocolVersion(req *mcpRequest) string {
 }
 
 func isJSONRPCNotification(req *mcpRequest) bool {
-	return req != nil && req.ID == nil
+	return req != nil && !req.HasID && req.ID == nil
 }
 
 func isMCPNotificationMethod(method string) bool {
@@ -145,8 +146,11 @@ func (h *Handler) authenticateCallerDigest(keyDigest string) (*storage.APIKeyRec
 
 // HandleMCPMessages handles POST /mcp/messages (JSON-RPC 2.0 over HTTP).
 func (h *Handler) HandleMCPMessages(c *gin.Context) {
+	if !validateMCPOrigin(c) {
+		return
+	}
 	req, ok := parseMCPMessageRequest(c)
-	if !ok {
+	if !ok || h.rejectUnsupportedProtocolHeader(c, &req) {
 		return
 	}
 	sessionID := c.Query("sessionId")
@@ -176,15 +180,29 @@ func (h *Handler) HandleMCPMessages(c *gin.Context) {
 func parseMCPMessageRequest(c *gin.Context) (mcpRequest, bool) {
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to read body"})
+		c.JSON(http.StatusBadRequest, newMCPErrorResponse(nil, -32700, "Failed to read body"))
+		return mcpRequest{}, false
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] == '[' {
+		c.JSON(http.StatusBadRequest, newMCPErrorResponse(nil, -32600, "Invalid Request"))
+		return mcpRequest{}, false
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &fields); err != nil {
+		c.JSON(http.StatusBadRequest, newMCPErrorResponse(nil, -32700, "Parse error"))
 		return mcpRequest{}, false
 	}
 	var req mcpRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		c.JSON(http.StatusBadRequest, mcpResponse{
-			JSONRPC: "2.0",
-			Error:   &mcpError{Code: -32700, Message: "Parse error"},
-		})
+	if err := json.Unmarshal(trimmed, &req); err != nil {
+		c.JSON(http.StatusBadRequest, newMCPErrorResponse(nil, -32600, "Invalid Request"))
+		return mcpRequest{}, false
+	}
+	if _, hasID := fields["id"]; hasID {
+		req.HasID = true
+	}
+	if req.JSONRPC != "2.0" || strings.TrimSpace(req.Method) == "" {
+		c.JSON(http.StatusBadRequest, newMCPErrorResponse(req.ID, -32600, "Invalid Request"))
 		return mcpRequest{}, false
 	}
 	return req, true
@@ -194,9 +212,12 @@ func (h *Handler) resolveMessageSessionAndCaller(c *gin.Context, sessionID strin
 	callerKey := storage.HashAPIKey(extractMCPKey(c))
 	var sess *mcpSession
 	if sessionID != "" {
-		if sVal, ok := h.sessions.Load(sessionID); ok {
-			sess, _ = sVal.(*mcpSession)
+		sVal, ok := h.sessions.Load(sessionID)
+		if !ok {
+			c.JSON(http.StatusNotFound, newMCPErrorResponse(nil, -32000, "MCP session not found or expired"))
+			return nil, nil, false
 		}
+		sess, _ = sVal.(*mcpSession)
 	}
 	if callerKey == "" && sess != nil {
 		callerKey = sess.apiKey
@@ -208,10 +229,7 @@ func (h *Handler) resolveMessageSessionAndCaller(c *gin.Context, sessionID strin
 		return nil, nil, false
 	}
 	if sess != nil && sess.apiKey != "" && callerKey != sess.apiKey {
-		c.JSON(http.StatusForbidden, mcpResponse{
-			JSONRPC: "2.0",
-			Error:   &mcpError{Code: -32000, Message: "Forbidden: this SSE session belongs to a different API key"},
-		})
+		c.JSON(http.StatusForbidden, newMCPErrorResponse(nil, -32000, "Forbidden: this SSE session belongs to a different API key"))
 		return nil, nil, false
 	}
 	if !h.checkCallerRateLimits(reqCtx, c, caller) {

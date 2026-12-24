@@ -119,7 +119,9 @@ func runMCPStdioBridge(endpoint string) int {
 
 		respBody, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		fmt.Println(string(respBody))
+		if resp.StatusCode != http.StatusAccepted && len(bytes.TrimSpace(respBody)) > 0 {
+			fmt.Println(string(respBody))
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		fmt.Fprintf(os.Stderr, "读取 stdin 失败: %v\n", err)

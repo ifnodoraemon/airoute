@@ -58,7 +58,7 @@ func TestMCPServerAndSessionLogs(t *testing.T) {
 		require.NoError(t, err)
 		server := body["server"].(map[string]interface{})
 		assert.Equal(t, "Airoute", server["name"])
-		assert.Equal(t, "mcp/2026-07-28", server["protocol"])
+		assert.Equal(t, "mcp/2025-11-25", server["protocol"])
 		assert.Contains(t, body, "endpoints")
 		assert.Contains(t, body, "configs")
 	})
@@ -69,7 +69,7 @@ func TestMCPServerAndSessionLogs(t *testing.T) {
 			"id":      1,
 			"method":  "initialize",
 			"params": map[string]interface{}{
-				"protocolVersion": "2026-07-28",
+				"protocolVersion": "2025-11-25",
 			},
 		}
 		data, _ := json.Marshal(payload)
@@ -84,7 +84,7 @@ func TestMCPServerAndSessionLogs(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, float64(1), res["id"])
 		result := res["result"].(map[string]interface{})
-		assert.Equal(t, "2026-07-28", result["protocolVersion"])
+		assert.Equal(t, "2025-11-25", result["protocolVersion"])
 		serverInfo := result["serverInfo"].(map[string]interface{})
 		assert.Equal(t, "Airoute", serverInfo["name"])
 	})

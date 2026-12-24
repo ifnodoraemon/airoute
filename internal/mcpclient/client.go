@@ -22,10 +22,9 @@ import (
 // legacy.go (HTTP/SSE), and stdio.go (newline-delimited JSON-RPC over stdio).
 
 const (
-	// mcpClientProtocolVersion is the revision this client implements. The
-	// task's contract is explicit about 2024-11-05; servers negotiate down in
-	// their initialize reply.
-	mcpClientProtocolVersion = "2024-11-05"
+	// mcpClientProtocolVersion is the newest MCP revision this client advertises.
+	// Servers negotiate down in their initialize reply.
+	mcpClientProtocolVersion = "2025-11-25"
 	// mcpClientName identifies the gateway in initialize.
 	mcpClientName = "airoute-gateway"
 	// mcpClientMaxResponseBytes caps everything read back from an untrusted MCP

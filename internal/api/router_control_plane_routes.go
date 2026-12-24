@@ -35,10 +35,14 @@ func registerMCPRoutes(r *gin.Engine, dispatcher *router.Dispatcher, repo *stora
 	mcpHandler := NewMCPHandler(dispatcher, repo)
 	r.GET("/mcp/sse", mcpHandler.HandleMCPSSE)
 	r.POST("/mcp/messages", mcpHandler.HandleMCPMessages)
-	r.GET("/mcp", mcpHandler.HandleMCPInfo)
+	r.GET("/mcp", mcpHandler.HandleMCPGet)
+	r.POST("/mcp", mcpHandler.HandleMCPStreamablePost)
+	r.DELETE("/mcp", mcpHandler.HandleMCPStreamableDelete)
 	r.GET("/v1/mcp/sse", mcpHandler.HandleMCPSSE)
 	r.POST("/v1/mcp/messages", mcpHandler.HandleMCPMessages)
-	r.GET("/v1/mcp", mcpHandler.HandleMCPInfo)
+	r.GET("/v1/mcp", mcpHandler.HandleMCPGet)
+	r.POST("/v1/mcp", mcpHandler.HandleMCPStreamablePost)
+	r.DELETE("/v1/mcp", mcpHandler.HandleMCPStreamableDelete)
 }
 
 func registerControlPlaneRoutes(r *gin.Engine, adminHandler *controlplane.AdminHandler) {

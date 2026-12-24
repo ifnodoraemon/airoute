@@ -3,6 +3,7 @@ package mcpclient
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -67,7 +68,7 @@ func mcpFallbackStatus(status int) bool {
 }
 
 // mcpNewHTTPRequest builds a JSON-RPC POST with the MCP headers.
-func mcpNewHTTPRequest(ctx context.Context, endpoint string, payload []byte, sessionID string) (*http.Request, error) {
+func mcpNewHTTPRequest(ctx context.Context, endpoint string, payload []byte, sessionID, protocolVersion string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
@@ -76,9 +77,41 @@ func mcpNewHTTPRequest(ctx context.Context, endpoint string, payload []byte, ses
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if sessionID != "" {
 		req.Header.Set("Mcp-Session-Id", sessionID)
-		req.Header.Set("MCP-Protocol-Version", mcpClientProtocolVersion)
+		if protocolVersion == "" {
+			protocolVersion = mcpClientProtocolVersion
+		}
+		req.Header.Set("MCP-Protocol-Version", protocolVersion)
 	}
 	return req, nil
+}
+
+func mcpNegotiatedVersion(initResult json.RawMessage) string {
+	var parsed struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(initResult, &parsed) == nil && strings.TrimSpace(parsed.ProtocolVersion) != "" {
+		return strings.TrimSpace(parsed.ProtocolVersion)
+	}
+	return mcpClientProtocolVersion
+}
+
+func mcpCloseStreamableSession(endpoint, sessionID, protocolVersion string) {
+	if sessionID == "" {
+		return
+	}
+	delCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(delCtx, http.MethodDelete, endpoint, nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("Mcp-Session-Id", sessionID)
+	if protocolVersion != "" {
+		req.Header.Set("MCP-Protocol-Version", protocolVersion)
+	}
+	if resp, err := mcpClientHTTPClient.Do(req); err == nil {
+		resp.Body.Close()
+	}
 }
 
 // callStreamableHTTPMCPTool runs the full streamable-HTTP lifecycle and returns
@@ -93,7 +126,7 @@ func callStreamableHTTPMCPTool(ctx context.Context, endpoint, toolName string, a
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP initialize request: %w", err)
 	}
-	initResp, sessionID, err := mcpStreamableRequest(callCtx, endpoint, "", payload, initID, true)
+	initResp, sessionID, err := mcpStreamableRequest(callCtx, endpoint, "", "", payload, initID, true)
 	if err != nil {
 		return "", true, err
 	}
@@ -103,13 +136,15 @@ func callStreamableHTTPMCPTool(ctx context.Context, endpoint, toolName string, a
 	if len(initResp.Result) == 0 {
 		return "", true, fmt.Errorf("MCP server '%s' returned an empty initialize result", endpoint)
 	}
+	negotiatedVersion := mcpNegotiatedVersion(initResp.Result)
+	defer mcpCloseStreamableSession(endpoint, sessionID, negotiatedVersion)
 
 	// 2. notifications/initialized — a notification, no reply expected.
 	notifyPayload, err := mcpBuildRequest(0, "notifications/initialized", nil)
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP initialized notification: %w", err)
 	}
-	if err := mcpStreamableNotify(callCtx, endpoint, sessionID, notifyPayload); err != nil {
+	if err := mcpStreamableNotify(callCtx, endpoint, sessionID, negotiatedVersion, notifyPayload); err != nil {
 		return "", true, err
 	}
 
@@ -119,7 +154,7 @@ func callStreamableHTTPMCPTool(ctx context.Context, endpoint, toolName string, a
 	if err != nil {
 		return "", true, fmt.Errorf("failed to serialize MCP tools/call request: %w", err)
 	}
-	resp, _, err := mcpStreamableRequest(callCtx, endpoint, sessionID, payload, callID, false)
+	resp, _, err := mcpStreamableRequest(callCtx, endpoint, sessionID, negotiatedVersion, payload, callID, false)
 	if err != nil {
 		return "", true, err
 	}
@@ -134,8 +169,8 @@ func callStreamableHTTPMCPTool(ctx context.Context, endpoint, toolName string, a
 // the (possibly new) session id. allowFallback is true only for messages sent
 // before any tool work happened, so a failing tools/call is never replayed on
 // another transport.
-func mcpStreamableRequest(ctx context.Context, endpoint, sessionID string, payload []byte, id int64, allowFallback bool) (*mcpClientResponse, string, error) {
-	req, err := mcpNewHTTPRequest(ctx, endpoint, payload, sessionID)
+func mcpStreamableRequest(ctx context.Context, endpoint, sessionID, protocolVersion string, payload []byte, id int64, allowFallback bool) (*mcpClientResponse, string, error) {
+	req, err := mcpNewHTTPRequest(ctx, endpoint, payload, sessionID, protocolVersion)
 	if err != nil {
 		return nil, sessionID, fmt.Errorf("failed to initialize HTTP request to '%s': %w", endpoint, err)
 	}
@@ -219,8 +254,8 @@ func mcpReadStreamableSSEReply(ctx context.Context, body io.ReadCloser, endpoint
 }
 
 // mcpStreamableNotify posts a JSON-RPC notification and drains any response.
-func mcpStreamableNotify(ctx context.Context, endpoint, sessionID string, payload []byte) error {
-	req, err := mcpNewHTTPRequest(ctx, endpoint, payload, sessionID)
+func mcpStreamableNotify(ctx context.Context, endpoint, sessionID, protocolVersion string, payload []byte) error {
+	req, err := mcpNewHTTPRequest(ctx, endpoint, payload, sessionID, protocolVersion)
 	if err != nil {
 		return fmt.Errorf("failed to initialize HTTP request to '%s': %w", endpoint, err)
 	}

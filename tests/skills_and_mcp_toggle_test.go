@@ -39,7 +39,7 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	assert.Equal(t, 1, len(mcpServers))
 	assert.Equal(t, "airoute-gateway", mcpServers[0].ID)
 
-	// 1.2 Test MCP 2026-07-28 server/discover (Stateless Discovery RPC)
+	// 1.2 Test MCP 2025-11-25 server/discover (Discovery RPC)
 	discRPCReq := map[string]interface{}{
 		"jsonrpc": "2.0",
 		"id":      99,
@@ -51,8 +51,8 @@ func TestSkills_OnDemandTogglingAndMCP(t *testing.T) {
 	wDiscRPC := httptest.NewRecorder()
 	engine.ServeHTTP(wDiscRPC, reqDiscRPC)
 	assert.Equal(t, http.StatusOK, wDiscRPC.Code)
-	assert.Equal(t, "2026-07-28", wDiscRPC.Header().Get("MCP-Protocol-Version"))
-	assert.Contains(t, wDiscRPC.Body.String(), "2026-07-28")
+	assert.Equal(t, "2025-11-25", wDiscRPC.Header().Get("MCP-Protocol-Version"))
+	assert.Contains(t, wDiscRPC.Body.String(), "2025-11-25")
 	assert.Contains(t, wDiscRPC.Body.String(), `"name":"Airoute"`)
 
 	// 2. Query MCP tools/list - active tools should be present

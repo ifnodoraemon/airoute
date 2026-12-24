@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -49,7 +50,7 @@ func rpcServerDiscover(req *mcpRequest) mcpResponse {
 			"prompts":   gin.H{},
 		},
 		"serverInfo":   gin.H{"name": "Airoute", "version": version},
-		"instructions": "Airoute unified LLM gateway and MCP service supporting stateless MCP 2026-07-28 and three-stage progressive skill loading (airoute_search_skills -> airoute_inspect_skill -> airoute_get_skill_manifest).",
+		"instructions": "Airoute unified LLM gateway and MCP service supporting MCP " + DefaultProtocolVersion + " Streamable HTTP and three-stage progressive skill loading (airoute_search_skills -> airoute_inspect_skill -> airoute_get_skill_manifest).",
 	}, gin.H{
 		"io.modelcontextprotocol/protocolVersion": DefaultProtocolVersion,
 		"io.modelcontextprotocol/serverInfo":      gin.H{"name": "Airoute", "version": version},
@@ -71,14 +72,18 @@ func (h *Handler) rpcToolsList(ctx context.Context, req *mcpRequest) mcpResponse
 		Limit  int    `json:"limit"`
 	}
 	if len(req.Params) > 0 {
-		_ = json.Unmarshal(req.Params, &listParams)
+		if err := json.Unmarshal(req.Params, &listParams); err != nil {
+			return newMCPErrorResponse(req.ID, -32602, "Invalid params")
+		}
 	}
 	activeTools := h.listAuthorizedMCPTools(ctx)
 	startIndex := 0
 	if listParams.Cursor != "" {
-		if idx, err := strconv.Atoi(listParams.Cursor); err == nil && idx >= 0 && idx < len(activeTools) {
-			startIndex = idx
+		idx, err := strconv.Atoi(listParams.Cursor)
+		if err != nil || idx < 0 || idx > len(activeTools) {
+			return newMCPErrorResponse(req.ID, -32602, "Invalid cursor")
 		}
+		startIndex = idx
 	}
 	pageSize := len(activeTools)
 	if listParams.Limit > 0 && listParams.Limit < pageSize {
@@ -97,7 +102,7 @@ func (h *Handler) rpcToolsCall(ctx context.Context, req *mcpRequest) mcpResponse
 		Name      string                 `json:"name"`
 		Arguments map[string]interface{} `json:"arguments"`
 	}
-	if err := json.Unmarshal(req.Params, &callParams); err != nil {
+	if err := json.Unmarshal(req.Params, &callParams); err != nil || strings.TrimSpace(callParams.Name) == "" {
 		return newMCPErrorResponse(req.ID, -32602, "Invalid params")
 	}
 	if h.repo != nil && !h.repo.IsToolEnabled(callParams.Name) {

@@ -14,10 +14,23 @@ import (
 )
 
 type mcpSession struct {
-	mu     sync.Mutex
-	ch     chan []byte
-	apiKey string
-	closed bool
+	mu         sync.Mutex
+	ch         chan []byte
+	apiKey     string
+	lastActive time.Time
+	closed     bool
+}
+
+func (s *mcpSession) Touch() {
+	s.mu.Lock()
+	s.lastActive = time.Now()
+	s.mu.Unlock()
+}
+
+func (s *mcpSession) LastActive() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastActive
 }
 
 func (s *mcpSession) Close() {
@@ -69,6 +82,9 @@ func genSessionID() string {
 
 // HandleMCPSSE handles GET /mcp/sse (initiates standard MCP SSE channel).
 func (h *Handler) HandleMCPSSE(c *gin.Context) {
+	if !validateMCPOrigin(c) {
+		return
+	}
 	_, ok := h.authenticateMCPSSE(c)
 	if !ok {
 		return
@@ -80,7 +96,7 @@ func (h *Handler) HandleMCPSSE(c *gin.Context) {
 	}
 	initMCPSSEHeaders(c)
 	sessionID := genSessionID()
-	sess := &mcpSession{ch: make(chan []byte, 32), apiKey: storage.HashAPIKey(extractMCPKey(c))}
+	sess := &mcpSession{ch: make(chan []byte, 32), apiKey: storage.HashAPIKey(extractMCPKey(c)), lastActive: time.Now()}
 	h.sessions.Store(sessionID, sess)
 	defer func() {
 		h.sessions.Delete(sessionID)
@@ -116,13 +132,16 @@ func initMCPSSEHeaders(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
-	c.Header("Access-Control-Allow-Origin", "*")
 	c.Header("X-Accel-Buffering", "no")
 	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{})
 }
 
 func (h *Handler) runMCPSSELoop(c *gin.Context, flusher http.Flusher, sessionID string, sess *mcpSession) {
-	fmt.Fprintf(c.Writer, "event: endpoint\ndata: %s\n\n", fmt.Sprintf("/mcp/messages?sessionId=%s", sessionID))
+	msgPath := "/mcp/messages"
+	if strings.HasPrefix(c.Request.URL.Path, "/v1/") {
+		msgPath = "/v1/mcp/messages"
+	}
+	fmt.Fprintf(c.Writer, "event: endpoint\ndata: %s\n\n", fmt.Sprintf("%s?sessionId=%s", msgPath, sessionID))
 	flusher.Flush()
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()

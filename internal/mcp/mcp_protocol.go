@@ -6,6 +6,7 @@ import "encoding/json"
 type mcpRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      interface{}     `json:"id,omitempty"`
+	HasID   bool            `json:"-"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
 }
@@ -16,6 +17,25 @@ type mcpResponse struct {
 	Result  interface{} `json:"result,omitempty"`
 	Error   *mcpError   `json:"error,omitempty"`
 	Meta    interface{} `json:"_meta,omitempty"`
+}
+
+// MarshalJSON preserves explicit "id": null on JSON-RPC 2.0 error responses.
+func (r mcpResponse) MarshalJSON() ([]byte, error) {
+	if r.Error != nil && r.ID == nil {
+		return json.Marshal(struct {
+			JSONRPC string      `json:"jsonrpc"`
+			ID      interface{} `json:"id"`
+			Error   *mcpError   `json:"error"`
+			Meta    interface{} `json:"_meta,omitempty"`
+		}{
+			JSONRPC: r.JSONRPC,
+			ID:      nil,
+			Error:   r.Error,
+			Meta:    r.Meta,
+		})
+	}
+	type alias mcpResponse
+	return json.Marshal(alias(r))
 }
 
 type mcpError struct {
