@@ -79,6 +79,15 @@ jobs:
         run: |
           go mod verify
 
+      - name: Check Go Formatting
+        run: |
+          unformatted=$(gofmt -l $(find . -name '*.go' -not -path './web/node_modules/*'))
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       # `go test` runs only a subset of vet's analyzers. The web side already has
       # a lint gate; the Go side had none, so staticcheck-class mistakes (bad
       # Printf verbs, unreachable code, lock copying) could only surface at runtime.

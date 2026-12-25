@@ -155,18 +155,18 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 	}
 
 	RecordUsage(c, AuditRecordParams{
-		SessionID:           sessionID,
-		ChatID:              resp.ID,
-		Channel:             resp.Channel,
-		Model:               req.Model,
-		PromptTokens:        pTokens,
-		CompletionTokens:    outputTokens,
+		SessionID:             sessionID,
+		ChatID:                resp.ID,
+		Channel:               resp.Channel,
+		Model:                 req.Model,
+		PromptTokens:          pTokens,
+		CompletionTokens:      outputTokens,
 		CachedTokens:          cachedTokens,
 		CacheCreationTokens:   cacheCreationTokens,
 		CacheCreation1hTokens: cacheCreation1hTokens,
-		Duration:            time.Since(start),
-		StatusCode:          http.StatusOK,
-		UsageSource:         usageSource,
+		Duration:              time.Since(start),
+		StatusCode:            http.StatusOK,
+		UsageSource:           usageSource,
 	})
 
 	c.JSON(http.StatusOK, anthropicResp)

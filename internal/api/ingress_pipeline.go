@@ -44,10 +44,10 @@ func recordUnaryIngressUsage(
 		CachedTokens:          cachedTokens,
 		CacheCreationTokens:   cacheCreationTokens,
 		CacheCreation1hTokens: cacheCreation1hTokens,
-		Duration:            dur,
-		TTFT:                ttft,
-		StatusCode:          http.StatusOK,
-		UsageSource:         usageSource,
+		Duration:              dur,
+		TTFT:                  ttft,
+		StatusCode:            http.StatusOK,
+		UsageSource:           usageSource,
 	})
 	return pTokens, cTokens, cachedTokens, usageSource
 }

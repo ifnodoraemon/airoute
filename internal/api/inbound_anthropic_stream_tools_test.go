@@ -53,9 +53,9 @@ data: [DONE]
 	h.handleAnthropicStream(c, c.Request.Context(), &AnthropicInboundRequest{Model: "m", Stream: true}, canonical, "s-parallel", time.Now())
 
 	events := fixBatch2ParseSSE(w.Body.String())
-	blockTool := map[int]string{}      // anthropic block index -> tool id
-	blockArgs := map[int]string{}      // anthropic block index -> assembled args
-	textByBlock := map[int]string{}    // anthropic block index -> text
+	blockTool := map[int]string{}   // anthropic block index -> tool id
+	blockArgs := map[int]string{}   // anthropic block index -> assembled args
+	textByBlock := map[int]string{} // anthropic block index -> text
 	for _, ev := range events {
 		if ev.Data == nil {
 			continue

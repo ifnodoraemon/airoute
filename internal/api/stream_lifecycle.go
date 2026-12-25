@@ -12,37 +12,37 @@ import (
 // streamSession centralizes lifecycle, token fallback estimation, calibration,
 // deferred billing settlement, and trace capture across all streaming handlers.
 type streamSession struct {
-	c                 *gin.Context
-	req               *model.ChatCompletionRequest
-	billingModel      string
-	sessionID         string
-	billingID         string
-	start             time.Time
-	channel           string
-	chatID            string
-	ttft              time.Duration
-	firstTokenSeen    bool
-	promptTokens      int
-	compTokens        int
+	c                   *gin.Context
+	req                 *model.ChatCompletionRequest
+	billingModel        string
+	sessionID           string
+	billingID           string
+	start               time.Time
+	channel             string
+	chatID              string
+	ttft                time.Duration
+	firstTokenSeen      bool
+	promptTokens        int
+	compTokens          int
 	cachedTokens        int
 	cacheCreateTokens   int
 	cacheCreate1hTokens int
 	reasoningTokens     int
-	compChars         int
-	usageSource       string
-	usageSeen         bool
-	suppressUsageOnly bool
-	err               error
-	clientGone        bool
-	drainMarked       bool
-	recorded          bool
-	settled           bool
-	shouldRecord      func() bool
-	afterRecord       func()
-	finalCost         float64
-	finalSaved        float64
-	finalCached       int
-	finalSettle       func()
+	compChars           int
+	usageSource         string
+	usageSeen           bool
+	suppressUsageOnly   bool
+	err                 error
+	clientGone          bool
+	drainMarked         bool
+	recorded            bool
+	settled             bool
+	shouldRecord        func() bool
+	afterRecord         func()
+	finalCost           float64
+	finalSaved          float64
+	finalCached         int
+	finalSettle         func()
 }
 
 func newStreamSession(c *gin.Context, req *model.ChatCompletionRequest, billingModel, sessionID string, start time.Time) *streamSession {
@@ -172,22 +172,22 @@ func (s *streamSession) prepareRecord(statusCode int) {
 	s.finalizeTokens(statusCode)
 	dur := time.Since(s.start)
 	s.finalCost, s.finalSaved, s.finalCached, s.finalSettle = RecordUsageDeferred(s.c, AuditRecordParams{
-		BillingID:           s.billingID,
-		ChatID:              s.chatID,
-		Channel:             s.channel,
-		SessionID:           s.sessionID,
-		Model:               s.billingModel,
-		PromptTokens:        s.promptTokens,
-		CompletionTokens:    s.compTokens,
+		BillingID:             s.billingID,
+		ChatID:                s.chatID,
+		Channel:               s.channel,
+		SessionID:             s.sessionID,
+		Model:                 s.billingModel,
+		PromptTokens:          s.promptTokens,
+		CompletionTokens:      s.compTokens,
 		CachedTokens:          s.cachedTokens,
 		CacheCreationTokens:   s.cacheCreateTokens,
 		CacheCreation1hTokens: s.cacheCreate1hTokens,
-		Duration:            dur,
-		TTFT:                s.ttft,
-		StatusCode:          statusCode,
-		UsageSource:         s.usageSource,
-		LiveTracked:         true,
-		ErrorMessage:        sanitizeErrorMessage(s.err),
+		Duration:              dur,
+		TTFT:                  s.ttft,
+		StatusCode:            statusCode,
+		UsageSource:           s.usageSource,
+		LiveTracked:           true,
+		ErrorMessage:          sanitizeErrorMessage(s.err),
 	})
 	if statusCode == http.StatusOK {
 		RecordSuccessTrace(s.c, s.billingModel, s.channel, dur, nil)

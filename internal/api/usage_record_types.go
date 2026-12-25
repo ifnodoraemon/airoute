@@ -26,14 +26,14 @@ type AuditRecordParams struct {
 	CacheCreationTokens   int
 	CacheCreation1hTokens int
 	TotalTokens           int
-	Duration            time.Duration
-	TTFT                time.Duration
-	StatusCode          int
-	UsageSource         string // "upstream" (default) or "estimated" when tokens are locally approximated
-	LiveTracked         bool   // true when streaming deltas already fed the live token meter
-	ErrorMessage        string // populated for failed requests so the audit log explains the failure
-	BillableUnits       int
-	SkipBilling         bool
+	Duration              time.Duration
+	TTFT                  time.Duration
+	StatusCode            int
+	UsageSource           string // "upstream" (default) or "estimated" when tokens are locally approximated
+	LiveTracked           bool   // true when streaming deltas already fed the live token meter
+	ErrorMessage          string // populated for failed requests so the audit log explains the failure
+	BillableUnits         int
+	SkipBilling           bool
 
 	// Caller attribution overrides for non-HTTP entrypoints.
 	//

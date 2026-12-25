@@ -113,9 +113,9 @@ type UsagePricingSnapshot struct {
 	// CacheCreation1hTokens is the subset written with a 1-hour ephemeral TTL.
 	CacheCreation1hTokens int     `json:"cache_creation_1h_tokens,omitempty"`
 	FixedPrice            float64 `json:"fixed_price"`
-	GroupMultiplier     float64 `json:"group_multiplier"`
-	OffPeakDiscount     float64 `json:"off_peak_discount"`
-	BillableUnits       int     `json:"billable_units"`
+	GroupMultiplier       float64 `json:"group_multiplier"`
+	OffPeakDiscount       float64 `json:"off_peak_discount"`
+	BillableUnits         int     `json:"billable_units"`
 }
 
 func encodePricingSnapshot(snapshot *UsagePricingSnapshot) string {
