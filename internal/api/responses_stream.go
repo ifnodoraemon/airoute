@@ -47,6 +47,7 @@ func (h *Handler) handleResponsesStreaming(
 func (h *Handler) runResponsesSSELoop(c *gin.Context, flusher http.Flusher, req model.ResponseRequest, chatReq *model.ChatCompletionRequest, streamChan <-chan *model.StreamEvent, sessionID string, start time.Time) {
 	respID, msgID := model.NewID("resp_"), model.NewID("msg_")
 	emitter := newResponsesStreamEmitter(c.Writer, flusher, respID, msgID, req.Model)
+	emitter.echo = req.EchoFields()
 	emitter.created()
 
 	sess := newStreamSession(c, chatReq, req.Model, sessionID, start)

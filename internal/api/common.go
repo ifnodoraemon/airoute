@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // writeStreamUsageTrailer appends the billing metadata as an SSE comment so
@@ -40,43 +42,22 @@ func RespondOpenAIError(c *gin.Context, statusCode int, message, errType, code s
 }
 
 // RespondAnthropicError returns a standardized Anthropic API error JSON response.
+// The Anthropic API always returns a top-level error object plus a request_id
+// that matches the response's request-id header.
 func RespondAnthropicError(c *gin.Context, statusCode int, message, errType string) {
-	errType = normalizeAnthropicErrorType(statusCode, errType)
+	errType = model.AnthropicErrorType(statusCode, errType)
+	requestID := middleware.GetTraceID(c)
+	if requestID != "" {
+		c.Header("request-id", requestID)
+	}
 	c.JSON(statusCode, gin.H{
 		"type": "error",
 		"error": gin.H{
 			"type":    errType,
 			"message": message,
 		},
+		"request_id": requestID,
 	})
-}
-
-func normalizeAnthropicErrorType(statusCode int, errType string) string {
-	switch statusCode {
-	case http.StatusUnauthorized:
-		return "authentication_error"
-	case http.StatusForbidden:
-		return "permission_error"
-	case http.StatusNotFound:
-		return "not_found_error"
-	case http.StatusRequestEntityTooLarge:
-		return "request_too_large"
-	case http.StatusTooManyRequests:
-		return "rate_limit_error"
-	case http.StatusServiceUnavailable, 529:
-		return "overloaded_error"
-	}
-	if statusCode >= http.StatusInternalServerError {
-		return "api_error"
-	}
-	switch errType {
-	case "invalid_request_error", "authentication_error", "permission_error",
-		"not_found_error", "request_too_large", "rate_limit_error",
-		"api_error", "overloaded_error":
-		return errType
-	default:
-		return "invalid_request_error"
-	}
 }
 
 // RespondGeminiError returns a standardized Google Gemini API error JSON response.

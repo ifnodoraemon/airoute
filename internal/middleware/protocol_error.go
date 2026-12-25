@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
 // DetectProtocol inspects the inbound URL path and returns the wire error
@@ -50,12 +51,17 @@ func writeProtocolErrorJSON(c *gin.Context, status int, message, errType, code s
 	var payload gin.H
 	switch DetectProtocol(path) {
 	case "anthropic":
+		requestID := GetTraceID(c)
+		if requestID != "" {
+			c.Header("request-id", requestID)
+		}
 		payload = gin.H{
 			"type": "error",
 			"error": gin.H{
-				"type":    anthropicProtocolErrorType(status, errType),
+				"type":    model.AnthropicErrorType(status, errType),
 				"message": message,
 			},
+			"request_id": requestID,
 		}
 	case "gemini":
 		payload = gin.H{
@@ -95,28 +101,6 @@ func writeProtocolErrorJSON(c *gin.Context, status int, message, errType, code s
 		return
 	}
 	c.JSON(status, payload)
-}
-
-func anthropicProtocolErrorType(status int, fallback string) string {
-	switch status {
-	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
-		return "invalid_request_error"
-	case http.StatusUnauthorized:
-		return "authentication_error"
-	case http.StatusForbidden:
-		return "permission_error"
-	case http.StatusNotFound:
-		return "not_found_error"
-	case http.StatusTooManyRequests:
-		return "rate_limit_error"
-	case http.StatusServiceUnavailable, 529:
-		return "overloaded_error"
-	default:
-		if status >= 400 && status < 500 && fallback != "" && !strings.Contains(fallback, " ") {
-			return "invalid_request_error"
-		}
-		return "api_error"
-	}
 }
 
 func geminiProtocolErrorStatus(status int) string {

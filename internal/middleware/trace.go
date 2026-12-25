@@ -127,6 +127,9 @@ func traceIDFromTraceparent(tp string) (string, bool) {
 // Only values that pass validation are adopted; anything else is ignored, so the
 // caller generates a fresh id instead of trusting attacker-controlled input.
 func extractTraceID(c *gin.Context) string {
+	if c == nil || c.Request == nil {
+		return ""
+	}
 	for _, header := range []string{HeaderAirouteTraceID, HeaderRequestID, HeaderTraceID} {
 		if tid := strings.TrimSpace(c.GetHeader(header)); validCustomTraceID(tid) {
 			return tid

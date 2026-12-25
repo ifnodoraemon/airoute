@@ -24,9 +24,31 @@ type ResponseRequest struct {
 }
 
 // ResponseContentPart represents a part of the content in a message item.
+// annotations is required by the official SDK for output_text parts (it is an
+// empty list when the model returned no citations); other part types, such as
+// reasoning summary_text, do not carry it.
 type ResponseContentPart struct {
-	Type string `json:"type"` // "output_text" or "text"
-	Text string `json:"text"`
+	Type        string `json:"type"` // "output_text", "summary_text" or "text"
+	Text        string `json:"text"`
+	Annotations []any  `json:"annotations,omitempty"`
+}
+
+// MarshalJSON always emits annotations for output_text parts, even when empty,
+// because omitempty would otherwise drop the required empty list.
+func (p ResponseContentPart) MarshalJSON() ([]byte, error) {
+	type plain ResponseContentPart
+	if p.Type != "output_text" {
+		return json.Marshal(plain(p))
+	}
+	annotations := p.Annotations
+	if annotations == nil {
+		annotations = []any{}
+	}
+	return json.Marshal(struct {
+		Type        string `json:"type"`
+		Text        string `json:"text"`
+		Annotations []any  `json:"annotations"`
+	}{p.Type, p.Text, annotations})
 }
 
 // ResponseOutputItem represents an item in the response output array.
@@ -73,6 +95,9 @@ type ResponseIncompleteDetails struct {
 }
 
 // ResponseResult represents the standard OpenAI Responses API response payload.
+// tools, tool_choice and parallel_tool_calls are required fields of the
+// official Response object (they have no default in the SDK), so they are
+// always serialized even when the translated request carried no tools.
 type ResponseResult struct {
 	ID                string                     `json:"id"`
 	Object            string                     `json:"object"` // "response"
@@ -82,6 +107,9 @@ type ResponseResult struct {
 	Model             string                     `json:"model"`
 	Output            []ResponseOutputItem       `json:"output"`
 	Usage             ResponseUsage              `json:"usage"`
+	Tools             []any                      `json:"tools"`
+	ToolChoice        any                        `json:"tool_choice"`
+	ParallelToolCalls bool                       `json:"parallel_tool_calls"`
 }
 
 // Response status values.

@@ -59,7 +59,11 @@ type responsesStreamEmitter struct {
 	// finishReason is the upstream chat finish_reason, used to report a truncated
 	// or filtered answer as an "incomplete" response instead of "completed".
 	finishReason string
-	clientGone   bool
+	// echo carries the request-derived required Response members (tools,
+	// tool_choice, parallel_tool_calls) so every emitted response object has
+	// the full documented shape.
+	echo       model.ResponsesEchoFields
+	clientGone bool
 }
 
 func newResponsesStreamEmitter(w gin.ResponseWriter, flusher http.Flusher, respID, itemID, modelStr string) *responsesStreamEmitter {
@@ -74,6 +78,7 @@ func newResponsesStreamEmitter(w gin.ResponseWriter, flusher http.Flusher, respI
 		nextOutputIndex:      0,
 		messageOutputIndex:   -1,
 		reasoningOutputIndex: -1,
+		echo:                 model.ResponsesEchoFields{Tools: []any{}, ToolChoice: "auto", ParallelToolCalls: true},
 	}
 }
 
@@ -96,15 +101,19 @@ func (e *responsesStreamEmitter) emit(event string, payload gin.H) {
 }
 
 // responseObject renders the response envelope shared by created/in_progress/
-// completed.
+// completed. It always includes the request-derived required members so SDKs
+// can validate the object.
 func (e *responsesStreamEmitter) responseObject(status string, output []gin.H, usage gin.H) gin.H {
 	obj := gin.H{
-		"id":         e.respID,
-		"object":     "response",
-		"created_at": e.createdAt,
-		"status":     status,
-		"model":      e.model,
-		"output":     output,
+		"id":                  e.respID,
+		"object":              "response",
+		"created_at":          e.createdAt,
+		"status":              status,
+		"model":               e.model,
+		"output":              output,
+		"tools":               e.echo.Tools,
+		"tool_choice":         e.echo.ToolChoice,
+		"parallel_tool_calls": e.echo.ParallelToolCalls,
 	}
 	if usage != nil {
 		obj["usage"] = usage
@@ -266,13 +275,11 @@ func (e *responsesStreamEmitter) completed(usage gin.H) {
 
 // failed emits the documented response.failed terminal event, matching the
 // native Responses path so official SDKs waiting for a terminal event observe it.
+// The response member is a full Response object (not just id/status/error) so
+// strict SDK models accept the event.
 func (e *responsesStreamEmitter) failed(err error) {
 	message := sanitizeErrorMessage(err)
-	e.emit("response.failed", gin.H{
-		"response": gin.H{
-			"id":     e.respID,
-			"status": "failed",
-			"error":  gin.H{"message": message, "code": "stream_error"},
-		},
-	})
+	response := e.responseObject("failed", []gin.H{}, nil)
+	response["error"] = gin.H{"message": message, "code": "server_error"}
+	e.emit("response.failed", gin.H{"response": response})
 }

@@ -38,6 +38,9 @@ func ConvertChatResponseToResponseResult(chatResp *ChatCompletionResponse) *Resp
 		Model:             chatResp.Model,
 		Output:            outputItems,
 		Usage:             usage,
+		Tools:             []any{},
+		ToolChoice:        "auto",
+		ParallelToolCalls: true,
 	}
 }
 
@@ -80,8 +83,9 @@ func chatResponseOutputItems(chatResp *ChatCompletionResponse, resID string) []R
 				Role:   role,
 				Content: []ResponseContentPart{
 					{
-						Type: "output_text",
-						Text: text,
+						Type:        "output_text",
+						Text:        text,
+						Annotations: []any{},
 					},
 				},
 			})

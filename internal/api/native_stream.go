@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -71,6 +70,11 @@ type nativeStreamTracker struct {
 	done        bool
 	geminiJSON  bool
 	geminiWrote bool
+	// responseID is the Responses id observed on the stream, used to synthesize
+	// a well-formed response.failed terminal event if the stream breaks.
+	responseID string
+	// sequence is the next sequence_number to assign to a synthesized event.
+	sequence int
 }
 
 func (t *nativeStreamTracker) observe(event *model.StreamEvent) {
@@ -95,7 +99,32 @@ func (t *nativeStreamTracker) observe(event *model.StreamEvent) {
 	t.sess.addCompChars(event.NativeOutputChars)
 	if event.Chunk != nil {
 		t.sess.observeChatIDAndUsage(event.Chunk)
+		if event.Chunk.ID != "" && t.responseID == "" {
+			t.responseID = event.Chunk.ID
+		}
 	}
+	if seq, ok := nativeEventSequence(event); ok && seq >= t.sequence {
+		t.sequence = seq + 1
+	}
+}
+
+// nativeEventSequence extracts the sequence_number from a native SSE data frame
+// when the upstream protocol defines one (OpenAI Responses does).
+func nativeEventSequence(event *model.StreamEvent) (int, bool) {
+	if event == nil || len(event.NativeEvent) == 0 {
+		return 0, false
+	}
+	payload := extractSSEDataPayload(event.NativeEvent)
+	if len(payload) == 0 {
+		return 0, false
+	}
+	var parsed struct {
+		SequenceNumber *int `json:"sequence_number"`
+	}
+	if json.Unmarshal(payload, &parsed) != nil || parsed.SequenceNumber == nil {
+		return 0, false
+	}
+	return *parsed.SequenceNumber, true
 }
 
 func (s *streamSession) observeChatIDAndUsage(chunk *model.ChatCompletionChunk) {
@@ -197,7 +226,7 @@ func (h *Handler) forwardNativeEvent(c *gin.Context, flusher http.Flusher, req *
 				body, _ := json.Marshal(gin.H{"error": gin.H{"message": sanitizeErrorMessage(event.Err), "status": "UNAVAILABLE", "code": 502}})
 				writeGeminiChunkBytes(c.Writer, flusher, body, false, &tracker.geminiWrote)
 			} else {
-				writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err)
+				writeNativeStreamError(c.Writer, req.Native.Protocol, event.Err, tracker.responseID, req.Model, tracker.sequence)
 				flusher.Flush()
 			}
 		}
@@ -225,27 +254,6 @@ func isUsageOnlyChatSSE(event *model.StreamEvent) bool {
 	}
 	usage := bytes.TrimSpace(parsed.Usage)
 	return len(parsed.Choices) == 0 && len(usage) > 0 && !bytes.Equal(usage, []byte("null"))
-}
-
-func writeNativeStreamError(w io.Writer, protocol string, err error) {
-	message := sanitizeErrorMessage(err)
-	var body []byte
-	switch protocol {
-	case model.NativeGeminiInteractions:
-		body, _ = json.Marshal(gin.H{"event_type": "error", "error": gin.H{"message": message, "code": "INTERNAL"}})
-		_, _ = fmt.Fprint(w, "event: error\n")
-	case model.NativeGemini:
-		body, _ = json.Marshal(gin.H{"error": gin.H{"message": message, "status": "UNAVAILABLE", "code": 502}})
-	case model.NativeResponses:
-		body, _ = json.Marshal(gin.H{"type": "response.failed", "response": gin.H{"status": "failed", "error": gin.H{"message": message, "code": "stream_error"}}})
-		_, _ = fmt.Fprint(w, "event: response.failed\n")
-	case model.NativeMessages:
-		body, _ = json.Marshal(gin.H{"type": "error", "error": gin.H{"type": "api_error", "message": message}})
-		_, _ = fmt.Fprint(w, "event: error\n")
-	default:
-		body, _ = json.Marshal(gin.H{"error": gin.H{"message": message, "type": "server_error", "code": "stream_error"}})
-	}
-	_, _ = fmt.Fprintf(w, "data: %s\n\n", body)
 }
 
 func (h *Handler) prepareNativeEvent(c *gin.Context, req *model.ChatCompletionRequest, event *model.StreamEvent) {

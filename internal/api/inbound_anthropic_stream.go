@@ -131,9 +131,10 @@ func (a *anthropicStreamAdapter) handleEvent(event *model.StreamEvent) bool {
 			return true
 		}
 		a.sess.err = event.Err
+		status, errType, _, _ := resolveUpstreamFailureStatus(event.Err)
 		errBytes, _ := json.Marshal(gin.H{
 			"type":  "error",
-			"error": gin.H{"type": "api_error", "message": sanitizeErrorMessage(event.Err)},
+			"error": gin.H{"type": model.AnthropicErrorType(status, errType), "message": sanitizeErrorMessage(event.Err)},
 		})
 		fmt.Fprintf(a.w, "event: error\ndata: %s\n\n", errBytes)
 		a.flusher.Flush()

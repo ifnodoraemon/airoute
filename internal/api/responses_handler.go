@@ -135,6 +135,7 @@ func (h *Handler) handleResponsesNonStreaming(
 		return
 	}
 	result := model.ConvertChatResponseToResponseResult(resp)
+	req.EchoFields().ApplyTo(result)
 	// Persist before the client sees the response id: a follow-up that uses
 	// previous_response_id can arrive immediately, and it must already resolve.
 	// A persistence failure is logged, never surfaced: the answer itself is valid.
