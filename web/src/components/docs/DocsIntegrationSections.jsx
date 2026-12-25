@@ -133,7 +133,7 @@ export function DocsMultimodalSection({ isZh }) {
     ['01', isZh ? '图像生成' : 'Image Generation', 'POST', '/v1/images/generations', '{"model": "flux-1-schnell", "prompt": "minimalist studio desk", "size": "1024x1024"}'],
     ['02', isZh ? '语音合成 TTS' : 'Text-to-Speech', 'POST', '/v1/audio/speech', '{"model": "tts-1", "input": "Hello world", "voice": "alloy", "response_format": "mp3"}'],
     ['03', isZh ? 'Whisper 语音转录' : 'Speech Transcription', 'POST', '/v1/audio/transcriptions', 'multipart/form-data: file=@recording.mp3; model=whisper-large-v3-turbo'],
-    ['04', isZh ? '异步视频生成与轮询' : 'Video Generation & Poll', 'POST', '/v1/videos/generations', 'GET /v1/videos/tasks/:id -> status: PENDING | RUNNING | SUCCEEDED'],
+    ['04', isZh ? '异步视频生成与轮询' : 'Video Generation & Poll', 'POST', '/v1/videos', 'GET /v1/videos/:id -> status: queued | in_progress | completed | failed; GET /v1/videos/:id/content'],
     ['05', isZh ? '文本向量化 Embeddings' : 'Text Embeddings', 'POST', '/v1/embeddings', '{"model": "text-embedding-3-small", "input": "enterprise ai gateway"}'],
   ];
   return (

@@ -12,22 +12,22 @@ import ModelRouteModal from './components/ModelRouteModal';
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetApiClient(); });
 
-function videoRequests(result = response({ status: 'processing' })) {
+function videoRequests(result = response({ status: 'in_progress' })) {
   return vi.fn(async url => {
-    if (url.endsWith('/videos/tasks')) return response({ data: [] });
-    if (url.endsWith('/videos/generations')) return response({ id: 'video-task', status: 'processing' });
+    if (url.includes('/v1/videos?')) return response({ object: 'list', data: [], has_more: false });
+    if (url.endsWith('/v1/videos')) return response({ id: 'video-task', object: 'video', status: 'queued' });
     return result;
   });
 }
 
 function videoPolls(fetch) {
-  return fetch.mock.calls.filter(([url]) => url.includes('/videos/tasks/video-task'));
+  return fetch.mock.calls.filter(([url]) => url.includes('/v1/videos/video-task'));
 }
 
 async function submitVideo() {
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ocean' } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '生成视频' })); });
-  expect(globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/videos/generations'))).toHaveLength(1);
+  expect(globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/v1/videos'))).toHaveLength(1);
 }
 
 describe('Functional details regressions', () => {
@@ -109,15 +109,16 @@ describe('Functional details regressions', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('includes the selected video model in the task polling request', async () => {
+  it('creates a video through POST /v1/videos and polls the gateway id', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const fetch = videoRequests();
     vi.stubGlobal('fetch', fetch);
     render(<PlaygroundView keys={[{id: 1, status: 'active'}]} initialModality="videos" initialModel="sora-audit" models={['sora-audit']} modelRoutes={[{model:'sora-audit',modality:'videos'}]} showToast={vi.fn()} />);
     await submitVideo();
+    const create = fetch.mock.calls.find(([url]) => url.endsWith('/v1/videos'));
+    expect(JSON.parse(create[1].body).model).toBe('sora-audit');
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-    const pollURL = new URL(videoPolls(fetch)[0][0], 'https://audit.invalid');
-    expect(pollURL.searchParams.get('model')).toBe('sora-audit');
+    expect(videoPolls(fetch)[0][0]).toBe('/api/v1/playground/v1/videos/video-task');
   });
 
   it('stops video polling after the user presses Stop', async () => {

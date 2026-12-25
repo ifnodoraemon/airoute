@@ -53,13 +53,13 @@ func (h *AdminHandler) pollVideo(parent context.Context, t storage.VideoTask) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	resp, err := h.dispatcher.DispatchHTTP(ctx, &router.UpstreamRequest{
-		Path: "/v1/videos/tasks/" + url.PathEscape(t.UpstreamID), Method: "GET", Model: t.Model, Protocol: "videos", ContentType: "application/json",
+		Path: "/v1/videos/" + url.PathEscape(t.UpstreamID), Method: "GET", Model: t.Model, Protocol: "videos", ContentType: "application/json",
 		PinnedChannel: t.ChannelName, PinnedChannelID: t.ChannelID, PinnedBaseURL: t.BaseURL, NoRetry: true})
 	if err != nil {
 		return
 	}
 	defer resp.Stream.Close()
-	status := "expired"
+	status, progress := "expired", 0
 	if resp.StatusCode != 410 {
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return
@@ -70,9 +70,9 @@ func (h *AdminHandler) pollVideo(parent context.Context, t storage.VideoTask) {
 		if err != nil || len(b) > limit || json.Unmarshal(b, &payload) != nil {
 			return
 		}
-		status = storage.VideoStatus(payload)
+		status, progress = storage.VideoStatus(payload), storage.VideoProgress(payload)
 	}
-	if err := h.repo.FinishVideo(ctx, t.ID, status); err != nil {
+	if err := h.repo.FinishVideo(ctx, t.ID, status, progress); err != nil {
 		telemetry.ScopedLogger("system").Warn("video completion write failed", "task", t.ID)
 	}
 }

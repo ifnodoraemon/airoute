@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -182,19 +183,24 @@ func TestOpenAIVideosRoutesMultipartContentDelete(t *testing.T) {
 		Model: "sora-test", GroupName: "default",
 		FixedPrice: 0.5, Currency: "CNY",
 	})
-	var deletedPath string
+	var deletedPath, createPath, contentQuery string
+	var createBody string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost:
+			createPath = r.URL.Path
+			raw, _ := io.ReadAll(r.Body)
+			createBody = string(raw)
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"id":"up_vid_1","status":"queued"}`)
+			fmt.Fprint(w, `{"id":"up_vid_1","object":"video","status":"queued","progress":0,"model":"sora-test","seconds":"4","size":"720x1280","created_at":1700000000}`)
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/content"):
+			contentQuery = r.URL.RawQuery
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("MP4DATA"))
 		case r.Method == http.MethodDelete:
 			deletedPath = r.URL.Path
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"id":"up_vid_1","object":"video","deleted":true}`)
+			fmt.Fprint(w, `{"id":"up_vid_1","object":"video.deleted","deleted":true}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -210,6 +216,13 @@ func TestOpenAIVideosRoutesMultipartContentDelete(t *testing.T) {
 	mw := multipart.NewWriter(&buf)
 	_ = mw.WriteField("model", "sora-test")
 	_ = mw.WriteField("prompt", "ocean waves")
+	_ = mw.WriteField("seconds", "4")
+	_ = mw.WriteField("size", "720x1280")
+	part, err := mw.CreateFormFile("input_reference", "frame.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write([]byte("PNGDATA"))
 	_ = mw.Close()
 
 	cCreate, wCreate := newTestContext(http.MethodPost, "/v1/videos")
@@ -220,29 +233,50 @@ func TestOpenAIVideosRoutesMultipartContentDelete(t *testing.T) {
 	if wCreate.Code != http.StatusOK {
 		t.Fatalf("create status=%d body=%s", wCreate.Code, wCreate.Body.String())
 	}
+	if createPath != "/v1/videos" {
+		t.Fatalf("create forwarded to %q, want the official /v1/videos", createPath)
+	}
+	if !strings.Contains(createBody, "PNGDATA") || !strings.Contains(createBody, "input_reference") {
+		t.Fatalf("multipart input_reference file was dropped: %q", createBody)
+	}
 	var created map[string]any
 	_ = json.Unmarshal(wCreate.Body.Bytes(), &created)
 	taskID, _ := created["id"].(string)
-	if taskID == "" {
-		taskID, _ = created["task_id"].(string)
+	if taskID == "" || !strings.HasPrefix(taskID, "video_") {
+		t.Fatalf("missing gateway video id: %s", wCreate.Body.String())
 	}
-	if taskID == "" {
-		t.Fatalf("missing gateway video task id: %s", wCreate.Body.String())
+	if created["object"] != "video" || created["status"] != "queued" || created["seconds"] != "4" || created["size"] != "720x1280" {
+		t.Fatalf("video object fields not preserved: %s", wCreate.Body.String())
 	}
 
-	cContent, wContent := newTestContext(http.MethodGet, "/v1/videos/"+taskID+"/content")
+	cContent, wContent := newTestContext(http.MethodGet, "/v1/videos/"+taskID+"/content?variant=thumbnail")
 	cContent.Params = gin.Params{{Key: "id", Value: taskID}}
 	cContent.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-vid", UserID: 42, GroupName: "default"})
 	mm.HandleOpenAIVideoContent(cContent)
 	if wContent.Code != http.StatusOK || wContent.Body.String() != "MP4DATA" {
 		t.Fatalf("content status=%d body=%q", wContent.Code, wContent.Body.String())
 	}
+	if contentQuery != "variant=thumbnail" {
+		t.Fatalf("content query = %q, want variant=thumbnail forwarded", contentQuery)
+	}
 
 	cDel, wDel := newTestContext(http.MethodDelete, "/v1/videos/"+taskID)
 	cDel.Params = gin.Params{{Key: "id", Value: taskID}}
 	cDel.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-vid", UserID: 42, GroupName: "default"})
 	mm.HandleOpenAIVideoDelete(cDel)
-	if wDel.Code != http.StatusOK || !strings.HasSuffix(deletedPath, "/v1/videos/up_vid_1") {
+	if wDel.Code != http.StatusOK || deletedPath != "/v1/videos/up_vid_1" {
 		t.Fatalf("delete status=%d deletedPath=%q body=%s", wDel.Code, deletedPath, wDel.Body.String())
+	}
+	var deleted map[string]any
+	_ = json.Unmarshal(wDel.Body.Bytes(), &deleted)
+	if deleted["object"] != "video.deleted" || deleted["deleted"] != true || deleted["id"] != taskID {
+		t.Fatalf("delete response is not the documented video.deleted object: %s", wDel.Body.String())
+	}
+	// The deleted video is no longer listed or retrievable.
+	list, wList := newTestContext(http.MethodGet, "/v1/videos")
+	list.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-vid", UserID: 42, GroupName: "default"})
+	mm.HandleOpenAIVideoList(list)
+	if wList.Code != http.StatusOK || strings.Contains(wList.Body.String(), taskID) {
+		t.Fatalf("deleted video still listed: %d %s", wList.Code, wList.Body.String())
 	}
 }

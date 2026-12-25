@@ -6,44 +6,144 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
-// HandleOpenAIVideoCreate implements POST /v1/videos, supporting JSON payloads
-// and multipart/form-data form fields while reusing task persistence and billing.
+// videoCreateFields are the official POST /v1/videos parameters the gateway
+// reads; every other part (including the input_reference file) is forwarded to
+// the upstream unchanged.
+type videoCreateFields struct {
+	Model   string `json:"model"`
+	Prompt  string `json:"prompt"`
+	Seconds string `json:"seconds"`
+	Size    string `json:"size"`
+}
+
+// HandleOpenAIVideoCreate implements POST /v1/videos. JSON and multipart bodies
+// are forwarded verbatim to the upstream's POST /v1/videos, so input_reference
+// files and future parameters reach the provider.
 func (h *MultimodalHandler) HandleOpenAIVideoCreate(c *gin.Context) {
-	if !strings.HasPrefix(strings.ToLower(c.GetHeader("Content-Type")), "multipart/form-data") {
-		h.HandleVideoGenerations(c)
+	owner, ok := h.requireVideoOwner(c)
+	if !ok {
 		return
 	}
-	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		if respondRequestTooLarge(c, err) {
 			return
 		}
-		RespondOpenAIError(c, http.StatusBadRequest, "Failed to parse multipart form", "invalid_request_error", "invalid_multipart")
+		RespondOpenAIError(c, http.StatusBadRequest, "Failed to read request body", "invalid_request_error", "bad_request")
 		return
 	}
-	payload := map[string]any{}
-	for key, values := range c.Request.PostForm {
-		if len(values) > 0 {
-			payload[key] = values[0]
-		}
+	contentType := c.GetHeader("Content-Type")
+	fields, err := parseVideoCreateFields(body, contentType)
+	if err != nil || fields.Model == "" || fields.Prompt == "" {
+		RespondOpenAIError(c, http.StatusBadRequest, "model and prompt are required", "invalid_request_error", "invalid_request")
+		return
 	}
-	encoded, err := json.Marshal(payload)
+	if !validateModelCurrency(c, fields.Model) || !validateModelAllowedForVideo(c, fields.Model) {
+		return
+	}
+	h.dispatchAndTransform(c, &router.UpstreamRequest{
+		Path: "/v1/videos", Method: http.MethodPost, Body: body, ContentType: contentType,
+		Model: fields.Model, Protocol: "videos", NoRetry: true,
+	}, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
+		return h.persistCreatedVideo(c, resp, owner, fields)
+	})
+}
+
+func (h *MultimodalHandler) persistCreatedVideo(c *gin.Context, resp *router.UpstreamResponse, owner string, fields videoCreateFields) error {
+	payload, err := readVideoResponse(resp)
 	if err != nil {
-		RespondOpenAIError(c, http.StatusBadRequest, "Invalid multipart fields", "invalid_request_error", "bad_request")
-		return
+		return err
 	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(encoded))
-	c.Request.Header.Set("Content-Type", "application/json")
-	h.HandleVideoGenerations(c)
+	upstreamID := videoResponseID(payload)
+	if upstreamID == "" {
+		return errors.New("video response has no id")
+	}
+	task := &storage.VideoTask{ID: "video_" + storage.NewBillingID(), UpstreamID: upstreamID, Owner: owner, Model: fields.Model,
+		ChannelID: resp.ChannelID, ChannelName: resp.ProviderName, BaseURL: resp.BaseURL,
+		Seconds: fields.Seconds, Size: fields.Size, Prompt: fields.Prompt}
+	if err := h.repo.SaveVideoTask(c.Request.Context(), task); err != nil {
+		return err
+	}
+	if err := h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
+		return err
+	}
+	replaceVideoResponseID(payload, task.ID)
+	return writeVideoResponse(resp, payload, fields.Model)
+}
+
+// parseVideoCreateFields reads the routing-relevant fields from a JSON or
+// multipart/form-data create body without consuming it.
+func parseVideoCreateFields(body []byte, contentType string) (videoCreateFields, error) {
+	var fields videoCreateFields
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil || !strings.EqualFold(mediaType, "multipart/form-data") {
+		var raw map[string]any
+		if err := json.Unmarshal(body, &raw); err != nil {
+			return fields, err
+		}
+		fields.Model, _ = raw["model"].(string)
+		fields.Prompt, _ = raw["prompt"].(string)
+		fields.Size, _ = raw["size"].(string)
+		fields.Seconds = videoSecondsString(raw["seconds"])
+		return fields, nil
+	}
+	values, err := multipartFormValues(body, params["boundary"], "model", "prompt", "seconds", "size")
+	if err != nil {
+		return fields, err
+	}
+	return videoCreateFields{Model: values["model"], Prompt: values["prompt"], Seconds: values["seconds"], Size: values["size"]}, nil
+}
+
+func videoSecondsString(value any) string {
+	switch v := value.(type) {
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return ""
+}
+
+// multipartFormValues reads the named text parts of a multipart body without
+// buffering file parts.
+func multipartFormValues(body []byte, boundary string, names ...string) (map[string]string, error) {
+	want := make(map[string]bool, len(names))
+	for _, name := range names {
+		want[name] = true
+	}
+	values := make(map[string]string, len(names))
+	reader := multipart.NewReader(bytes.NewReader(body), boundary)
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			return values, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if part.FileName() == "" && want[part.FormName()] {
+			data, err := io.ReadAll(io.LimitReader(part, 64<<10))
+			part.Close()
+			if err != nil {
+				return nil, err
+			}
+			values[part.FormName()] = string(data)
+			continue
+		}
+		part.Close()
+	}
 }
 
 func (h *MultimodalHandler) resolveOwnedVideoTask(c *gin.Context) (*storage.VideoTask, bool) {
@@ -52,65 +152,83 @@ func (h *MultimodalHandler) resolveOwnedVideoTask(c *gin.Context) (*storage.Vide
 		return nil, false
 	}
 	task, err := h.repo.GetVideoTask(c.Request.Context(), c.Param("id"), owner)
-	if legacy := callerOwner(c); errors.Is(err, sql.ErrNoRows) && legacy != owner {
-		task, err = h.repo.GetVideoTask(c.Request.Context(), c.Param("id"), legacy)
-	}
 	if errors.Is(err, sql.ErrNoRows) {
-		RespondOpenAIError(c, http.StatusNotFound, "Video task not found", "invalid_request_error", "task_not_found")
+		RespondOpenAIError(c, http.StatusNotFound, "Video not found", "invalid_request_error", "video_not_found")
 		return nil, false
 	}
 	if err != nil {
-		RespondOpenAIError(c, http.StatusServiceUnavailable, "Video task storage unavailable", "server_error", "task_storage_unavailable")
+		RespondOpenAIError(c, http.StatusServiceUnavailable, "Video storage unavailable", "server_error", "task_storage_unavailable")
 		return nil, false
 	}
-	if !middleware.ValidateModelAllowed(c, task.Model) {
-		RespondOpenAIError(c, http.StatusForbidden, "Model is not allowed for your API key", "forbidden", "model_not_allowed")
+	if !validateModelAllowedForVideo(c, task.Model) {
 		return nil, false
 	}
 	return task, true
 }
 
-// HandleOpenAIVideoContent implements GET /v1/videos/:id/content as an unbilled read.
+func pinnedVideoRequest(task *storage.VideoTask, method, path string) *router.UpstreamRequest {
+	return &router.UpstreamRequest{
+		Path: path, Method: method, ContentType: "application/json", Model: task.Model, Protocol: "videos",
+		PinnedChannel: task.ChannelName, PinnedChannelID: task.ChannelID, PinnedBaseURL: task.BaseURL,
+	}
+}
+
+// HandleOpenAIVideoRetrieve implements GET /v1/videos/:id against the creating
+// provider only (never load balanced) and records the latest status.
+func (h *MultimodalHandler) HandleOpenAIVideoRetrieve(c *gin.Context) {
+	task, ok := h.resolveOwnedVideoTask(c)
+	if !ok {
+		return
+	}
+	req := pinnedVideoRequest(task, http.MethodGet, "/v1/videos/"+url.PathEscape(task.UpstreamID))
+	h.dispatchAndTransform(c, req, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
+		payload, err := readVideoResponse(resp)
+		if err != nil {
+			return err
+		}
+		if err := h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
+			return err
+		}
+		replaceVideoResponseID(payload, task.ID)
+		return writeVideoResponse(resp, payload, task.Model)
+	})
+}
+
+// HandleOpenAIVideoContent implements GET /v1/videos/:id/content as an unbilled
+// read, forwarding the documented variant (video, thumbnail, spritesheet).
 func (h *MultimodalHandler) HandleOpenAIVideoContent(c *gin.Context) {
 	task, ok := h.resolveOwnedVideoTask(c)
 	if !ok {
 		return
 	}
-	h.dispatchAndForward(c, &router.UpstreamRequest{
-		Path:            "/v1/videos/" + url.PathEscape(task.UpstreamID) + "/content",
-		Method:          http.MethodGet,
-		Model:           task.Model,
-		Protocol:        "videos",
-		PinnedChannel:   task.ChannelName,
-		PinnedChannelID: task.ChannelID,
-		PinnedBaseURL:   task.BaseURL,
-	}, resolveGenericSessionID(c, "vid"), "video/mp4")
+	req := pinnedVideoRequest(task, http.MethodGet, "/v1/videos/"+url.PathEscape(task.UpstreamID)+"/content")
+	req.ContentType = ""
+	if variant := c.Query("variant"); variant != "" {
+		switch variant {
+		case "video", "thumbnail", "spritesheet":
+			req.Query = url.Values{"variant": {variant}}.Encode()
+		default:
+			RespondOpenAIError(c, http.StatusBadRequest, "variant must be one of video, thumbnail, spritesheet", "invalid_request_error", "invalid_variant")
+			return
+		}
+	}
+	h.dispatchAndForward(c, req, resolveGenericSessionID(c, "vid"), "video/mp4")
 }
 
-// HandleOpenAIVideoDelete implements DELETE /v1/videos/:id, verifying ownership
-// before forwarding cancellation upstream and marking the local task deleted.
+// HandleOpenAIVideoDelete implements DELETE /v1/videos/:id: the upstream asset is
+// deleted first, then the local task, and the documented video.deleted object
+// is returned with the gateway id.
 func (h *MultimodalHandler) HandleOpenAIVideoDelete(c *gin.Context) {
 	task, ok := h.resolveOwnedVideoTask(c)
 	if !ok {
 		return
 	}
-	h.dispatchAndTransform(c, &router.UpstreamRequest{
-		Path:            "/v1/videos/" + url.PathEscape(task.UpstreamID),
-		Method:          http.MethodDelete,
-		ContentType:     "application/json",
-		Model:           task.Model,
-		Protocol:        "videos",
-		PinnedChannel:   task.ChannelName,
-		PinnedChannelID: task.ChannelID,
-		PinnedBaseURL:   task.BaseURL,
-	}, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
-		payload, err := readVideoResponse(resp)
-		if err != nil {
-			payload = map[string]any{"id": task.ID, "object": "video", "deleted": true}
-		} else {
-			replaceVideoResponseID(payload, task.ID)
+	req := pinnedVideoRequest(task, http.MethodDelete, "/v1/videos/"+url.PathEscape(task.UpstreamID))
+	h.dispatchAndTransform(c, req, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
+		resp.Stream.Close()
+		if err := h.repo.DeleteVideoTask(c.Request.Context(), task.ID); err != nil {
+			return err
 		}
-		_ = h.repo.FinishVideo(c.Request.Context(), task.ID, "deleted")
-		return writeVideoResponse(resp, payload, task.Model)
+		return writeVideoResponse(resp, map[string]any{"id": task.ID, "object": "video.deleted", "deleted": true}, "")
 	})
 }

@@ -315,7 +315,7 @@ func TestConsolePlaygroundNativeAndFreeReadRoutes(t *testing.T) {
 	if _, err := f.repo.GetDB().Exec(`UPDATE users SET balance_units=0 WHERE id=?`, f.user.ID); err != nil {
 		t.Fatal(err)
 	}
-	w = f.request("GET", consolePlaygroundPrefix+"/v1/videos/tasks/unknown", f.token, id, "", "")
+	w = f.request("GET", consolePlaygroundPrefix+"/v1/videos/unknown", f.token, id, "", "")
 	if w.Code != 404 {
 		t.Fatalf("free video task read: %d %s", w.Code, w.Body.String())
 	}

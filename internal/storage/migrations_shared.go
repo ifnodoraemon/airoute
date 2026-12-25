@@ -62,5 +62,6 @@ func sharedLateMigrations() []Migration {
 		{Version: 69, Name: "wallet_sources_and_invoices", Up: migrateDocuments},
 		{Version: 70, Name: "closed_account_invoice_guard", Up: installClosedAccountGuards},
 		{Version: 71, Name: "user_session_version", Up: addUsersSessionVersion},
+		{Version: 72, Name: "video_task_fields", Up: addVideoTaskFields},
 	}
 }

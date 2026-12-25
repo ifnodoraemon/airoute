@@ -24,7 +24,7 @@ describe('CapabilitiesSelector', () => {
     expect(screen.getByText('/v1/chat/completions')).toBeInTheDocument();
     expect(screen.getByText('/v1/responses')).toBeInTheDocument();
     expect(screen.getByText('/v1/embeddings')).toBeInTheDocument();
-    expect(screen.getByText('/v1/videos/generations')).toBeInTheDocument();
+    expect(screen.getByText('/v1/videos')).toBeInTheDocument();
     expect(screen.getByText('上游线协议标记')).toBeInTheDocument();
     expect(screen.getByText('upstream-native')).toBeInTheDocument();
   });

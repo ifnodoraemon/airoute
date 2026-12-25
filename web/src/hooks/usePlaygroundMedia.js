@@ -152,7 +152,7 @@ export default function usePlaygroundMedia(opts) {
     abortRef: opts.abortRef, isAbortError: opts.isAbortError, setPlayDurationMs: opts.setPlayDurationMs,
     setPlayLoading: opts.setPlayLoading, setPlayStopped: opts.setPlayStopped, showToast: opts.showToast,
   };
-  // Video generation: returns a finished asset or an async task id polled via /v1/videos/tasks/{id}.
+  // Video generation: POST /v1/videos returns a video object polled via GET /v1/videos/{id}.
   const handleGenerateVideo = async () => {
     const credentials = opts.resolveCallCredentials('videos', [opts.videoModel]);
     if (!credentials) return;

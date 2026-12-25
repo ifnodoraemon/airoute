@@ -42,7 +42,7 @@
 - **AI 图像生成**：`/v1/images/generations`（DALL-E 3、Flux、SD3）
 - **语音合成 TTS**：`/v1/audio/speech`（响应体流式转发）
 - **语音识别 STT**：`/v1/audio/transcriptions`（Whisper Multipart 流式转录）
-- **视频生成与轮询**：`/v1/videos/generations`, `/v1/videos/tasks/:id`（Sora / CogVideoX 异步任务轮询）
+- **视频生成与轮询**：OpenAI Videos API，`POST/GET /v1/videos`、`GET/DELETE /v1/videos/:id`、`GET /v1/videos/:id/content`（Sora 等异步视频任务）
 - 所有模态均采用**软件工程 Strategy 统一管道 (`DispatchHTTP`)**，共享三态熔断与安全容灾。
 
 ### 4. 🔗 级联模型源与无限制模型命名 (Cascading Models & Namespaces)

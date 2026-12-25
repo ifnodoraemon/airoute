@@ -55,7 +55,7 @@ func readAccountState(db accountReader, u *UserRecord) (AccountState, error) {
  OR EXISTS(SELECT 1 FROM invoice_requests WHERE owner=? AND status IN ('pending','review'))
  OR EXISTS(SELECT 1 FROM video_tasks v LEFT JOIN video_task_updates t ON t.task_id=v.id
  WHERE (v.owner=? OR v.owner LIKE ? OR v.owner LIKE ?)
- AND COALESCE(t.status,'pending') NOT IN ('succeeded','completed','success','failed','cancelled','canceled','error','expired'))
+ AND COALESCE(t.status,'queued') NOT IN ('completed','failed','cancelled','expired'))
  OR EXISTS(SELECT 1 FROM enterprise_members WHERE user_id=?))`,
 		u.ID, u.ID, u.Email, u.Email, u.ID, u.ID, u.Username, u.Username, time.Now().Unix(),
 		u.Username, owner, owner+":key:%", owner+":hash:%", u.ID).Scan(&s.OAuth, &s.Verified, &s.UniqueEmail, &s.Pending)

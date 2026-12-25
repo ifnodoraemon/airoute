@@ -15,7 +15,7 @@ func migrateFlow62(db *DB) error {
  author_id BIGINT NOT NULL,author_role TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL,created_at BIGINT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS support_thread ON support_replies(ticket_id,created_at)`,
 		`CREATE TABLE IF NOT EXISTS video_task_updates (
- task_id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'pending',
+ task_id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'queued',
  next_at BIGINT NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0,updated_at BIGINT NOT NULL DEFAULT 0)`,
 		`CREATE INDEX IF NOT EXISTS video_due ON video_task_updates(next_at)`,
 	} {

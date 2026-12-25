@@ -126,7 +126,7 @@ func (h *Handler) HandleV1Info(c *gin.Context) {
 			"Cohere/BGE Semantic Rerank (/v1/rerank)",
 			"Anthropic Claude Messages (/v1/messages)",
 			"Google Gemini Models (/v1beta/models)",
-			"Multimodal Ingress (/v1/images/generations, /v1/audio/speech, /v1/audio/transcriptions, /v1/videos/generations)",
+			"Multimodal Ingress (/v1/images/generations, /v1/audio/speech, /v1/audio/transcriptions, /v1/videos)",
 			// Rendered from the MCP negotiation table so /v1 and /mcp stay in sync.
 			fmt.Sprintf("Model Context Protocol (MCP %s, down to %s) (/v1/mcp, /v1/mcp/sse, /v1/mcp/messages)",
 				mcpDefaultProtocolVersion, mcpSupportedVersions[len(mcpSupportedVersions)-1]),
@@ -142,7 +142,7 @@ func (h *Handler) HandleV1Info(c *gin.Context) {
 			"audio_speech":         "/v1/audio/speech",
 			"audio_transcriptions": "/v1/audio/transcriptions",
 			"audio_translations":   "/v1/audio/translations",
-			"videos":               "/v1/videos/generations",
+			"videos":               "/v1/videos",
 			"mcp":                  "/v1/mcp",
 		},
 		"documentation": "/app/",

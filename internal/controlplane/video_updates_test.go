@@ -31,15 +31,16 @@ func TestVideoWorkerPollsOnlyPinnedChannel(t *testing.T) {
 	provider.SharedDefaultHTTPClient = &http.Client{Transport: regressionTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		require.Equal(t, "GET", r.Method)
-		require.Equal(t, "https://video.invalid/v1/videos/tasks/upstream-task", r.URL.String())
-		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"status":"succeeded","data":[{"url":"https://video.invalid/asset"}]}`))}, nil
+		require.Equal(t, "https://video.invalid/v1/videos/upstream-task", r.URL.String())
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"id":"upstream-task","object":"video","status":"completed","progress":100}`))}, nil
 	})}
 	h := AdminHandler{repo: repo, dispatcher: router.NewDispatcher([]model.ChannelConfig{{Name: "video", BaseURL: task.BaseURL, Status: "active", Protocols: []string{"videos"}, Models: []string{"sora"}, Weight: 1}})}
 	h.pollVideo(ctx, task)
 	require.Equal(t, 1, calls)
-	tasks, err := repo.ListVideoTasks(ctx, task.Owner)
+	tasks, _, err := repo.ListVideoTasks(ctx, task.Owner, "", 20, false)
 	require.NoError(t, err)
 	require.Equal(t, "completed", tasks[0].Status)
+	require.Equal(t, 100, tasks[0].Progress)
 	counts, err := repo.NotificationUnreadCounts(ctx, u.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, counts.UnreadCount)

@@ -234,23 +234,3 @@ type AudioTranscriptionResponse struct {
 // =============================================================================
 // Video Generation Models
 // =============================================================================
-
-// VideoGenerationRequest represents a text-to-video or image-to-video request.
-type VideoGenerationRequest struct {
-	Prompt      string `json:"prompt"`
-	Model       string `json:"model"`
-	ImageURL    string `json:"image_url,omitempty"`
-	Duration    int    `json:"duration,omitempty"`     // duration in seconds
-	AspectRatio string `json:"aspect_ratio,omitempty"` // 16:9, 9:16, 1:1
-	Resolution  string `json:"resolution,omitempty"`   // 720p, 1080p
-}
-
-// VideoTaskResponse represents an asynchronous or synchronous video generation task.
-type VideoTaskResponse struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"` // pending, processing, succeeded, failed
-	Progress  int    `json:"progress,omitempty"`
-	VideoURL  string `json:"video_url,omitempty"`
-	Error     string `json:"error,omitempty"`
-	CreatedAt int64  `json:"created_at"`
-}

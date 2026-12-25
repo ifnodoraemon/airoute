@@ -2,39 +2,15 @@ import { SupportForm } from './SupportTickets';
 import { useEffect, useState } from 'react';
 import { copyToClipboard } from '../utils/clipboard';
 import { consoleFetch } from '../api/console';
+import useVideoList from '../hooks/useVideoList';
+import { STATUS_LABELS, formatCreated, normalizeVideo, statusLabel } from '../lib/videoTask';
 
-const path = '/v1/videos/tasks';
-
-async function readTask(keyId, signal, id = '', model) {
-  const query = model ? `?model=${encodeURIComponent(model)}` : '';
-  const res = await consoleFetch(id ? `${path}/${encodeURIComponent(id)}${query}` : path, keyId, { signal });
-  const body = await res.json().catch(() => null);
-  signal.throwIfAborted();
-  if (!res.ok || !body) throw new Error(body?.error?.message || `HTTP ${res.status}`);
-  return body;
-}
-
-function describe(body = {}) {
-  const data = body.data?.[0] ?? body.data ?? body[0] ?? body;
-  const asset = data.video || data.content || (Array.isArray(data.output) ? data.output[0] : data.output) || data.data?.[0] || data;
-  const raw = typeof asset === 'string' ? asset : asset.video_url || asset.url || body.video_url;
-  const url = typeof raw === 'string' && /^https?:\/\//i.test(raw) ? raw
-    : asset.b64_json ? `data:video/mp4;base64,${asset.b64_json}` : '';
-  const error = data.error || body.error;
-  const status = String(data.status || body.status || data.state || '').toLowerCase();
-  const failed = Boolean(error) || ['failed', 'error', 'cancelled', 'canceled', 'expired', 'rejected'].includes(status);
-  const complete = !!url || ['succeeded', 'completed', 'success', 'done'].includes(status);
-  return {
-    id: body.id || body.task_id || data.id || data.task_id,
-    url, failed, complete, status,
-    message: String(error?.message || (typeof error === 'string' && error) || data.message || body.message || ''),
-  };
-}
+const itemPath = id => `/v1/videos/${encodeURIComponent(id)}`;
 
 function CopyQuery({ id, isZh }) {
   const [copied, setCopied] = useState(null);
   const copy = async () => {
-    const endpoint = window.location.origin + path + '/' + encodeURIComponent(id);
+    const endpoint = window.location.origin + itemPath(id);
     setCopied(await copyToClipboard(`curl "${endpoint}" -H "Authorization: Bearer $AIROUTE_API_KEY"`));
   };
   return (
@@ -45,12 +21,54 @@ function CopyQuery({ id, isZh }) {
   );
 }
 
-function TaskDetail({ id, model, initial, keyId, isZh }) {
-  const [result, setResult] = useState(() => describe(initial));
-  const [paused, setPaused] = useState(false);
+function VideoAsset({ id, keyId, isZh }) {
+  const [source, setSource] = useState('');
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const terminal = result.failed || result.complete;
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    let objectURL = '';
+    setSource('');
+    setError('');
+    (async () => {
+      try {
+        const res = await consoleFetch(`${itemPath(id)}/content`, keyId, { signal: controller.signal });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error?.message || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        objectURL = URL.createObjectURL(blob);
+        setSource(objectURL);
+      } catch (e) {
+        if (!controller.signal.aborted) setError(e.message);
+      }
+    })();
+    return () => { controller.abort(); if (objectURL) URL.revokeObjectURL(objectURL); };
+  }, [id, keyId]);
+  if (error) return <p role="alert">{isZh ? '成片下载失败' : 'Video download failed'} · {error}</p>;
+  if (!source) return <p>{isZh ? '正在加载成片…' : 'Loading video…'}</p>;
+  return (
+    <>
+      <video controls preload="metadata" src={source} className="w-full max-h-72 rounded-lg" />
+      <a href={source} download={`${id}.mp4`} className="text-brand-active underline">
+        {isZh ? '下载成片' : 'Download video'}
+      </a>
+    </>
+  );
+}
+
+async function readVideo(keyId, id, signal) {
+  const res = await consoleFetch(itemPath(id), keyId, { signal });
+  const body = await res.json().catch(() => null);
+  signal.throwIfAborted();
+  if (!res.ok || !body) throw new Error(body?.error?.message || `HTTP ${res.status}`);
+  return body;
+}
+
+// State setters are stable, so polling restarts only when the inputs change.
+function useVideoPoll({ id, keyId, paused, retry, terminal, setVideo, setError, setPaused }) {
   useEffect(() => {
     if (!id || paused || terminal) return;
     const controller = new AbortController();
@@ -58,9 +76,9 @@ function TaskDetail({ id, model, initial, keyId, isZh }) {
     let attempts = 0;
     async function poll() {
       try {
-        const next = describe(await readTask(keyId, controller.signal, id, model));
+        const next = normalizeVideo(await readVideo(keyId, id, controller.signal));
         if (controller.signal.aborted) return;
-        setResult(next);
+        setVideo(next);
         if (next.complete || next.failed) return;
         if (++attempts >= 40) setPaused(true);
         else timer = setTimeout(poll, 3000);
@@ -70,99 +88,96 @@ function TaskDetail({ id, model, initial, keyId, isZh }) {
     }
     poll();
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [id, keyId, model, paused, retry, terminal]);
+  }, [id, keyId, paused, retry, terminal, setVideo, setError, setPaused]);
+}
 
+function TaskDetail({ id, initial, keyId, isZh, deleting, onDelete }) {
+  const [video, setVideo] = useState(initial);
+  const [paused, setPaused] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const terminal = video.failed || video.complete;
+  useVideoPoll({ id, keyId, paused, retry, terminal, setVideo, setError, setPaused });
   const refresh = () => {
     setError('');
     setPaused(false);
-    setResult({ id });
+    setVideo(normalizeVideo({ id }));
     setRetry(n => n + 1);
   };
   return (
     <div className="space-y-3 break-all">
       {id && <p className="font-mono text-xs text-secondary">{id}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <span role="status">{statusLabel(result, isZh)}</span>
+        <span role="status">{statusLabel(video, isZh)}</span>
+        {video.status === 'in_progress' && <span className="text-xs text-secondary">{video.progress}%</span>}
         {id && (paused || error || terminal
           ? <button type="button" className="ui-btn-secondary" onClick={refresh}>{isZh ? '重新查询' : 'Refresh task'}</button>
           : <button type="button" className="ui-btn-secondary" onClick={() => setPaused(true)}>{isZh ? '暂停轮询' : 'Pause polling'}</button>)}
         {id && <CopyQuery id={id} isZh={isZh} />}
+        {id && <button type="button" className="ui-btn-secondary" disabled={deleting} onClick={() => onDelete(id)}>{isZh ? '删除任务' : 'Delete task'}</button>}
         {paused && <span>{isZh ? '轮询已暂停' : 'Polling paused'}</span>}
       </div>
       {id && <SupportForm videoId={id} isZh={isZh} />}
       {error && <p role="alert">{isZh ? '查询失败' : 'Query failed'} · {error}</p>}
-      {result.failed && <p role="alert">{result.message || result.status || (isZh ? '任务失败' : 'Task failed')}</p>}
-      {!result.failed && result.complete && !result.url && <p>{isZh ? '上游未返回成片链接' : 'No video link returned'}</p>}
-      {!result.failed && result.url && <VideoAsset key={result.url} url={result.url} isZh={isZh} />}
+      {video.failed && <p role="alert">{video.message || statusLabel(video, isZh)}</p>}
+      {video.complete && <VideoAsset id={id} keyId={keyId} isZh={isZh} />}
     </div>
   );
 }
 
-function statusLabel({ failed, complete, status, id }, isZh) {
-  if (failed) return isZh ? '任务未完成' : 'Task unsuccessful';
-  if (complete) return isZh ? '已完成' : 'Completed';
-  if (['queued', 'pending', 'submitted'].includes(status)) return isZh ? '排队中' : 'Queued';
-  if (['running', 'processing', 'in_progress'].includes(status)) return isZh ? '生成中' : 'Running';
-  return status || (id ? (isZh ? '已受理' : 'Accepted') : (isZh ? '未返回任务或成片' : 'No task or video returned'));
-}
-
-function VideoAsset({ url, isZh }) {
-  const [broken, setBroken] = useState(false);
+function TaskList({ tasks, activeId, isZh, onSelect }) {
+  if (tasks?.length === 0) return <p>{isZh ? '暂无视频任务' : 'No video tasks'}</p>;
   return (
-    <>
-      <video controls preload="metadata" src={url} onError={() => setBroken(true)} className="w-full max-h-72 rounded-lg" />
-      {broken && <p role="alert">{isZh ? '无法播放，链接可能已过期' : 'Playback failed. The link may have expired.'}</p>}
-      <a href={url} download="video.mp4" target="_blank" rel="noreferrer" className="text-brand-active underline">
-        {isZh ? '打开或下载成片' : 'Open or download video'}
-      </a>
-    </>
+    <ul className="divide-y divide-light">
+      {tasks?.map(task => (
+        <li key={task.id}>
+          <button type="button" aria-pressed={task.id === activeId} onClick={() => onSelect(task.id)}
+            className="w-full p-3 text-left break-all hover:bg-subtle aria-pressed:bg-brand-selected focus-visible:ring-2 focus-visible:ring-brand">
+            {task.model}
+            <span className="ml-2 text-secondary">{STATUS_LABELS[task.status]?.[isZh ? 0 : 1] || task.status}</span>
+            <time className="ml-3 font-mono tabular-nums text-xs text-secondary">{formatCreated(task.createdAt)}</time>
+            <span className="block font-mono text-xs">{task.id}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export default function VideoTasks({ keyId, submission, isZh }) {
-  const [tasks, setTasks] = useState(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  const [selection, select] = useState(submission ? describe(submission.data).id || '' : null);
-  useEffect(() => {
-    if (!keyId) return;
-    const controller = new AbortController();
-    readTask(keyId, controller.signal).then(body => {
-      if (!Array.isArray(body.data)) throw new Error('Invalid task list');
-      if (!controller.signal.aborted) setTasks(body.data);
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
-  }, [keyId, reload]);
+  const submitted = submission && !submission.submitting ? normalizeVideo(submission.data) : null;
+  const { tasks, hasMore, error, deleteError, loadingMore, deletingId, reload, loadMore, remove } = useVideoList(keyId);
+  // A finished submission selects its own video (or nothing when it failed);
+  // otherwise the newest listed video is shown.
+  const [selection, select] = useState(submission ? submitted?.id || '' : null);
+  const onDelete = async id => {
+    if (await remove(id)) select(prev => (prev === id ? null : prev));
+  };
   if (!keyId) return <p>{isZh ? '请选择访问密钥' : 'Select an API key'}</p>;
-  const id = submission?.submitting ? null : selection ?? tasks?.[0]?.id;
-  const initial = submission?.data;
+  const id = submission?.submitting ? '' : selection ?? tasks?.[0]?.id ?? '';
+  // A fresh submission starts from the create response. A listed video is read
+  // again on selection so the detail shows the provider's current state.
+  const initial = submitted?.id === id ? submitted : normalizeVideo({ id });
   return (
     <section className="flex-1 min-h-0 overflow-y-auto space-y-4 text-sm text-primary">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold">{isZh ? '视频任务中心' : 'Video tasks'}</h3>
-        <button type="button" className="ui-btn-secondary" onClick={() => { setError(''); setReload(n => n + 1); }}>
+        <button type="button" className="ui-btn-secondary" onClick={reload}>
           {isZh ? '刷新历史' : 'Refresh history'}
         </button>
       </div>
       {submission?.error && <p role="alert">{isZh ? '提交失败' : 'Submission failed'} · {submission.error}</p>}
-      {(id || initial) && <TaskDetail model={id === describe(initial).id ? submission?.model : undefined} key={id} id={id} keyId={keyId} isZh={isZh}
-        initial={id === (describe(initial).id || '') ? initial : { id }} />}
+      {deleteError && <p role="alert">{isZh ? '删除失败' : 'Delete failed'} · {deleteError}</p>}
+      {id && <TaskDetail key={id} id={id} initial={initial} keyId={keyId} isZh={isZh}
+        deleting={deletingId === id} onDelete={onDelete} />}
       {error && <p role="alert">{isZh ? '历史加载失败' : 'History unavailable'} · {error}</p>}
       {!tasks && !error && <p>{isZh ? '正在加载历史…' : 'Loading history…'}</p>}
-      {tasks?.length === 0 && <p>{isZh ? '暂无异步任务' : 'No asynchronous tasks'}</p>}
-      <ul className="divide-y divide-light">
-        {tasks?.map(task => (
-          <li key={task.id}>
-            <button type="button" aria-pressed={task.id === id} onClick={() => select(task.id)}
-              className="w-full p-3 text-left break-all hover:bg-subtle aria-pressed:bg-brand-selected focus-visible:ring-2 focus-visible:ring-brand">
-              {task.model}
-              {task.status && <span className="ml-2 text-secondary">{isZh ? ({pending: "待完成", completed: "已完成", expired: "已过期", failed: "失败", cancelled: "已取消"})[task.status] : task.status}</span>}
-              <time className="ml-3 font-mono tabular-nums text-xs text-secondary">{new Date(task.created_at).toLocaleString()}</time>
-              <span className="block font-mono text-xs">{task.id}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <TaskList tasks={tasks} activeId={id} isZh={isZh} onSelect={select} />
+      {hasMore && tasks?.length > 0 && (
+        <button type="button" className="ui-btn-secondary" disabled={loadingMore} onClick={loadMore}>
+          {loadingMore ? (isZh ? '加载中…' : 'Loading…') : (isZh ? '加载更多' : 'Load more')}
+        </button>
+      )}
     </section>
   );
 }

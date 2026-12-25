@@ -61,19 +61,20 @@ func TestAuditReviewVideoPollReturnsToCreatingProvider(t *testing.T) {
 	}, func(r *http.Request) (*http.Response, error) {
 		if r.Method == "POST" {
 			creator = r.URL.Host
-			return auditReviewResponse(200, `{"id":"audit-task","status":"processing"}`), nil
+			return auditReviewResponse(200, `{"id":"audit-task","status":"queued"}`), nil
 		}
 		poller = r.URL.Host
 		if poller != creator {
 			return auditReviewResponse(404, `{"error":{"message":"task not found on this provider"}}`), nil
 		}
-		return auditReviewResponse(200, `{"id":"audit-task","status":"succeeded"}`), nil
+		return auditReviewResponse(200, `{"id":"audit-task","status":"completed"}`), nil
 	})
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("POST", "/v1/videos/generations", strings.NewReader(`{"model":"video-model","prompt":"hello"}`))
+	c.Request = httptest.NewRequest("POST", "/v1/videos", strings.NewReader(`{"model":"video-model","prompt":"hello"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-audit-owner", UserID: 1})
-	h.HandleVideoGenerations(c)
+	h.HandleOpenAIVideoCreate(c)
 	if w.Code != 200 {
 		t.Fatalf("create failed: %d %s", w.Code, w.Body.String())
 	}
@@ -87,10 +88,10 @@ func TestAuditReviewVideoPollReturnsToCreatingProvider(t *testing.T) {
 	h = NewMultimodalHandler(h.dispatcher, storage.NewRepository(h.repo.GetDB()))
 	w = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/v1/videos/tasks/"+payload.ID+"?model=video-model", nil)
+	c.Request = httptest.NewRequest("GET", "/v1/videos/"+payload.ID, nil)
 	c.Params = gin.Params{{Key: "id", Value: payload.ID}}
 	c.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-audit-owner", UserID: 1})
-	h.HandleVideoTask(c)
+	h.HandleOpenAIVideoRetrieve(c)
 	if w.Code != 200 || poller != creator {
 		t.Fatalf("created on %s, polled on %s, status=%d", creator, poller, w.Code)
 	}
@@ -106,31 +107,33 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 	h := auditReviewMultimodal(t, channels, func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.Method == "POST" {
-			return auditReviewResponse(200, `{"id":"provider-task","status":"processing"}`), nil
+			return auditReviewResponse(200, `{"id":"provider-task","status":"queued"}`), nil
 		}
 		if upstreamFails {
 			return auditReviewResponse(503, `{"error":"unavailable"}`), nil
 		}
-		return auditReviewResponse(200, `{"id":"provider-task","status":"succeeded"}`), nil
+		return auditReviewResponse(200, `{"id":"provider-task","status":"completed"}`), nil
 	})
 	invoke := func(method, path, id string, user int64, models []string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(method, path, strings.NewReader(`{"model":"sora","prompt":"hello"}`))
+		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "id", Value: id}}
 		if user > 0 {
 			c.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-test", UserID: user, AllowedModels: models})
 		}
-		if method == "POST" {
-			h.HandleVideoGenerations(c)
-		} else if path == "/v1/videos/tasks" {
-			h.HandleVideoTasks(c)
-		} else {
-			h.HandleVideoTask(c)
+		switch {
+		case method == "POST":
+			h.HandleOpenAIVideoCreate(c)
+		case path == "/v1/videos":
+			h.HandleOpenAIVideoList(c)
+		default:
+			h.HandleOpenAIVideoRetrieve(c)
 		}
 		return w
 	}
-	created := invoke("POST", "/v1/videos/generations", "", 1, nil)
+	created := invoke("POST", "/v1/videos", "", 1, nil)
 	if created.Code != 200 {
 		t.Fatal(created.Body.String())
 	}
@@ -140,7 +143,7 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(payload.ID, "vid_") {
+	if !strings.HasPrefix(payload.ID, "video_") {
 		t.Fatalf("provider ID exposed: %s", payload.ID)
 	}
 	for _, tc := range []struct {
@@ -150,7 +153,7 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 	}{
 		{1, nil, true}, {2, nil, false}, {1, []string{"other"}, false},
 	} {
-		history := invoke("GET", "/v1/videos/tasks", "", tc.user, tc.models)
+		history := invoke("GET", "/v1/videos", "", tc.user, tc.models)
 		body := history.Body.String()
 		if history.Code != 200 || strings.Contains(body, payload.ID) != tc.visible || strings.Contains(body, "provider-task") || strings.Contains(body, "invalid/v1") {
 			t.Fatalf("unexpected video history %d %s", history.Code, body)
@@ -158,54 +161,54 @@ func TestVideoTaskOwnershipAndPinnedFailure(t *testing.T) {
 	}
 	wOther := httptest.NewRecorder()
 	other, _ := gin.CreateTestContext(wOther)
-	other.Request = httptest.NewRequest("GET", "/v1/videos/tasks", nil)
+	other.Request = httptest.NewRequest("GET", "/v1/videos", nil)
 	other.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-sibling", UserID: 1})
-	h.HandleVideoTasks(other)
+	h.HandleOpenAIVideoList(other)
 	if wOther.Code != 200 || strings.Contains(wOther.Body.String(), payload.ID) {
 		t.Fatal("sibling key saw history")
 	}
-	// The upstream may reuse a task ID. Each gateway task remains distinct.
-	second := invoke("POST", "/v1/videos/generations", "", 1, nil)
+	// The upstream may reuse a video ID. Each gateway video remains distinct.
+	second := invoke("POST", "/v1/videos", "", 1, nil)
 	var duplicate struct {
 		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(second.Body.Bytes(), &duplicate)
 	if duplicate.ID == payload.ID || duplicate.ID == "" {
-		t.Fatal("upstream ID collision lost a task")
+		t.Fatal("upstream ID collision lost a video")
 	}
 	for _, tt := range []struct {
-		name, query, id string
-		owner           int64
-		models          []string
-		want            int
+		name   string
+		id     string
+		owner  int64
+		models []string
+		want   int
 	}{
 		{name: "other owner", id: payload.ID, owner: 2, want: 404},
-		{name: "unknown", id: "vid_missing", owner: 1, want: 404},
+		{name: "unknown", id: "video_missing", owner: 1, want: 404},
 		{name: "anonymous", id: payload.ID, want: 401},
-		{name: "model mismatch", id: payload.ID, query: "?model=other", owner: 1, want: 400},
 		{name: "model revoked", id: payload.ID, owner: 1, models: []string{"other"}, want: 403},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			before := calls
-			w := invoke("GET", "/v1/videos/tasks/"+tt.id+tt.query, tt.id, tt.owner, tt.models)
+			w := invoke("GET", "/v1/videos/"+tt.id, tt.id, tt.owner, tt.models)
 			if w.Code != tt.want || calls != before {
 				t.Fatalf("status=%d calls=%d->%d: %s", w.Code, before, calls, w.Body.String())
 			}
 		})
 	}
 	before := calls
-	w := invoke("GET", "/v1/videos/tasks/"+payload.ID, payload.ID, 1, nil)
+	w := invoke("GET", "/v1/videos/"+payload.ID, payload.ID, 1, nil)
 	if w.Code != 200 || calls != before+1 {
 		t.Fatalf("stored model lookup failed: %s", w.Body.String())
 	}
 	if !strings.Contains(w.Body.String(), payload.ID) {
-		t.Fatal("poll response lost gateway task ID")
+		t.Fatal("poll response lost gateway video ID")
 	}
 	upstreamFails = true
 	before = calls
-	w = invoke("GET", "/v1/videos/tasks/"+payload.ID, payload.ID, 1, nil)
+	w = invoke("GET", "/v1/videos/"+payload.ID, payload.ID, 1, nil)
 	if w.Code != 502 || calls != before+1 {
-		t.Fatalf("task query failed over: status=%d calls=%d->%d", w.Code, before, calls)
+		t.Fatalf("video query failed over: status=%d calls=%d->%d", w.Code, before, calls)
 	}
 }
 

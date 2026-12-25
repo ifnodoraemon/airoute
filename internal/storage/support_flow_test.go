@@ -62,11 +62,12 @@ func checkVideoFlow(t *testing.T, r *Repository, v VideoTask, uid int64) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	state := VideoStatus(map[string]any{"data": []any{map[string]any{"url": "https://asset.invalid/signed"}}})
 	require.Equal(t, "completed", state)
-	for _, status := range []string{"pending", state, state, "failed"} {
-		require.NoError(t, r.FinishVideo(ctx, v.ID, status))
+	for _, status := range []string{"queued", "in_progress", state, state, "failed"} {
+		require.NoError(t, r.FinishVideo(ctx, v.ID, status, 0))
 	}
-	history, err := r.ListVideoTasks(ctx, v.Owner)
+	history, hasMore, err := r.ListVideoTasks(ctx, v.Owner, "", 50, false)
 	require.NoError(t, err)
+	require.False(t, hasMore)
 	require.Equal(t, state, history[0].Status)
 	counts, err := r.NotificationUnreadCounts(ctx, uid)
 	require.NoError(t, err)

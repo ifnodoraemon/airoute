@@ -69,8 +69,8 @@ function modalityItems(isZh) {
     {
       icon: Video,
       title: isZh ? '异步视频生成' : 'Video Generation',
-      path: '/v1/videos/generations',
-      detail: isZh ? '统一异步任务分发、状态轮询（/v1/videos/tasks/:id）与成片资源拉取。' : 'Dispatch asynchronous video jobs, poll lifecycle status, and fetch rendered video assets.',
+      path: '/v1/videos',
+      detail: isZh ? '兼容 OpenAI Videos API：异步创建、状态查询（/v1/videos/:id）与成片下载（/v1/videos/:id/content）。' : 'OpenAI Videos API: create asynchronous jobs, poll /v1/videos/{id}, and download /v1/videos/{id}/content.',
     },
   ];
 }

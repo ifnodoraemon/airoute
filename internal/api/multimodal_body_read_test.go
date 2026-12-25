@@ -91,9 +91,9 @@ func TestMultimodalGetReadStaysUnbilled(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/v1/videos/tasks/up-stream-task", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/videos/up-stream-task", nil)
 	handler.dispatchAndForward(c, &router.UpstreamRequest{
-		Path: "/v1/videos/tasks/up-stream-task", Method: http.MethodGet,
+		Path: "/v1/videos/up-stream-task", Method: http.MethodGet,
 		Model: modelName, Protocol: "videos",
 	}, "sess-task")
 

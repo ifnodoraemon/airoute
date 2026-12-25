@@ -9,7 +9,7 @@ const INGRESS_CAPABILITIES = [
   { id: 'audio_transcription', name: 'STT', nameZh: '语音识别', path: '/v1/audio/transcriptions', icon: Mic, color: 'text-emerald-500' },
   { id: 'embeddings', name: 'Embeddings', nameZh: '向量嵌入', path: '/v1/embeddings', icon: Cpu, color: 'text-emerald-500' },
   { id: 'rerank', name: 'Rerank', nameZh: '文档重排', path: '/v1/rerank', icon: Sliders, color: 'text-amber-500' },
-  { id: 'videos', name: 'Videos', nameZh: '视频生成', path: '/v1/videos/generations', icon: Video, color: 'text-brand-active' },
+  { id: 'videos', name: 'Videos', nameZh: '视频生成', path: '/v1/videos', icon: Video, color: 'text-brand-active' },
 ];
 
 // Upstream wire markers are opt-in capability hints telling the gateway to

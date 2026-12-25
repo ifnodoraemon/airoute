@@ -132,35 +132,31 @@ func BalanceUnknownDenial() *AccessDenial {
 	}
 }
 
-// IsFreeReadVideoTaskQuery reports whether the request is exactly a GET for a
-// video task history or status (/v1/videos/tasks[/:id], and the root-mounted
-// /videos/tasks/:id). Those reads are never billed — the task was already
-// charged when it was created — so an exhausted wallet, per-key budget or
-// in-flight reservation must not block a customer from polling a job the
-// provider is still running. Authentication, key status and locked/deleted
-// account checks still apply.
+// IsFreeReadVideoTaskQuery reports whether the request is exactly a GET for the
+// video list, one video or its content (/v1/videos, /v1/videos/:id,
+// /v1/videos/:id/content and the root-mounted equivalents). Those reads are
+// never billed — the video was charged when it was created — so an exhausted
+// wallet, per-key budget or in-flight reservation must not block a customer
+// from polling a job the provider is still running. Authentication, key status
+// and locked/deleted account checks still apply.
 func IsFreeReadVideoTaskQuery(c *gin.Context) bool {
 	if c == nil || c.Request == nil || c.Request.Method != http.MethodGet {
 		return false
 	}
+	path := c.Request.URL.Path
 	var rest string
-	for _, prefix := range []string{"/v1/videos/tasks/", "/videos/tasks/", "/v1/videos/", "/videos/"} {
-		if c.Request.URL.Path == strings.TrimSuffix(prefix, "/") {
-			return true
-		}
-		if strings.HasPrefix(c.Request.URL.Path, prefix) {
-			rest = strings.TrimPrefix(c.Request.URL.Path, prefix)
-			if strings.HasSuffix(rest, "/content") && (prefix == "/v1/videos/" || prefix == "/videos/") {
-				rest = strings.TrimSuffix(rest, "/content")
-			}
-			break
-		}
-	}
-	if rest == "" {
+	switch {
+	case path == "/v1/videos" || path == "/videos":
+		return true
+	case strings.HasPrefix(path, "/v1/videos/"):
+		rest = strings.TrimPrefix(path, "/v1/videos/")
+	case strings.HasPrefix(path, "/videos/"):
+		rest = strings.TrimPrefix(path, "/videos/")
+	default:
 		return false
 	}
-	// Exactly one path segment: a trailing slash is tolerated, a nested path is not.
-	rest = strings.TrimSuffix(rest, "/")
+	rest = strings.TrimSuffix(strings.TrimSuffix(rest, "/"), "/content")
+	// Exactly one id segment: a nested path is not a free read.
 	return rest != "" && !strings.Contains(rest, "/")
 }
 

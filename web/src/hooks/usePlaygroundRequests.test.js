@@ -77,7 +77,7 @@ describe('usePlaygroundRequests cURL export', () => {
     result.current.handleCopyCurl();
 
     const [cmd] = props.copyToClipboard.mock.calls[0];
-    expect(cmd).toContain('/v1/videos/generations');
+    expect(cmd).toContain('/v1/videos"');
     expect(cmd).toContain("ocean'\\''s wave");
   });
 

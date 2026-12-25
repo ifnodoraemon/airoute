@@ -17,6 +17,7 @@ type UpstreamRequest struct {
 	PinnedChannelID int64
 	PinnedBaseURL   string
 	Path            string            // e.g. "/v1/images/generations", "/v1/audio/speech"
+	Query           string            // raw query string forwarded to the upstream (already validated)
 	Method          string            // "POST", "GET"
 	Headers         map[string]string // custom headers
 	Body            []byte            // serialized payload

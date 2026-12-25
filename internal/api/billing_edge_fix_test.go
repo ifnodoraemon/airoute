@@ -229,7 +229,8 @@ func TestVideoTransformFailureIsNotCharged(t *testing.T) {
 	videoContext := func(body string) (*gin.Context, *httptest.ResponseRecorder) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos/generations", strings.NewReader(body))
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
 		c.Set(middleware.ContextKeyAPIKey, "sk-video-edge")
 		c.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-video-edge", GroupName: "default"})
 		return c, w
@@ -240,7 +241,7 @@ func TestVideoTransformFailureIsNotCharged(t *testing.T) {
 		return auditReviewResponse(http.StatusOK, `not-json-at-all`), nil
 	})
 	c, w := videoContext(`{"model":"edge-video-model","prompt":"a cat"}`)
-	h.HandleVideoGenerations(c)
+	h.HandleOpenAIVideoCreate(c)
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502 when the task cannot be persisted", w.Code)
 	}
@@ -258,7 +259,7 @@ func TestVideoTransformFailureIsNotCharged(t *testing.T) {
 		return auditReviewResponse(http.StatusOK, `{"id":"upstream-task-1","status":"queued"}`), nil
 	})
 	c, w = videoContext(`{"model":"edge-video-model","prompt":"a cat"}`)
-	h.HandleVideoGenerations(c)
+	h.HandleOpenAIVideoCreate(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("control status = %d, want 200", w.Code)
 	}

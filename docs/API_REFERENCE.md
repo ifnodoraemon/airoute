@@ -46,6 +46,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 - `thinking.display` accepts `summarized`, `omitted`, `null` or omission. Native channels preserve the original request. Translated responses omit unsigned reasoning and report unavailable summaries, effort changes, and omitted metadata or cache hints in `X-Airoute-Warning`. Streaming clients receive this header before the first event.
 - Translated tool results preserve call IDs and encode tool references, text search results and plain-text documents as JSON in the tool message. Images follow all parallel results in a numbered multimodal user message and require an image-capable upstream. Binary documents and citation requests require native support.
 - Signed reasoning, server tools and `top_k` require a native Messages upstream. When matching channels cannot translate the requested features, the gateway returns HTTP 400 with an explanation. See the [provider guide](PROVIDER_GUIDE.md).
+- **Errors**: `error.type` follows the official status table: 400 `invalid_request_error`, 401 `authentication_error`, 402 `billing_error`, 403 `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 413 `request_too_large`, 429 `rate_limit_error`, 500 `api_error`, 503/529 `overloaded_error`, 504 `timeout_error`. The body carries `request_id`, matching the `request-id` response header. A stream that fails after it started ends with `event: error` using the same type mapping.
 
 #### Request Example:
 ```bash
@@ -136,7 +137,7 @@ curl -X POST http://localhost:8080/v1beta/models/gemini-4-argon:countTokens \
 - **Supported Clients**: OpenAI Responses SDK and agents that keep a conversation server-side via `previous_response_id`.
 - **Conversion**: the request is translated into the canonical chat request (input items → messages, `instructions` → system message, `max_output_tokens`, tools/tool_choice) and candidates are resolved with the `responses` routing protocol, so channels that speak the response protocol are preferred.
 - **Conversation replay**: a request carrying `previous_response_id` replays the stored conversation of that response. Context is kept for a bounded retention window and is scoped to the calling API key/user; an id that is unknown, expired or owned by another caller returns `400 previous_response_not_found` instead of silently answering without history.
-- **Non-streaming response**: an object with `id` (`resp_…`), `object: "response"`, `created_at`, `status: "completed"`, `model`, `output` (message items with `output_text` parts, or `function_call` items) and `usage`.
+- **Non-streaming response**: an object with `id` (`resp_…`), `object: "response"`, `created_at`, `status: "completed"`, `model`, `output` (message items with `output_text` parts, or `function_call` items), `usage`, and the request echo fields `tools`, `tool_choice` (default `"auto"`) and `parallel_tool_calls` (default `true`). Every `output_text` part carries `annotations` (an empty list when there are none).
 
 #### Request Example:
 ```bash
@@ -151,7 +152,7 @@ curl -X POST http://localhost:8080/v1/responses \
 ```
 
 #### Streaming (`"stream": true`)
-The response is `text/event-stream` and emits the Responses event sequence: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, `response.output_text.delta`, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, and finally `response.completed` (or `response.incomplete` on truncation/filter), without a Chat Completions `data: [DONE]` sentinel. Pure tool-call streams omit empty `message` items so the first `function_call` starts at `output_index: 0`. Each event carries the response id so a client can resume the conversation with `previous_response_id`.
+The response is `text/event-stream` and emits the Responses event sequence: `response.created`, `response.in_progress`, `response.output_item.added`, `response.content_part.added`, `response.output_text.delta`, `response.output_text.done`, `response.content_part.done`, `response.output_item.done`, and finally `response.completed` (or `response.incomplete` on truncation/filter), without a Chat Completions `data: [DONE]` sentinel. A stream that fails after it started ends with `response.failed`, whose `response` is a full Response object with `status: "failed"` and `error.code: "server_error"`. Pure tool-call streams omit empty `message` items so the first `function_call` starts at `output_index: 0`. Each event carries the response id so a client can resume the conversation with `previous_response_id`.
 
 > The `model` field in the answer always echoes the model the client requested. A provider that reports its own upstream name (or omits the field) is normalized by the gateway.
 
@@ -237,28 +238,37 @@ curl -X POST http://localhost:8080/v1/audio/translations \
   -F "model=whisper-large-v3-turbo"
 ```
 
-### 3.5 Video Generation & Task Polling
-- **OpenAI-compatible routes**: `POST /v1/videos` (JSON or `multipart/form-data`), `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content` (unbilled stream), and `DELETE /v1/videos/:id` (unbilled).
-- **Legacy task routes**: `POST /v1/videos/generations`, `GET /v1/videos/tasks` (latest 50 task references for the account and key, filtered by current model access; older account-only records remain accessible by ID), and `GET /v1/videos/tasks/:id` (returns the creating provider's current status, result or error; use the gateway ID and the original API key).
-- **Billing**: Acceptance incurs the generation charge. Polling, listing, content download, and deletion are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
+### 3.5 Video Generation (OpenAI Videos API)
+- **Routes**: `POST /v1/videos` (JSON or `multipart/form-data` with an `input_reference` file), `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content`, and `DELETE /v1/videos/:id`. The gateway forwards each call to the same path on the provider that created the video.
+- **Video object**: `id` (gateway ID with the `video_` prefix), `object: "video"`, `status` (`queued`, `in_progress`, `completed`, `failed`), `progress` (0-100), `model`, `created_at` (Unix seconds), and `seconds`, `size`, `prompt` when supplied at creation.
+- **List**: `GET /v1/videos` accepts `after` (cursor, the last `id` of the previous page), `limit` (0-100, default 20), and `order` (`asc` or `desc`, default `desc`). It returns `{"object": "list", "data": [...], "first_id", "last_id", "has_more"}` for the calling key, filtered by current model access.
+- **Content**: `GET /v1/videos/:id/content` streams the asset. `variant` accepts `video` (default), `thumbnail`, or `spritesheet`; other values return HTTP 400 `invalid_variant`.
+- **Delete**: `DELETE /v1/videos/:id` deletes the provider asset and the gateway record, then returns `{"id": "video_...", "object": "video.deleted", "deleted": true}`.
+- **Billing**: Acceptance incurs the generation charge. Retrieval, listing, content download, and deletion are free. Pausing polling does not cancel generation. Later failure or cancellation does not automatically refund the charge.
 
 #### Request Example:
 ```bash
-# 1. Submit task
-curl -X POST http://localhost:8080/v1/videos/generations \
+# 1. Create a video
+curl -X POST http://localhost:8080/v1/videos \
   -H "Authorization: Bearer sk-airoute-xxxx" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "cogvideox-5b",
+    "model": "sora-2",
     "prompt": "A drone shot flying over a futuristic city at sunset",
-    "aspect_ratio": "16:9"
+    "seconds": "8",
+    "size": "1280x720"
   }'
 
-# Returns: {"task_id": "video_task_123", "status": "PENDING"}
+# Returns: {"id": "video_123", "object": "video", "status": "queued", "progress": 0, ...}
 
-# 2. Poll task status
-curl -X GET http://localhost:8080/v1/videos/tasks/video_task_123 \
+# 2. Poll status
+curl http://localhost:8080/v1/videos/video_123 \
   -H "Authorization: Bearer sk-airoute-xxxx"
+
+# 3. Download the finished asset
+curl http://localhost:8080/v1/videos/video_123/content \
+  -H "Authorization: Bearer sk-airoute-xxxx" \
+  -o video.mp4
 ```
 
 ### 3.6 Vector Embeddings

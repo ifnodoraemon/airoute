@@ -124,6 +124,9 @@ func buildModalityHTTPRequest(callCtx, ctx context.Context, ch *model.ChannelCon
 	if err != nil {
 		return nil, err
 	}
+	if req.Query != "" {
+		httpReq.URL.RawQuery = req.Query
+	}
 	if contentType != "" {
 		httpReq.Header.Set("Content-Type", contentType)
 	}

@@ -65,14 +65,17 @@ func newVideoReadAuthFixture(t *testing.T, userStatus string, userBalance float6
 
 	engine := gin.New()
 	engine.Use(AuthMiddleware())
-	engine.GET("/v1/videos/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
-	engine.GET("/v1/videos/tasks/:id", func(c *gin.Context) {
+	engine.GET("/v1/videos", func(c *gin.Context) { c.Status(http.StatusOK) })
+	engine.GET("/v1/videos/:id", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"id": c.Param("id")})
 	})
-	engine.GET("/videos/tasks/:id", func(c *gin.Context) {
+	engine.GET("/v1/videos/:id/content", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	engine.GET("/videos/:id", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"id": c.Param("id")})
 	})
-	engine.POST("/v1/videos/generations", func(c *gin.Context) {
+	engine.POST("/v1/videos", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	})
 	engine.GET("/v1/models", func(c *gin.Context) {
@@ -120,7 +123,7 @@ func requireAuthErrorCode(t *testing.T, w *httptest.ResponseRecorder, wantStatus
 func TestVideoTaskReadAllowedWithExhaustedWallet(t *testing.T) {
 	f := newVideoReadAuthFixture(t, "active", 0, nil)
 
-	for _, target := range []string{"/v1/videos/tasks", "/v1/videos/tasks/vid_123", "/videos/tasks/vid_123"} {
+	for _, target := range []string{"/v1/videos", "/v1/videos/vid_123", "/v1/videos/vid_123/content", "/videos/vid_123"} {
 		w := f.do(t, http.MethodGet, target, freeReadVideoTaskCredential)
 		requireAuthErrorCode(t, w, http.StatusOK, "")
 	}
@@ -128,7 +131,7 @@ func TestVideoTaskReadAllowedWithExhaustedWallet(t *testing.T) {
 	// The exemption is limited to GET task reads: every other data-plane call
 	// from the same key is still blocked by the empty wallet.
 	requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/models", freeReadVideoTaskCredential), http.StatusPaymentRequired, "insufficient_quota")
-	requireAuthErrorCode(t, f.do(t, http.MethodPost, "/v1/videos/generations", freeReadVideoTaskCredential), http.StatusPaymentRequired, "insufficient_quota")
+	requireAuthErrorCode(t, f.do(t, http.MethodPost, "/v1/videos", freeReadVideoTaskCredential), http.StatusPaymentRequired, "insufficient_quota")
 }
 
 // The per-key budget is another spending gate that must not block a free read.
@@ -138,7 +141,7 @@ func TestVideoTaskReadAllowedWithExhaustedKeyBudget(t *testing.T) {
 		key.UsedCost = 10
 	})
 
-	requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/tasks/vid_budget", freeReadVideoTaskCredential), http.StatusOK, "")
+	requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/vid_budget", freeReadVideoTaskCredential), http.StatusOK, "")
 	requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/models", freeReadVideoTaskCredential), http.StatusPaymentRequired, "key_budget_exceeded")
 }
 
@@ -147,7 +150,7 @@ func TestVideoTaskReadAllowedWithExhaustedKeyBudget(t *testing.T) {
 func TestVideoTaskReadStillBlockedByAuthAndAccountState(t *testing.T) {
 	t.Run("missing credential", func(t *testing.T) {
 		f := newVideoReadAuthFixture(t, "active", 0, nil)
-		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/tasks/vid_1", ""), http.StatusUnauthorized, "missing_api_key")
+		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/vid_1", ""), http.StatusUnauthorized, "missing_api_key")
 	})
 
 	t.Run("disabled key", func(t *testing.T) {
@@ -158,11 +161,11 @@ func TestVideoTaskReadStillBlockedByAuthAndAccountState(t *testing.T) {
 		if err := f.repo.UpdateAPIKey(f.keyRecord); err != nil {
 			t.Fatalf("disable key: %v", err)
 		}
-		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/tasks/vid_1", freeReadVideoTaskCredential), http.StatusUnauthorized, "api_key_revoked")
+		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/vid_1", freeReadVideoTaskCredential), http.StatusUnauthorized, "api_key_revoked")
 	})
 
 	t.Run("locked account", func(t *testing.T) {
 		f := newVideoReadAuthFixture(t, "locked", 0, nil)
-		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/tasks/vid_1", freeReadVideoTaskCredential), http.StatusForbidden, "account_locked")
+		requireAuthErrorCode(t, f.do(t, http.MethodGet, "/v1/videos/vid_1", freeReadVideoTaskCredential), http.StatusForbidden, "account_locked")
 	})
 }

@@ -115,9 +115,9 @@ func (r *Repository) writeVideoTasksExport(ctx context.Context, w io.Writer, u *
 		if err != nil {
 			return err
 		}
-		query := `SELECT id, model, 'pending' AS status, created_at FROM video_tasks WHERE owner = ? OR owner LIKE ? OR owner LIKE ? ORDER BY created_at, id`
+		query := `SELECT id, model, 'queued' AS status, created_at FROM video_tasks WHERE owner = ? OR owner LIKE ? OR owner LIKE ? ORDER BY created_at, id`
 		if hasUpdates {
-			query = `SELECT v.id, v.model, COALESCE(t.status, 'pending') AS status, v.created_at FROM video_tasks v LEFT JOIN video_task_updates t ON t.task_id = v.id WHERE v.owner = ? OR v.owner LIKE ? OR v.owner LIKE ? ORDER BY v.created_at, v.id`
+			query = `SELECT v.id, v.model, COALESCE(t.status, 'queued') AS status, v.created_at FROM video_tasks v LEFT JOIN video_task_updates t ON t.task_id = v.id WHERE v.owner = ? OR v.owner LIKE ? OR v.owner LIKE ? ORDER BY v.created_at, v.id`
 		}
 		rows, err := r.db.QueryContext(ctx, query, owner, owner+":key:%", owner+":hash:%")
 		if err != nil {

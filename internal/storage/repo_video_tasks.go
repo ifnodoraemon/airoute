@@ -11,9 +11,12 @@ import (
 )
 
 // VideoTask records the upstream selected at creation. It is shared by replicas.
+// Seconds, Size and Prompt mirror the official OpenAI video object so list and
+// retrieve can echo the same shape.
 type VideoTask struct {
 	ID, UpstreamID, Owner, Model, ChannelName, BaseURL string
 	ChannelID                                          int64
+	Seconds, Size, Prompt                              string
 }
 
 // createVideoTasks creates the channel-pin table used to poll a video task.
@@ -141,13 +144,14 @@ func (r *Repository) SaveVideoTask(ctx context.Context, task *VideoTask) error {
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `INSERT INTO video_tasks
-		(id, upstream_id, owner, model, channel_id, channel_name, base_url) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		task.ID, task.UpstreamID, task.Owner, task.Model, task.ChannelID, task.ChannelName, baseURL)
+		(id, upstream_id, owner, model, channel_id, channel_name, base_url, seconds, size, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		task.ID, task.UpstreamID, task.Owner, task.Model, task.ChannelID, task.ChannelName, baseURL,
+		task.Seconds, task.Size, task.Prompt)
 	if err != nil {
 		return err
 	}
 	if strings.HasPrefix(task.Owner, "user:") {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,next_at) VALUES(?,?)`, task.ID, time.Now().Unix()+15); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,status,next_at) VALUES(?,'queued',?)`, task.ID, time.Now().Unix()+15); err != nil {
 			return err
 		}
 	}
@@ -160,34 +164,82 @@ func (r *Repository) SaveVideoTask(ctx context.Context, task *VideoTask) error {
 
 func (r *Repository) GetVideoTask(ctx context.Context, id, owner string) (*VideoTask, error) {
 	var task VideoTask
-	err := r.db.QueryRowContext(ctx, `SELECT id, upstream_id, owner, model, channel_id, channel_name, base_url
+	err := r.db.QueryRowContext(ctx, `SELECT id, upstream_id, owner, model, channel_id, channel_name, base_url, seconds, size, prompt
 		FROM video_tasks WHERE id = ? AND owner = ?`, id, owner).Scan(
-		&task.ID, &task.UpstreamID, &task.Owner, &task.Model, &task.ChannelID, &task.ChannelName, &task.BaseURL)
+		&task.ID, &task.UpstreamID, &task.Owner, &task.Model, &task.ChannelID, &task.ChannelName, &task.BaseURL,
+		&task.Seconds, &task.Size, &task.Prompt)
 	return &task, err
 }
 
-// VideoTaskSummary excludes provider identifiers and channel credentials.
-type VideoTaskSummary struct {
-	ID        string    `json:"id"`
-	Model     string    `json:"model"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+// unixSeconds converts a scanned created_at value (time.Time on PostgreSQL, a
+// UTC string on SQLite) to Unix seconds.
+func unixSeconds(raw any) int64 {
+	if parsed := parseSQLTime(raw); parsed != nil {
+		return parsed.Unix()
+	}
+	return 0
 }
 
-func (r *Repository) ListVideoTasks(ctx context.Context, owner string) ([]VideoTaskSummary, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, model, created_at, COALESCE(u.status,'pending') FROM video_tasks LEFT JOIN video_task_updates u ON u.task_id=video_tasks.id
- WHERE owner = ? ORDER BY created_at DESC, id DESC LIMIT 50`, owner)
+// VideoTaskSummary is the stored state behind one gateway video task. CreatedAt
+// is Unix seconds, matching the official OpenAI video object.
+type VideoTaskSummary struct {
+	ID        string `json:"id"`
+	Model     string `json:"model"`
+	Status    string `json:"status"`
+	Progress  int    `json:"progress"`
+	Seconds   string `json:"seconds,omitempty"`
+	Size      string `json:"size,omitempty"`
+	Prompt    string `json:"prompt,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+// ListVideoTasks returns the owner's tasks. after is an exclusive cursor (the
+// last id of the previous page); limit is already clamped by the caller; asc
+// flips the official order=asc ordering. hasMore reports whether another row
+// exists after this page.
+func (r *Repository) ListVideoTasks(ctx context.Context, owner, after string, limit int, asc bool) ([]VideoTaskSummary, bool, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	cmp, dir := "<", "DESC"
+	if asc {
+		cmp, dir = ">", "ASC"
+	}
+	query := `SELECT v.id, v.model, v.created_at, COALESCE(u.status,'queued'), COALESCE(u.progress,0), v.seconds, v.size, v.prompt
+		FROM video_tasks v LEFT JOIN video_task_updates u ON u.task_id=v.id
+		WHERE v.owner = ?`
+	args := []any{owner}
+	if after != "" {
+		// Cursor pagination: keep rows strictly after the cursor in the chosen
+		// order. The cursor row is resolved within the owner's rows so a foreign
+		// id cannot be used to probe another owner's timeline.
+		query += ` AND EXISTS (SELECT 1 FROM video_tasks c WHERE c.id = ? AND c.owner = v.owner
+			AND (v.created_at ` + cmp + ` c.created_at OR (v.created_at = c.created_at AND v.id ` + cmp + ` c.id)))`
+		args = append(args, after)
+	}
+	query += ` ORDER BY v.created_at ` + dir + `, v.id ` + dir + ` LIMIT ?`
+	args = append(args, limit+1)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
-	tasks := make([]VideoTaskSummary, 0)
+	tasks := make([]VideoTaskSummary, 0, limit)
 	for rows.Next() {
 		var task VideoTaskSummary
-		if err := rows.Scan(&task.ID, &task.Model, &task.CreatedAt, &task.Status); err != nil {
-			return nil, err
+		var created any
+		if err := rows.Scan(&task.ID, &task.Model, &created, &task.Status, &task.Progress, &task.Seconds, &task.Size, &task.Prompt); err != nil {
+			return nil, false, err
 		}
+		task.CreatedAt = unixSeconds(created)
 		tasks = append(tasks, task)
 	}
-	return tasks, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(tasks) > limit
+	if hasMore {
+		tasks = tasks[:limit]
+	}
+	return tasks, hasMore, nil
 }

@@ -114,14 +114,18 @@ curl -X POST "${origin}/v1/audio/transcriptions" \\
   -F file="@speech.mp3" \\
   -F model="${models.audio}"
 
-# 3. ${isZh ? '视频生成与任务轮询' : 'Video generation and task polling.'}
-curl -X POST "${origin}/v1/videos/generations" \\
+# 3. ${isZh ? '视频生成、状态查询与下载' : 'Video generation, status polling, and download.'}
+curl -X POST "${origin}/v1/videos" \\
   -H "Authorization: Bearer sk-airoute-your-api-key" \\
   -H "Content-Type: application/json" \\
-  -d '{"model": "${models.video}", "prompt": "${isZh ? '未来城市的雨夜' : 'A rainy night in a futuristic city'}", "aspect_ratio": "16:9"}'
+  -d '{"model": "${models.video}", "prompt": "${isZh ? '未来城市的雨夜' : 'A rainy night in a futuristic city'}", "seconds": "8", "size": "1280x720"}'
 
-curl -X GET "${origin}/v1/videos/tasks/task_xxx" \\
-  -H "Authorization: Bearer sk-airoute-your-api-key"`;
+curl "${origin}/v1/videos/video_xxx" \\
+  -H "Authorization: Bearer sk-airoute-your-api-key"
+
+curl "${origin}/v1/videos/video_xxx/content" \\
+  -H "Authorization: Bearer sk-airoute-your-api-key" \\
+  -o video.mp4`;
 }
 
 function sessionSnippet(isZh) {

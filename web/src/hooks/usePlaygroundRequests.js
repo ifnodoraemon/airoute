@@ -79,7 +79,7 @@ export default function usePlaygroundRequests({
   thinkingCapabilities, ttsInput, ttsModel, ttsSpeed, ttsVoice, videoModel, videoPrompt
 }) {
   const buildHeaders = () => ({ 'Content-Type': 'application/json' });
-  const buildVideoRequest = () => ({ method: 'POST', path: '/v1/videos/generations', body: { model: videoModel, prompt: videoPrompt } });
+  const buildVideoRequest = () => ({ method: 'POST', path: '/v1/videos', body: { model: videoModel, prompt: videoPrompt } });
   const buildEmbeddingRequest = () => ({
     method: 'POST',
     path: '/v1/embeddings',

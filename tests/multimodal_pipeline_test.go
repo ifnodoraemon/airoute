@@ -55,13 +55,13 @@ func TestMultimodalPipeline_ImageAudioVideo(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"text": "Translation from audio file successfully recognized."}`))
 
-		case "/v1/videos/generations":
+		case "/v1/videos":
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"id": "video-task-9988", "status": "processing", "progress": 10}`))
+			w.Write([]byte(`{"id": "video-task-9988", "object": "video", "status": "queued", "progress": 0, "model": "cogvideox", "seconds": "4", "size": "720x1280", "created_at": 1700000000}`))
 
-		case "/v1/videos/tasks/video-task-9988":
+		case "/v1/videos/video-task-9988":
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"id": "video-task-9988", "status": "succeeded", "video_url": "https://cdn.example.com/output.mp4"}`))
+			w.Write([]byte(`{"id": "video-task-9988", "object": "video", "status": "completed", "progress": 100, "model": "cogvideox", "seconds": "4", "size": "720x1280", "created_at": 1700000000}`))
 
 		default:
 			http.NotFound(w, r)
@@ -163,15 +163,15 @@ func TestMultimodalPipeline_ImageAudioVideo(t *testing.T) {
 		}
 	})
 
-	// 6. Test Video Generation & Task Polling (/v1/videos/generations)
-	t.Run("Video Generation and Task Status", func(t *testing.T) {
+	// 6. Test Video Generation & Retrieval (POST /v1/videos, GET /v1/videos/:id)
+	t.Run("Video Generation and Status", func(t *testing.T) {
 		key := &storage.APIKeyRecord{Key: "sk-video-owner", TenantID: "video-owner", Status: "active", AllowedModels: []string{"*"}}
 		if err := repo.CreateAPIKey(key); err != nil {
 			t.Fatal(err)
 		}
 		config.SetGlobalConfig(&config.Config{APIKeys: []model.APIKeyConfig{{Key: key.Key, TenantID: key.TenantID, Status: "active", AllowedModels: []string{"*"}}}})
 		reqBody := `{"model": "cogvideox", "prompt": "hyperspace warp drive animation"}`
-		req := httptest.NewRequest(http.MethodPost, "/v1/videos/generations", bytes.NewReader([]byte(reqBody)))
+		req := httptest.NewRequest(http.MethodPost, "/v1/videos", bytes.NewReader([]byte(reqBody)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer sk-video-owner")
 		w := httptest.NewRecorder()
@@ -181,16 +181,20 @@ func TestMultimodalPipeline_ImageAudioVideo(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 		}
-		var videoTask model.VideoTaskResponse
+		var videoTask struct {
+			ID     string `json:"id"`
+			Object string `json:"object"`
+			Status string `json:"status"`
+		}
 		if err := json.Unmarshal(w.Body.Bytes(), &videoTask); err != nil {
 			t.Fatalf("failed to parse video response: %v", err)
 		}
-		if !strings.HasPrefix(videoTask.ID, "vid_") || videoTask.Status != "processing" {
-			t.Fatalf("unexpected video task response: %v", videoTask)
+		if !strings.HasPrefix(videoTask.ID, "video_") || videoTask.Object != "video" || videoTask.Status != "queued" {
+			t.Fatalf("unexpected video response: %+v", videoTask)
 		}
 
-		// Poll task
-		pollReq := httptest.NewRequest(http.MethodGet, "/v1/videos/tasks/"+videoTask.ID+"?model=cogvideox", nil)
+		// Retrieve the video
+		pollReq := httptest.NewRequest(http.MethodGet, "/v1/videos/"+videoTask.ID, nil)
 		pollReq.Header.Set("Authorization", "Bearer sk-video-owner")
 		pollW := httptest.NewRecorder()
 
@@ -199,10 +203,14 @@ func TestMultimodalPipeline_ImageAudioVideo(t *testing.T) {
 		if pollW.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", pollW.Code, pollW.Body.String())
 		}
-		var pollResp model.VideoTaskResponse
+		var pollResp struct {
+			ID       string `json:"id"`
+			Status   string `json:"status"`
+			Progress int    `json:"progress"`
+		}
 		_ = json.Unmarshal(pollW.Body.Bytes(), &pollResp)
-		if pollResp.Status != "succeeded" || pollResp.VideoURL != "https://cdn.example.com/output.mp4" {
-			t.Fatalf("unexpected polled video task: %v", pollResp)
+		if pollResp.Status != "completed" || pollResp.Progress != 100 || pollResp.ID != videoTask.ID {
+			t.Fatalf("unexpected retrieved video: %+v", pollResp)
 		}
 	})
 }
