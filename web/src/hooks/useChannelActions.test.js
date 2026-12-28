@@ -351,6 +351,48 @@ describe('useChannelActions', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('keeps the Messages URL and protocols when a sibling endpoint supplies models', async () => {
+    const base = 'https://proxy.example/apps/anthropic';
+    const protocols = ['anthropic_messages', 'anthropic_native'];
+    globalThis.fetch.mockResolvedValue(jsonResponse({
+      code: 0,
+      data: {
+        type: 'anthropic', catalogue_fallback: true, models: ['model-a'],
+        protocols: ['openai_chat', 'anthropic_messages'],
+      },
+    }));
+    const { result, showToast } = setup();
+    act(() => {
+      result.current.setNewChannel(prev => ({ ...prev, type: 'anthropic', base_url: base, protocols }));
+    });
+    await act(async () => {
+      await result.current.handleProbeChannel();
+    });
+    expect(result.current.newChannel).toMatchObject({
+      base_url: base, type: 'anthropic', protocols, models_str: 'model-a',
+    });
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Anthropic Messages'), 'warning');
+  });
+
+  it('keeps the preset and distinguishes host 401 from model lookup failure', async () => {
+    const message = '主机已响应 (HTTP 401)，但 /models 返回 HTTP 404';
+    globalThis.fetch.mockResolvedValue(jsonResponse({
+      code: 0, data: { message, models: [], type: 'openai' },
+    }));
+    const { result, showToast } = setup();
+    act(() => {
+      result.current.setNewChannel(prev => ({
+        ...prev, base_url: 'https://api.deepseek.com', type: 'deepseek', api_key: 'sk-test',
+      }));
+    });
+    await act(async () => {
+      await result.current.handleProbeChannel();
+    });
+    expect(JSON.parse(globalThis.fetch.mock.calls.at(-1)[1].body).api_key).toBe('sk-test');
+    expect(showToast).toHaveBeenCalledWith(message, 'warning');
+    expect(result.current.newChannel.type).toBe('deepseek');
+  });
+
   it('probes the form endpoint and applies what the upstream reported', async () => {
     globalThis.fetch.mockResolvedValue(jsonResponse({
       code: 0,

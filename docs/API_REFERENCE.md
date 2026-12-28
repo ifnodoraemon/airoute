@@ -395,6 +395,16 @@ All Admin APIs are under `/api/v1/admin`:
 
 实际用量异常超出预估时完整记入消费和钱包欠款，后续付费请求会因余额或预算不足而拒绝。文件输入的原生批任务返回 `422`，需改为内联输入；付费原生 Agent 调用需配置纯固定费用。预授权和集群升级要求见 [配置说明](CONFIGURATION.md#rate-limiting-and-sessions)。
 
+### Channel model discovery
+
+`POST /api/v1/admin/channels/probe` accepts `base_url`, `type`, an optional `api_key` and an optional `channel_id`. Use a base URL without a query or fragment. When editing a channel, an empty key reuses the stored credential only if the destination is unchanged.
+
+OpenAI-compatible endpoints, GPUStack and Ollama use Bearer authentication. Anthropic uses `x-api-key` and Gemini uses the `key` query parameter. Vertex uses Google credentials on official HTTPS endpoints or an explicit `bearer:<access-token>`. OpenAI-compatible probes try `/models` relative to the supplied base before trying versioned alternatives. An explicit API version or complete model path is preserved.
+
+Anthropic discovery first requests `/v1/models` with `anthropic-version` and, when supplied, `x-api-key`. Compatible servers returning 401 or 403 get one Bearer retry when a key is available. If the catalogue is unavailable, the gateway can try same-origin OpenAI-compatible model paths, including paired routes for `/anthropic`, `/apps/anthropic` and `/api/anthropic`. The official Anthropic host uses only the native request. A 429 or 5xx response stops discovery. When `data.catalogue_fallback` is true, keep the Messages base URL and protocol settings. The list can contain models that do not support Messages.
+
+The response contains `data.catalogue_status` when a model endpoint responded. A nonempty `data.catalogue_issue` indicates a warning even when the control plane returns HTTP 200. Possible values are `unauthorized`, `forbidden`, `missing`, `unreadable`, `http_error` and `transport`. Preserve the draft on warnings. A host-only response never sets the catalogue status.
+
 ### Supplier unit prices vs. our sell price
 
 Supplier unit prices are maintained **separately** from our sell price and never derived from each other:

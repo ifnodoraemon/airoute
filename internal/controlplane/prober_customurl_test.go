@@ -267,8 +267,8 @@ func TestProbeAnthropicUsesConfiguredBaseURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reachable keyless Anthropic proxy returned an error: %v", err)
 	}
-	if strings.Contains(keyless.Message, "成功") {
-		t.Errorf("keyless warning claims success: %q", keyless.Message)
+	if len(keyless.Models) != 1 || keyless.CatalogueIssue != "" {
+		t.Errorf("expected the public catalogue returned by the proxy, got %+v", keyless)
 	}
 	if _, err := newTestProber().Probe(context.Background(), &ProbeRequest{
 		BaseURL: closedLoopbackURL(t), Type: "anthropic",

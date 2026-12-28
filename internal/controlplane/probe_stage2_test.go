@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
@@ -22,7 +21,7 @@ func TestProbeOllamaReturnsOllamaProviderType(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	res, err := newTestProber().probeOllama(context.Background(), srv.URL, time.Now())
+	res, err := newTestProber().Probe(context.Background(), &ProbeRequest{BaseURL: srv.URL, Type: "ollama"})
 	if err != nil {
 		t.Fatalf("probeOllama error: %v", err)
 	}

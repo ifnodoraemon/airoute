@@ -1,201 +1,93 @@
 package controlplane
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
+	"github.com/ifnodoraemon/airoute/internal/provider"
 )
 
-// normalizeProbeAPIRoot strips a trailing slash and an API version suffix the
-// operator may have included in the configured base URL, so exactly one version
-// prefix is appended by the caller.
-//
-// This is what makes a custom proxy address usable: the previous Gemini and
-// Anthropic probes ignored the supplied base URL entirely and always called the
-// official host, so probing a self-hosted proxy reported the vendor's public
-// status instead of the proxy's.
-func normalizeProbeAPIRoot(baseURL string, versions ...string) string {
-	root := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	for _, version := range versions {
-		if strings.HasSuffix(strings.ToLower(root), version) {
-			root = strings.TrimRight(root[:len(root)-len(version)], "/")
-			break
-		}
-	}
-	return root
+type catalogueTarget struct {
+	kind     model.ProviderType
+	endpoint string
 }
 
-func (p *DownstreamProber) probeOllama(ctx context.Context, baseURL string, start time.Time) (*ProbeResult, error) {
-	targetURL := baseURL + "/api/tags"
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
-	resp, err := p.client.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("not ollama")
-	}
-	defer resp.Body.Close()
+var versionedRoot = regexp.MustCompile(`/v[0-9]+([.][0-9]+)?(beta[0-9]*|alpha[0-9]*|-openai)?$`)
 
-	body, _ := io.ReadAll(resp.Body)
-	var parsed struct {
-		Models []struct {
-			Name string `json:"name"`
-		} `json:"models"`
+func catalogueTargets(u *url.URL, kind model.ProviderType) []catalogueTarget {
+	origin := u.Scheme + "://" + u.Host
+	host := strings.ToLower(u.Hostname())
+	if host == "generativelanguage.googleapis.com" {
+		kind = model.ProviderGemini
 	}
-	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Models) == 0 {
-		return nil, fmt.Errorf("empty ollama models")
+	if host == "api.anthropic.com" {
+		kind = model.ProviderAnthropic
 	}
-
-	dur := time.Since(start).Milliseconds()
-	var models []string
-	for _, m := range parsed.Models {
-		models = append(models, m.Name)
+	root := strings.TrimSuffix(u.EscapedPath(), "/models")
+	switch kind {
+	case "", model.ProviderOpenAI, model.ProviderCustom, model.ProviderDeepSeek:
+		if strings.HasSuffix(anthropicRoot(u), "/anthropic") {
+			kind = model.ProviderAnthropic
+		}
 	}
-
-	return &ProbeResult{
-		Type:          model.ProviderOllama,
-		SuggestedName: "ollama-local",
-		Models:        models,
-		Protocols:     inferProtocols(models),
-		LatencyMs:     dur,
-		Message:       fmt.Sprintf("已成功连接本地 Ollama 推理引擎，发现 %d 个模型", len(models)),
-	}, nil
+	switch kind {
+	case model.ProviderAnthropic:
+		return anthropicCatalogueTargets(u)
+	case model.ProviderGemini:
+		version := "/v1beta"
+		root = strings.TrimSuffix(strings.TrimSuffix(root, "/v1beta"), "/v1")
+		return []catalogueTarget{{kind, origin + root + version + "/models"}}
+	case model.ProviderVertex:
+		return []catalogueTarget{{kind, origin + root + "/models"}}
+	case model.ProviderOllama:
+		root = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(root, "/api/tags"), "/api"), "/v1")
+		return []catalogueTarget{{kind, origin + root + "/api/tags"}, {model.ProviderOpenAI, origin + root + "/v1/models"}}
+	case model.ProviderGPUStack:
+		root = strings.TrimSuffix(strings.TrimSuffix(root, "/v1-openai"), "/v1")
+		return []catalogueTarget{{kind, origin + root + "/v1-openai/models"}, {model.ProviderOpenAI, origin + root + "/v1/models"}}
+	}
+	if strings.HasSuffix(root, "/v1-openai") {
+		return []catalogueTarget{{model.ProviderGPUStack, origin + root + "/models"}}
+	}
+	direct := catalogueTarget{model.ProviderOpenAI, origin + root + "/models"}
+	if versionedRoot.MatchString(u.Path) || strings.HasSuffix(u.Path, "/models") {
+		return []catalogueTarget{direct}
+	}
+	return []catalogueTarget{direct, {model.ProviderOpenAI, origin + root + "/v1/models"},
+		{model.ProviderGPUStack, origin + root + "/v1-openai/models"}, {model.ProviderOllama, origin + root + "/api/tags"}}
 }
 
-func (p *DownstreamProber) probeGPUStack(ctx context.Context, baseURL, apiKey string, start time.Time) (*ProbeResult, error) {
-	rootURL := baseURL
-	if idx := strings.Index(rootURL, "/v1-openai"); idx != -1 {
-		rootURL = rootURL[:idx]
-	} else if idx := strings.Index(rootURL, "/v1"); idx != -1 {
-		rootURL = rootURL[:idx]
-	}
-	rootURL = strings.TrimRight(rootURL, "/")
-
-	isGPUStack := false
-	versionStr := ""
-	dur := time.Since(start).Milliseconds()
-
-	// 1. Probe /version
-	vCtx, vCancel := context.WithTimeout(ctx, 3*time.Second)
-	defer vCancel()
-
-	versionURL := rootURL + "/version"
-	vReq, err := http.NewRequestWithContext(vCtx, http.MethodGet, versionURL, nil)
-	if err == nil {
-		if vResp, err := p.client.Do(vReq); err == nil {
-			defer vResp.Body.Close()
-			if vResp.StatusCode == http.StatusOK {
-				body, _ := io.ReadAll(vResp.Body)
-				var vData struct {
-					Version   string `json:"version"`
-					GitCommit string `json:"git_commit"`
-				}
-				if json.Unmarshal(body, &vData) == nil && (vData.GitCommit != "" || strings.HasPrefix(vData.Version, "v")) {
-					isGPUStack = true
-					versionStr = vData.Version
-				}
-			}
+func (target catalogueTarget) authenticate(req *http.Request, key string) error {
+	switch target.kind {
+	case model.ProviderAnthropic:
+		req.Header.Set("anthropic-version", "2023-06-01")
+		if key != "" {
+			req.Header.Set("x-api-key", key)
+		}
+	case model.ProviderGemini:
+		if key != "" {
+			q := req.URL.Query()
+			q.Set("key", key)
+			req.URL.RawQuery = q.Encode()
+		}
+	case model.ProviderVertex:
+		// Never transmit ambient Google credentials to a user-supplied proxy.
+		host := strings.ToLower(req.URL.Hostname())
+		if !strings.HasPrefix(key, "bearer:") && (req.URL.Scheme != "https" || (host != "aiplatform.googleapis.com" && !strings.HasSuffix(host, "-aiplatform.googleapis.com"))) {
+			return fmt.Errorf("Vertex ADC 和服务账号仅支持 Google 官方 HTTPS 端点")
+		}
+		ch := &model.ChannelConfig{Type: target.kind, BaseURL: target.endpoint, APIKey: key}
+		if err := provider.ConfigureGoogleRequest(req.Context(), req, ch); err != nil {
+			return fmt.Errorf("无法加载 Vertex 访问凭证，请检查 ADC 或服务账号配置")
+		}
+	default:
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
 		}
 	}
-
-	// 2. If not detected via /version, probe root / for HTML signatures
-	if !isGPUStack {
-		rCtx, rCancel := context.WithTimeout(ctx, 3*time.Second)
-		defer rCancel()
-		rootReq, err := http.NewRequestWithContext(rCtx, http.MethodGet, rootURL, nil)
-		if err == nil {
-			if rootResp, err := p.client.Do(rootReq); err == nil {
-				defer rootResp.Body.Close()
-				body, _ := io.ReadAll(io.LimitReader(rootResp.Body, 16384))
-				bodyStr := string(body)
-				if strings.Contains(bodyStr, "<title>GPUStack</title>") || strings.Contains(bodyStr, "data-version=\"v") {
-					isGPUStack = true
-					if idx := strings.Index(bodyStr, "data-version=\""); idx != -1 {
-						sub := bodyStr[idx+14:]
-						if end := strings.Index(sub, "\""); end != -1 {
-							versionStr = sub[:end]
-						}
-					}
-				}
-			}
-		}
-	}
-
-	if !isGPUStack && !strings.Contains(strings.ToLower(baseURL), "gpustack") {
-		return nil, nil
-	}
-
-	// Definitively GPUStack!
-	suggestedBaseURL := rootURL + "/v1-openai"
-	if strings.HasSuffix(baseURL, "/v1-openai") {
-		suggestedBaseURL = baseURL
-	}
-
-	// Try reading models if apiKey provided
-	if apiKey != "" && apiKey != "none" {
-		mCtx, mCancel := context.WithTimeout(ctx, 5*time.Second)
-		defer mCancel()
-		modelReq, err := http.NewRequestWithContext(mCtx, http.MethodGet, suggestedBaseURL+"/models", nil)
-		if err == nil {
-			modelReq.Header.Set("Authorization", "Bearer "+apiKey)
-			if modelResp, err := p.client.Do(modelReq); err == nil {
-				defer modelResp.Body.Close()
-				if modelResp.StatusCode == http.StatusOK {
-					body, _ := io.ReadAll(modelResp.Body)
-					var parsed struct {
-						Data []struct {
-							ID string `json:"id"`
-						} `json:"data"`
-					}
-					if json.Unmarshal(body, &parsed) == nil && len(parsed.Data) > 0 {
-						var list []string
-						for _, d := range parsed.Data {
-							if d.ID != "" {
-								list = append(list, d.ID)
-							}
-						}
-						return &ProbeResult{
-							Type:             model.ProviderGPUStack,
-							SuggestedName:    "gpustack-cluster",
-							SuggestedBaseURL: suggestedBaseURL,
-							Models:           list,
-							Protocols:        inferProtocols(list),
-							LatencyMs:        time.Since(start).Milliseconds(),
-							Message:          fmt.Sprintf("已成功识别 GPUStack 企业算力集群 (版本 %s) 并自动同步 %d 个已部署模型", versionStr, len(list)),
-						}, nil
-					}
-				} else if modelResp.StatusCode == http.StatusUnauthorized {
-					return &ProbeResult{
-						Type:             model.ProviderGPUStack,
-						SuggestedName:    "gpustack-cluster",
-						SuggestedBaseURL: suggestedBaseURL,
-						Models:           []string{},
-						Protocols:        []string{"openai_chat", "openai_response", "embeddings", "rerank", "images"},
-						LatencyMs:        time.Since(start).Milliseconds(),
-						Message:          fmt.Sprintf("已成功识别 GPUStack 企业集群 (版本 %s)，但提供的 API Key 鉴权失败 (401 Unauthorized)，请检查 API Key 后重试。", versionStr),
-					}, nil
-				}
-			}
-		}
-	}
-
-	// Authentication required (no apiKey provided)
-	verMsg := ""
-	if versionStr != "" {
-		verMsg = fmt.Sprintf("版本 %s，", versionStr)
-	}
-
-	return &ProbeResult{
-		Type:             model.ProviderGPUStack,
-		SuggestedName:    "gpustack-cluster",
-		SuggestedBaseURL: suggestedBaseURL,
-		Models:           []string{},
-		Protocols:        []string{"openai_chat", "openai_response", "embeddings", "rerank", "images"},
-		LatencyMs:        dur,
-		Message:          fmt.Sprintf("已成功识别并连通 GPUStack 企业算力集群 (%s响应延迟 %dms)！检测到下游开启了访问密钥保护 (401 Unauthorized)，请在上方填入 API Key 后点击【获取模型列表】以拉取部署的模型。", verMsg, dur),
-	}, nil
+	return nil
 }

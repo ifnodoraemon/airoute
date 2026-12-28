@@ -20,6 +20,7 @@ func (h *AdminHandler) ProbeChannel(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	req.APIKey = strings.TrimSpace(req.APIKey)
 	if req.ChannelID != 0 && req.APIKey == "" {
 		var ok bool
 		req.APIKey, ok = h.storedProbeCredential(c, req.ChannelID, strings.TrimSpace(req.BaseURL))
