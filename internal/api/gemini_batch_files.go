@@ -59,9 +59,7 @@ func (h *Handler) googleBatchFileUsage(c *gin.Context, r *googleResource, file s
 			return nil, fmt.Errorf("invalid batch result JSONL")
 		}
 		usage, _ := googleBatchUsage(scanner.Bytes())
-		total.PromptTokens += usage.PromptTokens
-		total.CompletionTokens += usage.CompletionTokens
-		total.TotalTokens += usage.TotalTokens
+		addBatchUsage(total, usage)
 	}
 	return total, scanner.Err()
 }

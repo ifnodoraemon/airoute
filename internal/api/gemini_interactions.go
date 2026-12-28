@@ -157,6 +157,7 @@ func recordGoogleUsageSource(c *gin.Context, r *googleResource, id string, usage
 	params.SessionID = resolveGenericSessionID(c, "google")
 	params.BillingID = nativeBillingID(r.namespace, id, callerOwner(c))
 	params.PromptTokens, params.CompletionTokens, params.CachedTokens, params.TotalTokens = usage.PromptTokens, usage.CompletionTokens, usage.GetCachedTokens(), usage.TotalTokens
+	params.ReasoningTokens = usage.ReportedReasoningTokens()
 	params.Duration, params.TTFT, params.StatusCode, params.UsageSource = duration, duration, http.StatusOK, source
 	RecordUsage(c, params)
 }

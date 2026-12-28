@@ -23,7 +23,7 @@ func TestGoogleBatchResultFileIsOwnedAndMetered(t *testing.T) {
 			if r.Header.Get("x-goog-api-key") != "original" {
 				t.Error("result file used another credential")
 			}
-			fmt.Fprintln(w, `{"key":"a","response":{"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":5,"thoughtsTokenCount":2,"totalTokenCount":19}}}`)
+			fmt.Fprintln(w, `{"key":"a","response":{"usageMetadata":{"promptTokenCount":12,"cachedContentTokenCount":6,"toolUsePromptTokenCount":3,"candidatesTokenCount":5,"thoughtsTokenCount":2,"totalTokenCount":22}}}`)
 			fmt.Fprintln(w, `{"key":"b","response":{"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":3,"totalTokenCount":12}}}`)
 			return
 		}
@@ -42,7 +42,7 @@ func TestGoogleBatchResultFileIsOwnedAndMetered(t *testing.T) {
 	}
 	reconcileNativeJobs(context.Background(), h)
 	rows := edgeUsageRows(t, repo, 1)
-	if rows[0].PromptTokens != 21 || rows[0].CompletionTokens != 10 || downloads.Load() != 1 {
+	if rows[0].PromptTokens != 24 || rows[0].CachedTokens != 6 || rows[0].TotalTokens != 34 || rows[0].Details == nil || rows[0].Details.Reasoning == nil || *rows[0].Details.Reasoning != 2 || rows[0].CompletionTokens != 10 || downloads.Load() != 1 {
 		t.Fatalf("file usage missing: %+v downloads=%d", rows[0], downloads.Load())
 	}
 	c, w = googleResourceContext(t, http.MethodGet, "/v1beta/files/result-file:download?alt=media", "", 202)

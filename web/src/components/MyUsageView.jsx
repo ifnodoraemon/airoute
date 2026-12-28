@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Coins, Key, RefreshCw, Wallet, Zap } from 'lucide-react';
 import { keyDisplayRef } from '../lib/apiKey';
+import UsageBreakdown from './UsageBreakdown';
 import MyUsageTrend from './MyUsageTrend';
 
 function formatNumber(value) {
@@ -30,7 +31,7 @@ function useMyUsageData(adminFetch, showToast) {
     setLoading(true);
     setError('');
     const results = await Promise.allSettled([
-      request('/api/v1/admin/stats/overview'),
+      request('/api/v1/user/usage'),
       request('/api/v1/user/wallet'),
       request('/api/v1/user/keys'),
     ]);
@@ -69,20 +70,20 @@ function MyUsageSummaryCards({ totals, cardClass, isZh }) {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div className={cardClass}>
         <div className="flex items-center space-x-1.5 text-[11px] text-secondary"><Activity className="w-3.5 h-3.5" /><span>{isZh ? '请求数' : 'Requests'}</span></div>
-        <div className="mt-1 text-xl font-semibold text-primary">{formatNumber(totals.requests)}</div>
+        <div className="mt-1 text-xl font-semibold text-primary font-mono tabular-nums">{formatNumber(totals.requests)}</div>
       </div>
       <div className={cardClass}>
         <div className="flex items-center space-x-1.5 text-[11px] text-secondary"><Zap className="w-3.5 h-3.5" /><span>{isZh ? 'Tokens' : 'Tokens'}</span></div>
-        <div className="mt-1 text-xl font-semibold text-primary">{formatNumber(totals.tokens)}</div>
+        <div className="mt-1 text-xl font-semibold text-primary font-mono tabular-nums">{formatNumber(totals.tokens)}</div>
       </div>
       <div className={cardClass}>
         <div className="flex items-center space-x-1.5 text-[11px] text-secondary"><Coins className="w-3.5 h-3.5" /><span>{isZh ? '累计费用' : 'Total cost'}</span></div>
-        <div className="mt-1 text-xl font-semibold text-primary">{formatMoney(totals.cost)}</div>
+        <div className="mt-1 text-xl font-semibold text-primary font-mono tabular-nums">{formatMoney(totals.cost)}</div>
         <div className="text-[10px] text-emerald-600 dark:text-emerald-400">{isZh ? '已节省 ' : 'Saved '}{formatMoney(totals.saved)}</div>
       </div>
       <div className={cardClass}>
         <div className="flex items-center space-x-1.5 text-[11px] text-secondary"><Wallet className="w-3.5 h-3.5" /><span>{isZh ? '钱包余额' : 'Wallet balance'}</span></div>
-        <div className="mt-1 text-xl font-semibold text-primary">{formatMoney(totals.balance)}</div>
+        <div className="mt-1 text-xl font-semibold text-primary font-mono tabular-nums">{formatMoney(totals.balance)}</div>
         <div className="text-[10px] text-secondary">{isZh ? '活跃密钥 ' : 'Active keys '}{totals.activeKeys}</div>
       </div>
     </div>
@@ -154,10 +155,10 @@ export default function MyUsageView({ adminFetch, showToast, lang = 'zh' }) {
   const isZh = lang === 'zh';
   const { overview, wallet, keys, loading, error, load } = useMyUsageData(adminFetch, showToast);
   const totals = useMemo(() => ({
-    requests: overview?.total_requests ?? 0,
-    tokens: overview?.total_tokens ?? 0,
-    cost: overview?.total_cost ?? 0,
-    saved: overview?.saved_cost ?? 0,
+    requests: overview?.requests?.total ?? 0,
+    tokens: overview?.tokens?.total ?? 0,
+    cost: overview?.cost?.total ?? 0,
+    saved: overview?.cost?.cache_saved ?? 0,
     balance: wallet?.balance ?? 0,
     activeKeys: (keys || []).filter((key) => key.status === 'active').length,
   }), [overview, wallet, keys]);
@@ -190,8 +191,9 @@ export default function MyUsageView({ adminFetch, showToast, lang = 'zh' }) {
             : `Budget alert: ${budgetAlerts.over.length} key(s) exhausted, ${budgetAlerts.near.length} key(s) near the cap (≥80%). Adjust budget or usage.`}
         </div>
       )}
-      <MyUsageTrend adminFetch={adminFetch} balance={totals.balance} dailyCost={overview?.cost_24h} isZh={isZh} />
+      <MyUsageTrend adminFetch={adminFetch} balance={totals.balance} isZh={isZh} />
       <MyUsageSummaryCards totals={totals} cardClass={cardClass} isZh={isZh} />
+      {overview?.tokens && overview?.requests && overview?.cost && <UsageBreakdown report={overview} isZh={isZh} />}
       <MyUsageKeysTable keys={keys} cardClass={cardClass} isZh={isZh} />
     </div>
   );

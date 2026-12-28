@@ -75,6 +75,7 @@ func readNativeStream(ctx context.Context, out chan<- *model.StreamEvent, body i
 	reader := bufio.NewReader(body)
 	var frame []byte
 	terminal := false
+	var messagesUsage AnthropicUsage
 	for {
 		line, err := readCappedLine(reader)
 		if len(frame)+len(line) > 16<<20 {
@@ -84,7 +85,7 @@ func readNativeStream(ctx context.Context, out chan<- *model.StreamEvent, body i
 		frame = append(frame, line...)
 		if len(bytes.TrimSpace(line)) == 0 || err != nil {
 			if len(frame) > 0 {
-				event := nativeStreamEvent(req.Native.Protocol, frame, req.Model, channel.Name)
+				event := decodeNativeStreamEvent(req.Native.Protocol, frame, req.Model, channel.Name, &messagesUsage)
 				event.NativeIdentity = model.UpstreamIdentity(channel)
 				terminal = terminal || event.IsDone
 				if !send(event) || event.Err != nil {

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+
 	"github.com/ifnodoraemon/airoute/internal/model"
 )
 
@@ -70,6 +71,11 @@ func cacheTokenDetailsWithTiers(cacheReadTokens, cacheCreationTokens, cacheCreat
 // what the billing engine prices (it consumes PromptTokens/CompletionTokens only,
 // so no double counting with the upstream total is possible).
 func geminiUsageToModel(u *GeminiUsageMetadata) *model.Usage {
+	return GeminiUsageToModel(u)
+}
+
+// GeminiUsageToModel applies the same token accounting to interactive and batch requests.
+func GeminiUsageToModel(u *GeminiUsageMetadata) *model.Usage {
 	if u == nil {
 		return nil
 	}
@@ -91,4 +97,31 @@ func geminiUsageToModel(u *GeminiUsageMetadata) *model.Usage {
 		usage.Extra = model.ExtraFields{"completion_tokens_details": details}
 	}
 	return usage
+}
+
+// Anthropic sends cumulative values and can omit unchanged fields on deltas.
+func (u *AnthropicUsage) observeStreamUsage(fields map[string]any) {
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return
+	}
+	u.mergeStreamUsage(raw)
+}
+
+func (u *AnthropicUsage) mergeStreamUsage(raw json.RawMessage) {
+	var next AnthropicUsage
+	if json.Unmarshal(raw, &next) != nil {
+		return
+	}
+	u.InputTokens = max(u.InputTokens, next.InputTokens)
+	u.OutputTokens = max(u.OutputTokens, next.OutputTokens)
+	u.CacheReadInputTokens = max(u.CacheReadInputTokens, next.CacheReadInputTokens)
+	u.CacheCreationInputTokens = max(u.CacheCreationInputTokens, next.CacheCreationInputTokens)
+	if d := next.CacheCreation; d != nil {
+		if u.CacheCreation == nil {
+			u.CacheCreation = &AnthropicCacheCreation{}
+		}
+		u.CacheCreation.Ephemeral5mInputTokens = max(u.CacheCreation.Ephemeral5mInputTokens, d.Ephemeral5mInputTokens)
+		u.CacheCreation.Ephemeral1hInputTokens = max(u.CacheCreation.Ephemeral1hInputTokens, d.Ephemeral1hInputTokens)
+	}
 }

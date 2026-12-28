@@ -60,11 +60,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 
 		var history anthropicHistoryState
 		var currentEvent string
-		inputTokens := 0
-		outputTokens := 0
-		cacheReadTokens := 0
-		cacheCreationTokens := 0
-		cacheCreation1hTokens := 0
+		var usage AnthropicUsage
 
 		// Anthropic numbers content blocks (text block 0, thinking block 1, tool_use
 		// block 2 ...), while OpenAI numbers tool calls only and they must start at
@@ -168,20 +164,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 							messageID = id
 						}
 						if u, ok := msgObj["usage"].(map[string]any); ok {
-							if in, ok := u["input_tokens"].(float64); ok {
-								inputTokens = int(in)
-							}
-							if cr, ok := u["cache_read_input_tokens"].(float64); ok {
-								cacheReadTokens = int(cr)
-							}
-							if cc, ok := u["cache_creation_input_tokens"].(float64); ok {
-								cacheCreationTokens = int(cc)
-							}
-							if detail, ok := u["cache_creation"].(map[string]any); ok {
-								if h1, ok := detail["ephemeral_1h_input_tokens"].(float64); ok {
-									cacheCreation1hTokens = int(h1)
-								}
-							}
+							usage.observeStreamUsage(u)
 						}
 					}
 					// Emit initial chunk with role assistant
@@ -217,23 +200,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 
 				case "message_delta":
 					if u, ok := eventMap["usage"].(map[string]any); ok {
-						if in, ok := u["input_tokens"].(float64); ok {
-							inputTokens = int(in)
-						}
-						if cached, ok := u["cache_read_input_tokens"].(float64); ok {
-							cacheReadTokens = int(cached)
-						}
-						if created, ok := u["cache_creation_input_tokens"].(float64); ok {
-							cacheCreationTokens = int(created)
-						}
-						if detail, ok := u["cache_creation"].(map[string]any); ok {
-							if h1, ok := detail["ephemeral_1h_input_tokens"].(float64); ok {
-								cacheCreation1hTokens = int(h1)
-							}
-						}
-						if out, ok := u["output_tokens"].(float64); ok {
-							outputTokens = int(out)
-						}
+						usage.observeStreamUsage(u)
 					}
 					rawStop, stopSeq := "", ""
 					if delta, ok := eventMap["delta"].(map[string]any); ok {
@@ -256,17 +223,7 @@ func (p *AnthropicProvider) ChatCompleteStream(ctx context.Context, req *model.C
 								StopSequence:       stopSeq,
 							},
 						},
-						Usage: &model.Usage{
-							PromptTokens:     inputTokens + cacheReadTokens + cacheCreationTokens,
-							CompletionTokens: outputTokens,
-							TotalTokens:      inputTokens + cacheReadTokens + cacheCreationTokens + outputTokens,
-							// Both cache buckets must survive the streaming path:
-							// billing prices cache writes at a premium and needs the
-							// count to split promptTokens into its three buckets.
-							// Reporting only the read count billed the write bucket
-							// at the plain input rate (F-05).
-							PromptTokensDetails: cacheTokenDetailsWithTiers(cacheReadTokens, cacheCreationTokens, cacheCreation1hTokens),
-						},
+						Usage: anthropicUsageToModel(&usage),
 					}
 					if !sendEvent(&model.StreamEvent{Chunk: chunk}) {
 						return

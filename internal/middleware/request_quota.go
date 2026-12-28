@@ -24,6 +24,9 @@ func isUnbilledResourceRequest(c *gin.Context) bool {
 		return true
 	}
 	path := c.Request.URL.Path
+	if path == "/api/v1/usage" && c.Request.Method == http.MethodGet {
+		return true
+	}
 	for _, prefix := range []string{"/v1beta/batches/", "/v1beta/operations/", "/v1beta/interactions/", "/v1/interactions/", "/v1/responses/"} {
 		if strings.HasPrefix(path, prefix) {
 			return c.Request.Method == http.MethodGet || (c.Request.Method == http.MethodPost && strings.HasSuffix(path, ":cancel"))

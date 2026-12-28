@@ -48,12 +48,13 @@ func (r *Repository) CapturePurchase(channel, upstream string) *PurchaseSnapshot
 }
 
 func encodeAuditPricing(rec *UsageLogRecord) string {
-	if rec.Purchase == nil {
+	if rec.Purchase == nil && rec.Details == nil {
 		return encodePricingSnapshot(rec.PricingSnapshot)
 	}
 	raw, _ := json.Marshal(struct {
 		*UsagePricingSnapshot
-		Purchase *PurchaseSnapshot `json:"purchase"`
-	}{rec.PricingSnapshot, rec.Purchase})
+		Purchase *PurchaseSnapshot `json:"purchase,omitempty"`
+		Details  *UsageDetails     `json:"usage_details,omitempty"`
+	}{rec.PricingSnapshot, rec.Purchase, rec.Details})
 	return string(raw)
 }

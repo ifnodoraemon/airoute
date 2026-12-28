@@ -38,9 +38,14 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 		u.PromptTokens = *raw.Input
 		// Anthropic's input excludes cache reads/writes; Responses API's input
 		// already includes cache and has input_tokens_details instead.
-		u.PromptTokens += raw.CacheCreation
-		if raw.CacheRead != nil {
-			u.PromptTokens += *raw.CacheRead
+		if raw.InputDetails == nil {
+			if d := raw.CacheDetail; d != nil {
+				raw.CacheCreation = max(raw.CacheCreation, d.Ephemeral5m+d.Ephemeral1h)
+			}
+			u.PromptTokens += raw.CacheCreation
+			if raw.CacheRead != nil {
+				u.PromptTokens += *raw.CacheRead
+			}
 		}
 	} else if u.TotalTokens >= u.CompletionTokens {
 		u.PromptTokens = u.TotalTokens - u.CompletionTokens

@@ -53,6 +53,10 @@ func refreshAuthKey(c *gin.Context, key *model.APIKeyConfig, repo *storage.Repos
 	if denial := KeyBudgetDenial(budgetUnits, keyRec.UsedCostUnits, effectiveBudget, keyRec.UsedCost); denial != nil && !freeRead {
 		return abortResolvedKeyDenial(c, key.Key, denial)
 	}
+	if c.FullPath() == "/api/v1/usage" {
+		key.Budget, key.BudgetUnits = effectiveBudget, budgetUnits
+		key.UsedCost, key.UsedCostUnits = keyRec.UsedCost, keyRec.UsedCostUnits
+	}
 	if keyRec.GroupName != "" {
 		key.GroupName = keyRec.GroupName
 	}

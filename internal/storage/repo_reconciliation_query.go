@@ -60,10 +60,10 @@ func supplierChannelQuery(whereClause string) string {
 
 func supplierModelQuery(whereClause, dialect string) string {
 	purchase := "json_extract(NULLIF(pricing_snapshot,''), '$.purchase')"
-	writes := "json_extract(NULLIF(pricing_snapshot,''), '$.cache_creation_tokens')"
+	writes := "COALESCE(json_extract(NULLIF(pricing_snapshot,''), '$.usage_details.cache_write'),json_extract(NULLIF(pricing_snapshot,''), '$.cache_creation_tokens'))"
 	if dialect == "postgres" {
 		purchase = "NULLIF(pricing_snapshot,'')::jsonb ->> 'purchase'"
-		writes = "CAST(NULLIF(pricing_snapshot,'')::jsonb ->> 'cache_creation_tokens' AS BIGINT)"
+		writes = "CAST(COALESCE(NULLIF(pricing_snapshot,'')::jsonb #>> '{usage_details,cache_write}',NULLIF(pricing_snapshot,'')::jsonb ->> 'cache_creation_tokens') AS BIGINT)"
 	}
 
 	modelQuery := `SELECT

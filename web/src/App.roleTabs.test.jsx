@@ -29,6 +29,7 @@ function stubGateway(overrides = {}) {
     '/api/v1/admin/channels': () => jsonResponse({ code: 0, data: [] }),
     '/api/v1/admin/logs': () => jsonResponse({ code: 0, data: [], total: 0 }),
     '/api/v1/announcements/banner': () => jsonResponse({ code: 0, data: null }),
+    '/api/v1/user/usage': () => jsonResponse({ code: 0, data: { requests: {}, tokens: {}, cost: {} } }),
     '/api/v1/user/wallet': () => jsonResponse({ code: 0, data: { balance: 12, orders: [] } }),
     '/api/v1/user/keys': () => jsonResponse({ code: 0, data: [] }),
     '/api/v1/auth/login': () =>

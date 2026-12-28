@@ -28,6 +28,7 @@ type streamSession struct {
 	cacheCreateTokens   int
 	cacheCreate1hTokens int
 	reasoningTokens     int
+	reportedReasoning   *int
 	compChars           int
 	usageSource         string
 	usageSeen           bool
@@ -107,7 +108,11 @@ func (s *streamSession) observeUsage(u *model.Usage) {
 	s.cachedTokens = max(s.cachedTokens, u.GetCachedTokens())
 	s.cacheCreateTokens = max(s.cacheCreateTokens, u.GetCacheCreationTokens())
 	s.cacheCreate1hTokens = max(s.cacheCreate1hTokens, u.GetCacheCreation1hTokens())
-	s.reasoningTokens = max(s.reasoningTokens, u.GetReasoningTokens())
+	if n := u.ReportedReasoningTokens(); n != nil {
+		s.reasoningTokens = max(s.reasoningTokens, *n)
+		reported := s.reasoningTokens
+		s.reportedReasoning = &reported
+	}
 }
 
 func (s *streamSession) handleDisconnect(doneCh *<-chan struct{}, onDisconnect func()) bool {
@@ -182,6 +187,7 @@ func (s *streamSession) prepareRecord(statusCode int) {
 		CachedTokens:          s.cachedTokens,
 		CacheCreationTokens:   s.cacheCreateTokens,
 		CacheCreation1hTokens: s.cacheCreate1hTokens,
+		ReasoningTokens:       s.reportedReasoning,
 		Duration:              dur,
 		TTFT:                  s.ttft,
 		StatusCode:            statusCode,

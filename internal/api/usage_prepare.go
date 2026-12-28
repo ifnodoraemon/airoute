@@ -70,7 +70,9 @@ func newUsageRecord(c *gin.Context, params AuditRecordParams, totTokens int, pri
 		thinkingObservation = model.ThinkingTraceFromContext(c.Request.Context()).Snapshot()
 	}
 	record := &storage.UsageLogRecord{
-		Thinking:         thinkingObservation,
+		Thinking: thinkingObservation,
+		Details: &storage.UsageDetails{CacheWrite: params.CacheCreationTokens, CacheWrite1h: params.CacheCreation1hTokens, Reasoning: params.ReasoningTokens,
+			Charges: pricing.snapshot.Charges(params.PromptTokens, params.CompletionTokens, params.CachedTokens, pricing.cost)},
 		BillingID:        params.BillingID,
 		ReservationID:    params.ReservationID,
 		TraceID:          traceID,

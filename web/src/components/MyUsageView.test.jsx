@@ -9,9 +9,9 @@ function envelope(data) {
 describe('MyUsageView', () => {
   it('shows only the caller-scoped usage, wallet and key waterlines', async () => {
     const adminFetch = vi.fn(async (url) => {
-      if (url.includes('/stats/timeseries')) return envelope({ buckets: [{ requests: 12, errors: 2, label: '12:00' }] });
-      if (url.endsWith('/stats/overview')) {
-        return envelope({ total_requests: 1234, total_tokens: 5678, total_cost: 1.2345, saved_cost: 0.5 });
+      if (url.includes('usage?interval=hour')) return envelope({ requests: { total: 12, failed: 2 }, cost: { total: '1' } });
+      if (url.endsWith('/user/usage')) {
+        return envelope({ requests: { total: 1234, estimated: 3 }, tokens: { total: 5678, cache_write: 27, cache_write_samples: 1 }, cost: { total: '1.2345', cache_saved: '0.5' } });
       }
       if (url.endsWith('/user/wallet')) {
         return envelope({ balance: 10.5 });
@@ -25,6 +25,9 @@ describe('MyUsageView', () => {
     render(<MyUsageView adminFetch={adminFetch} showToast={vi.fn()} lang="zh" />);
 
     expect(await screen.findByText('1,234')).toBeTruthy();
+    expect(screen.getByText('缓存写入')).toBeInTheDocument();
+    expect(screen.getByText('27')).toBeInTheDocument();
+    expect(screen.getByText('未上报')).toBeInTheDocument();
     expect(screen.getByText('5,678')).toBeTruthy();
     expect(screen.getByText('¥1.2345')).toBeTruthy();
     expect(screen.getByText('¥10.5000')).toBeTruthy();
@@ -36,15 +39,15 @@ describe('MyUsageView', () => {
     expect(screen.getByText('1,000')).toBeInTheDocument();
     expect(screen.getByText('100,000')).toBeInTheDocument();
     expect(screen.queryByText('1,000 / 100,000')).not.toBeInTheDocument();
-    expect(adminFetch).toHaveBeenCalledWith('/api/v1/admin/stats/overview');
+    expect(adminFetch).toHaveBeenCalledWith('/api/v1/user/usage');
     expect(adminFetch).toHaveBeenCalledWith('/api/v1/user/wallet');
     expect(adminFetch).toHaveBeenCalledWith('/api/v1/user/keys');
   });
 
   function fetchWithKeys(keys) {
     return vi.fn(async (url) => {
-      if (url.includes('/stats/timeseries')) return envelope({ buckets: [] });
-      if (url.endsWith('/stats/overview')) return envelope({ total_requests: 1, total_tokens: 1, total_cost: 0, saved_cost: 0 });
+      if (url.includes('usage?interval=hour')) return envelope({ requests: {}, cost: {} });
+      if (url.endsWith('/user/usage')) return envelope({ requests: { total: 1 }, tokens: { total: 1 }, cost: { total: 0, cache_saved: 0 } });
       if (url.endsWith('/user/wallet')) return envelope({ balance: 10 });
       if (url.endsWith('/user/keys')) return envelope(keys);
       throw new Error(`unexpected ${url}`);

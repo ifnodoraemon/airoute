@@ -395,6 +395,30 @@ All Admin APIs are under `/api/v1/admin`:
 
 实际用量异常超出预估时完整记入消费和钱包欠款，后续付费请求会因余额或预算不足而拒绝。文件输入的原生批任务返回 `422`，需改为内联输入；付费原生 Agent 调用需配置纯固定费用。预授权和集群升级要求见 [配置说明](CONFIGURATION.md#rate-limiting-and-sessions)。
 
+### Usage reports
+
+| GET endpoint | Authentication | Scope |
+| --- | --- | --- |
+| `/api/v1/usage` | Bearer API key | Current key only. Budget exhaustion does not block this read. Key status, account status and request rate limits still apply. |
+| `/api/v1/user/usage` | Console session | Keys owned by the signed-in user, including historical records for revoked keys |
+| `/api/v1/admin/usage` | Admin session | All recorded usage |
+
+All three endpoints read the same audit records. The request is free and does not invoke a provider. Example for a gateway key stored in the environment
+
+```sh
+curl -fsS -H "Authorization: Bearer $AIROUTE_API_KEY" \
+  "$AIROUTE_BASE_URL/api/v1/usage?interval=day&group_by=model&start_time=2026-12-01T00:00:00Z&end_time=2027-01-01T00:00:00Z"
+```
+
+- `start_time` is inclusive and `end_time` is exclusive. Accepts Unix seconds and RFC 3339. End defaults to now. Without a start time, the report covers retained history from the Unix epoch, or the previous 24 hours if an interval is specified.
+- `interval` accepts `hour`, `day`, or `month`. Buckets use UTC calendar boundaries and omit empty periods. `model` filters by the recorded model name.
+- `group_by=model` works for all callers. User and admin sessions also accept `group_by=key` and a numeric or public `ak_…` filter in `key_id`. Only admins can group by `channel` or `user`. More than 1,000 buckets returns HTTP 422. Key groups expose public identifiers only.
+- Successful responses carry `code=0` and `data` with `scope`, `currency`, `start_time`, `end_time`, `requests`, `tokens`, `cost` and optional `buckets`. Each nonempty bucket includes the same metrics and the requested `label` and/or `group`.
+- `requests.estimated` counts requests with estimated usage. Input includes cache reads and writes. The hourly write count is part of total writes. Reasoning is part of output. Do not add these breakdowns to the total. `reasoning_samples` and `cache_write_samples` count records with available detail.
+- All amounts are CNY decimal strings with nine fractional digits. `cost.total` sums stored charges. Its components are `input`, `output`, `cache_read`, `cache_write`, `fixed` and `unallocated`. Unallocated covers historical rows without a reliable split. `cache_saved` is a separate comparison using request-time rates. Missing historical prices contribute no savings.
+- `cost.settled` covers rows matched to a settlement of the same amount. `cost.unconfirmed` is the rest, which can reflect processing delay or missing evidence. Audit ingestion is asynchronous. A failed request can still be billable if the client disconnected after upstream processing.
+- `budget` is included for a single key. Its `limit`, `used`, `remaining` and `unlimited` reflect current key counters independently of report filters. An unlimited key has null remaining budget. The wallet remains available separately at `/api/v1/user/wallet`.
+
 ### Channel model discovery
 
 `POST /api/v1/admin/channels/probe` accepts `base_url`, `type`, an optional `api_key` and an optional `channel_id`. Use a base URL without a query or fragment. When editing a channel, an empty key reuses the stored credential only if the destination is unchanged.

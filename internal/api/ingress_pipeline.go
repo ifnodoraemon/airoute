@@ -44,6 +44,7 @@ func recordUnaryIngressUsage(
 		CachedTokens:          cachedTokens,
 		CacheCreationTokens:   cacheCreationTokens,
 		CacheCreation1hTokens: cacheCreation1hTokens,
+		ReasoningTokens:       resp.Usage.ReportedReasoningTokens(),
 		Duration:              dur,
 		TTFT:                  ttft,
 		StatusCode:            http.StatusOK,

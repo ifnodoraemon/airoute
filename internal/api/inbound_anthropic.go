@@ -164,6 +164,7 @@ func (h *Handler) handleAnthropicUnary(c *gin.Context, reqCtx context.Context, r
 		CachedTokens:          cachedTokens,
 		CacheCreationTokens:   cacheCreationTokens,
 		CacheCreation1hTokens: cacheCreation1hTokens,
+		ReasoningTokens:       resp.Usage.ReportedReasoningTokens(),
 		Duration:              time.Since(start),
 		StatusCode:            http.StatusOK,
 		UsageSource:           usageSource,

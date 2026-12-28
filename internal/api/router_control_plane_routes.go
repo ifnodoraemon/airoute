@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/controlplane"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/router"
 	"github.com/ifnodoraemon/airoute/internal/storage"
 )
@@ -56,6 +57,9 @@ func registerControlPlaneRoutes(r *gin.Engine, adminHandler *controlplane.AdminH
 	adminOnly.Use(adminHandler.RequireAdminRole())
 	adminOnly.Use(adminHandler.ChangeAudit())
 	self := r.Group("/api/v1/user", adminHandler.AdminAuthMiddleware())
+	r.GET("/api/v1/usage", middleware.AuthMiddleware(), middleware.RateLimitMiddleware(), adminHandler.KeyUsage)
+	self.GET("/usage", adminHandler.UserUsage)
+	adminOnly.GET("/usage", adminHandler.AdminUsage)
 	adminHandler.RegisterAccountRoutes(r.Group("/api/v1/auth"), self)
 	adminHandler.RegisterInvoiceRoutes(self, adminOnly)
 	adminHandler.RegisterSupportRoutes(self, adminOnly)

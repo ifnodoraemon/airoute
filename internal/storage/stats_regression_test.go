@@ -90,7 +90,7 @@ func TestTimeSeriesAggregatesInSQLWithBoundedPercentileSample(t *testing.T) {
 }
 
 // Regression (ST-13): "saved cost" was cached_tokens * 1.8 CNY/1M regardless of
-// the configured cache price. It must now be derived from model_prices.
+// the configured cache price. It must come from the request snapshot.
 func TestSavedCostIsDerivedFromCacheReadPrice(t *testing.T) {
 	repo := newRetentionRepo(t)
 
@@ -102,11 +102,14 @@ func TestSavedCostIsDerivedFromCacheReadPrice(t *testing.T) {
 	}
 	if err := repo.RecordUsageLogContext(context.Background(), &UsageLogRecord{
 		APIKey: "k1", Model: "cache-model", StatusCode: 200,
-		CachedTokens: 1000000, TotalTokens: 1000000, Cost: 3, CreatedAt: time.Now(),
+		PricingSnapshot: &UsagePricingSnapshot{PromptPrice: 4, CacheReadPrice: 1}, CachedTokens: 1000000, TotalTokens: 1000000, Cost: 3, CreatedAt: time.Now(),
 	}); err != nil {
 		t.Fatalf("record log: %v", err)
 	}
 
+	if err := repo.SaveModelPrice(&ModelPriceRecord{Model: "cache-model", PromptPrice: 9, CacheReadPrice: 2}); err != nil {
+		t.Fatal(err)
+	}
 	stats, err := repo.GetStatsOverview()
 	if err != nil {
 		t.Fatalf("GetStatsOverview: %v", err)

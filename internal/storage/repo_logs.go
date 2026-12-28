@@ -77,7 +77,13 @@ func (r *Repository) ListUsageLogsWithFilterAndCount(f LogFilter) ([]*UsageLogRe
 			return nil, 0, err
 		}
 		if pricingJSON != "" {
-			_ = json.Unmarshal([]byte(pricingJSON), &l.PricingSnapshot)
+			var saved struct {
+				*UsagePricingSnapshot
+				Details *UsageDetails `json:"usage_details"`
+			}
+			if json.Unmarshal([]byte(pricingJSON), &saved) == nil {
+				l.PricingSnapshot, l.Details = saved.UsagePricingSnapshot, saved.Details
+			}
 		}
 		if thinkingJSON != "" {
 			_ = json.Unmarshal([]byte(thinkingJSON), &l.Thinking)

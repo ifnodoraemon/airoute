@@ -111,6 +111,8 @@ type googleLiveUsage struct {
 	accepted                                         bool
 	failure                                          error
 	input, output, cached, prompt, completion, cache int
+	thought                                          int
+	reasoning                                        *int
 	resume                                           string
 }
 
@@ -119,10 +121,11 @@ func (s *googleLiveUsage) observe(data []byte) {
 		Setup json.RawMessage `json:"setupComplete"`
 		Error json.RawMessage `json:"error"`
 		Usage struct {
-			Prompt  int `json:"promptTokenCount"`
-			Output  int `json:"responseTokenCount"`
-			Thought int `json:"thoughtsTokenCount"`
-			Cached  int `json:"cachedContentTokenCount"`
+			Prompt  int  `json:"promptTokenCount"`
+			Output  int  `json:"responseTokenCount"`
+			Thought *int `json:"thoughtsTokenCount"`
+			Tool    int  `json:"toolUsePromptTokenCount"`
+			Cached  int  `json:"cachedContentTokenCount"`
 		} `json:"usageMetadata"`
 		Content struct {
 			Done bool `json:"turnComplete"`
@@ -145,8 +148,14 @@ func (s *googleLiveUsage) observe(data []byte) {
 		}
 		s.failure = provider.NewUpstreamError("", failure.Code, message.Error)
 	}
-	s.prompt = max(s.prompt, message.Usage.Prompt)
-	s.completion = max(s.completion, message.Usage.Output+message.Usage.Thought)
+	s.prompt = max(s.prompt, message.Usage.Prompt+message.Usage.Tool)
+	if n := message.Usage.Thought; n != nil {
+		if s.reasoning == nil {
+			s.reasoning = new(int)
+		}
+		s.thought = max(s.thought, *n)
+	}
+	s.completion = max(s.completion, message.Usage.Output+s.thought)
 	s.cache = max(s.cache, message.Usage.Cached)
 	if message.Resume.Handle != "" {
 		s.resume = message.Resume.Handle
@@ -157,6 +166,10 @@ func (s *googleLiveUsage) observe(data []byte) {
 }
 
 func (s *googleLiveUsage) finishTurn() {
+	if s.reasoning != nil {
+		*s.reasoning += s.thought
+	}
+	s.thought = 0
 	s.input += s.prompt
 	s.output += s.completion
 	s.cached += s.cache
@@ -169,7 +182,7 @@ func recordGoogleLiveUsage(c *gin.Context, ch *model.ChannelConfig, name string,
 		channelName = ch.Name
 	}
 	RecordUsage(c, AuditRecordParams{ChatID: "live_" + nativestate.NewID(), Model: name, Channel: channelName,
-		SessionID: resolveGenericSessionID(c, "live"), PromptTokens: stats.input, CompletionTokens: stats.output, CachedTokens: stats.cached,
+		SessionID: resolveGenericSessionID(c, "live"), PromptTokens: stats.input, CompletionTokens: stats.output, CachedTokens: stats.cached, ReasoningTokens: stats.reasoning,
 		TotalTokens: stats.input + stats.output, Duration: time.Since(start), StatusCode: status, UsageSource: usageSourceUpstream, ErrorMessage: sanitizeErrorMessage(stats.failure)})
 }
 

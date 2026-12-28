@@ -42,16 +42,13 @@ func (h *Handler) recordGoogleBatchResult(c *gin.Context, r *googleResource, bod
 	if r.namespace != "gemini-batch" {
 		return
 	}
-	usage, terminal := googleBatchUsage(body)
 	if r.action == "batchEmbedContents" {
-		if usage == nil {
-			usage = &model.Usage{PromptTokens: estimateTokens(len(r.body))}
-			usage.TotalTokens = usage.PromptTokens
-		}
-		RecordUsage(c, AuditRecordParams{Model: r.model, Channel: r.channel.Name, PromptTokens: usage.PromptTokens, TotalTokens: usage.TotalTokens,
-			StatusCode: 200, UsageSource: usageSourceEstimated})
+		usage, source := batchEmbeddingUsage(r.body, body)
+		RecordUsage(c, AuditRecordParams{Model: r.model, Channel: r.channel.Name, PromptTokens: usage.PromptTokens, CachedTokens: usage.GetCachedTokens(), TotalTokens: usage.TotalTokens,
+			StatusCode: 200, UsageSource: source})
 		return
 	}
+	usage, terminal := googleBatchUsage(body)
 	if !terminal {
 		return
 	}
@@ -68,9 +65,7 @@ func (h *Handler) recordGoogleBatchResult(c *gin.Context, r *googleResource, bod
 			telemetry.ScopedLogger("billing").Warn("native batch usage file is not yet readable", "job", id, "error", err.Error())
 			return
 		}
-		usage.PromptTokens += fileUsage.PromptTokens
-		usage.CompletionTokens += fileUsage.CompletionTokens
-		usage.TotalTokens += fileUsage.TotalTokens
+		addBatchUsage(usage, fileUsage)
 	}
 	source := usageSourceUpstream
 	if usage.TotalTokens == 0 {
@@ -115,9 +110,10 @@ func googleBatchUsage(body []byte) (*model.Usage, bool) {
 				data, _ := json.Marshal(raw)
 				var u provider.GeminiUsageMetadata
 				if json.Unmarshal(data, &u) == nil {
-					usage.PromptTokens += u.PromptTokenCount
-					usage.CompletionTokens += u.CandidatesTokenCount + u.ThoughtsTokenCount
-					usage.TotalTokens += u.TotalTokenCount
+					addBatchUsage(usage, provider.GeminiUsageToModel(&u))
+					// This envelope already reports its total. Nested metadata
+					// from candidates and tool arguments is not a second charge.
+					return
 				}
 			}
 			for key, v := range object {

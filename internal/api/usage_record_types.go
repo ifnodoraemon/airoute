@@ -20,6 +20,7 @@ type AuditRecordParams struct {
 	PromptTokens     int
 	CompletionTokens int
 	CachedTokens     int
+	ReasoningTokens  *int
 	// CacheCreationTokens is how many of PromptTokens were written into the
 	// provider's prompt cache (Anthropic's cache_creation_input_tokens). They are
 	// billed at the cache-write premium instead of the plain prompt rate.

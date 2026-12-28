@@ -10,6 +10,10 @@ import (
 )
 
 func nativeStreamEvent(protocol string, frame []byte, modelName, channel string) *model.StreamEvent {
+	return decodeNativeStreamEvent(protocol, frame, modelName, channel, &AnthropicUsage{})
+}
+
+func decodeNativeStreamEvent(protocol string, frame []byte, modelName, channel string, messagesUsage *AnthropicUsage) *model.StreamEvent {
 	event := &model.StreamEvent{NativeProtocol: protocol}
 	var data []byte
 	for _, line := range bytes.Split(frame, []byte("\n")) {
@@ -49,7 +53,7 @@ func nativeStreamEvent(protocol string, frame []byte, modelName, channel string)
 	wire.Write(data)
 	wire.WriteString("\n\n")
 	event.NativeEvent = wire.Bytes()
-	populateNativeEvent(event, protocol, object, data, channel)
+	populateNativeEvent(event, protocol, object, data, channel, messagesUsage)
 	event.NativeOutputChars += nativeOutputChars(protocol, object)
 	if raw := object["error"]; len(raw) > 0 && string(raw) != "null" {
 		event.Err = nativeEventError(channel, raw)
@@ -76,7 +80,7 @@ func nativeEventError(channel string, raw []byte) error {
 	return NewUpstreamError(channel, status, []byte(failure.Message))
 }
 
-func populateNativeEvent(event *model.StreamEvent, protocol string, object map[string]json.RawMessage, data []byte, channel string) {
+func populateNativeEvent(event *model.StreamEvent, protocol string, object map[string]json.RawMessage, data []byte, channel string, messagesUsage *AnthropicUsage) {
 	if protocol == model.NativeGeminiInteractions {
 		populateInteractionEvent(event, object)
 		return
@@ -98,7 +102,13 @@ func populateNativeEvent(event *model.StreamEvent, protocol string, object map[s
 	_ = json.Unmarshal(usageObject["id"], &id)
 	var geminiUsage *GeminiUsageMetadata
 	_ = json.Unmarshal(object["usageMetadata"], &geminiUsage)
-	event.Chunk = &model.ChatCompletionChunk{ID: id, Usage: nativeUsage(protocol, usageObject["usage"], geminiUsage)}
+	event.Chunk = &model.ChatCompletionChunk{ID: id}
+	if protocol == model.NativeMessages && len(usageObject["usage"]) > 0 {
+		messagesUsage.mergeStreamUsage(usageObject["usage"])
+		event.Chunk.Usage = anthropicUsageToModel(messagesUsage)
+	} else {
+		event.Chunk.Usage = nativeUsage(protocol, usageObject["usage"], geminiUsage)
+	}
 	switch protocol {
 	case model.NativeResponses:
 		event.NativeContent = strings.HasSuffix(kind, ".delta") || kind == "response.output_item.added"

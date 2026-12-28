@@ -228,46 +228,16 @@ func (r *Repository) GetStatsOverviewForKeys(keys []string) (*StatsOverview, err
 	return stats, nil
 }
 
-// cachedTokenSavings derives the prompt-cache saving from the configured price
-// list instead of a built-in constant.
-//
-// The console used to report cached_tokens * 1.8 CNY/1M — a hardcoded benchmark
-// rate that had no relationship to model_prices.cache_read_price, so the "saved
-// cost" figure was fabricated whenever the real cache price differed (which is
-// the normal case: prices are configured per model).
-//
-// Derivation: only the cached prompt tokens are discounted, by the difference
-// between the model's prompt price and its cache-read price. Models without a
-// price row (or with cache_read_price >= prompt_price, i.e. no discount) are
-// skipped: the documented fallback is that such traffic contributes no saving,
-// because its cache rate is not knowable from configuration. The default pricing
-// group is used, matching how a request without a special group is billed.
-//
-// scopeClause/scopeArgs optionally restrict the calculation to a set of API keys
-// (the tenant-scoped dashboard); clause "" means all traffic.
+// cachedTokenSavings uses only rates captured on the request.
 func (r *Repository) cachedTokenSavings(scopeClause string, scopeArgs []any) float64 {
-	if r == nil || r.db == nil {
-		return 0
-	}
-	query := `SELECT COALESCE(SUM(u.cached_tokens * (p.prompt_price - p.cache_read_price) / 1000000.0), 0)
-		FROM usage_logs u
-		JOIN model_prices p ON p.model = u.model AND COALESCE(p.group_name, 'default') = 'default'
-		WHERE COALESCE(u.cached_tokens, 0) > 0
-		  AND p.cache_read_price >= 0
-		  AND p.prompt_price > p.cache_read_price`
-	args := []any{}
+	query := "SELECT COALESCE(SUM(" + r.cacheSavingsSQL() + "),0) FROM usage_logs u WHERE u.cached_tokens>0"
 	if scopeClause != "" {
-		query += ` AND u.api_key IN (` + scopeClause + `)`
-		args = append(args, scopeArgs...)
+		query += " AND u.api_key IN (" + scopeClause + ")"
 	}
-	var savings float64
-	if err := r.db.QueryRow(query, args...).Scan(&savings); err != nil {
-		// A missing/unreadable price join must not fail the whole dashboard.
-		telemetry.ScopedLogger("billing").Warn("failed to derive cached token savings from model_prices", "error", err.Error())
+	var units int64
+	if err := r.db.QueryRow(query, scopeArgs...).Scan(&units); err != nil {
+		telemetry.ScopedLogger("billing").Warn("failed to aggregate historical cache savings", "error", err.Error())
 		return 0
 	}
-	if savings < 0 {
-		return 0
-	}
-	return savings
+	return FromUnits(units)
 }

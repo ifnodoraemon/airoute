@@ -3,7 +3,7 @@ import { extractErrorMessage } from '../api/client';
 import { translations } from '../i18n';
 import ErrorState from './ErrorState';
 
-export default function MyUsageTrend({ adminFetch, balance, dailyCost, isZh }) {
+export default function MyUsageTrend({ adminFetch, balance, isZh }) {
   const copy = translations[isZh ? 'zh' : 'en'].common;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -12,9 +12,9 @@ export default function MyUsageTrend({ adminFetch, balance, dailyCost, isZh }) {
     const current = ++sequence.current;
     setError('');
     try {
-      const response = await adminFetch('/api/v1/admin/stats/timeseries?timeframe=24h');
+      const response = await adminFetch('/api/v1/user/usage?interval=hour');
       const body = await response.json().catch(() => null);
-      if (!response.ok || body?.code !== 0 || !Array.isArray(body.data?.buckets)) {
+      if (!response.ok || body?.code !== 0 || !body.data?.requests || !body.data?.cost) {
         throw new Error(extractErrorMessage(body, `HTTP ${response.status}`));
       }
       if (sequence.current === current) setData(body.data);
@@ -28,10 +28,11 @@ export default function MyUsageTrend({ adminFetch, balance, dailyCost, isZh }) {
     return cancel;
   }, [load, cancel]);
 
-  const buckets = data?.buckets || [];
+  const buckets = hourlyBuckets(data);
+  const dailyCost = Number(data?.cost?.total || 0);
   const max = Math.max(0, ...buckets.map(bucket => bucket.requests || 0));
-  const failures = buckets.reduce((sum, bucket) => sum + (bucket.errors || 0), 0);
-  const requests = buckets.reduce((sum, bucket) => sum + (bucket.requests || 0), 0);
+  const failures = data?.requests?.failed ?? 0;
+  const requests = data?.requests?.total ?? 0;
   const days = dailyCost > 0 && balance > 0 ? balance / dailyCost : null;
   return (
     <section aria-label={copy.personalTrend} className="ui-card p-4 space-y-3">
@@ -50,4 +51,18 @@ export default function MyUsageTrend({ adminFetch, balance, dailyCost, isZh }) {
       {days != null && <p className="ui-meta">{copy.balanceForecast.replace('{days}', days.toFixed(1))}</p>}
     </section>
   );
+}
+
+
+function hourlyBuckets(data) {
+  if (!data) return [];
+  const hour = 3600000;
+  const end = Date.parse(data.end_time);
+  const start = Math.floor(Date.parse(data.start_time) / hour) * hour;
+  const counts = new Map((data.buckets || []).map(row => [Date.parse(row.label), row.requests.total]));
+  const buckets = [];
+  for (let at = start; at < end && buckets.length < 25; at += hour) {
+    buckets.push({ label: new Date(at).toISOString().slice(11, 16) + ' UTC', requests: counts.get(at) || 0 });
+  }
+  return buckets;
 }
