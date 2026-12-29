@@ -76,15 +76,7 @@ func (r *Repository) ListUsageLogsWithFilterAndCount(f LogFilter) ([]*UsageLogRe
 		if err := rows.Scan(&l.ID, &l.TraceID, &l.ChatID, &l.SessionID, &l.APIKey, &l.TenantID, &l.Model, &l.Channel, &l.PromptTokens, &l.CompletionTokens, &l.CachedTokens, &l.TotalTokens, &l.Cost, &isOff, &l.OffPeakDiscount, &l.DurationMs, &l.TTFTMs, &l.StatusCode, &l.UsageSource, &l.ErrorMessage, &pricingJSON, &createdAt, &thinkingJSON, &l.ChannelTrail); err != nil {
 			return nil, 0, err
 		}
-		if pricingJSON != "" {
-			var saved struct {
-				*UsagePricingSnapshot
-				Details *UsageDetails `json:"usage_details"`
-			}
-			if json.Unmarshal([]byte(pricingJSON), &saved) == nil {
-				l.PricingSnapshot, l.Details = saved.UsagePricingSnapshot, saved.Details
-			}
-		}
+		decodeUsageLogPricing(&l, pricingJSON)
 		if thinkingJSON != "" {
 			_ = json.Unmarshal([]byte(thinkingJSON), &l.Thinking)
 		}
@@ -96,6 +88,21 @@ func (r *Repository) ListUsageLogsWithFilterAndCount(f LogFilter) ([]*UsageLogRe
 		return nil, 0, err
 	}
 	return logs, total, nil
+}
+
+// decodeUsageLogPricing reads historical pricing snapshots and optional
+// metering details without changing how missing/malformed JSON is handled.
+func decodeUsageLogPricing(l *UsageLogRecord, pricingJSON string) {
+	if pricingJSON == "" {
+		return
+	}
+	var saved struct {
+		*UsagePricingSnapshot
+		Details *UsageDetails `json:"usage_details"`
+	}
+	if json.Unmarshal([]byte(pricingJSON), &saved) == nil {
+		l.PricingSnapshot, l.Details = saved.UsagePricingSnapshot, saved.Details
+	}
 }
 
 // ErrChargedUsageLogImmutable is returned when an operator tries to delete an

@@ -89,13 +89,9 @@ func clampProgress(n int) int {
 // A repeated poll of the same terminal status is a no-op, so the notification is
 // written once.
 func (r *Repository) FinishVideo(ctx context.Context, id, status string, progress int) error {
-	if status == "queued" || status == "in_progress" {
-		_, err := r.db.ExecContext(ctx, `UPDATE video_task_updates SET progress=?,updated_at=? WHERE task_id=? AND status NOT IN ('completed','failed','cancelled','expired')`,
-			clampProgress(progress), time.Now().Unix(), id)
-		return err
-	}
+	nonterminal := status == "queued" || status == "in_progress"
 	labels := map[string]string{"completed": "生成完成", "failed": "生成失败", "cancelled": "已取消", "expired": "已过期"}
-	if labels[status] == "" {
+	if !nonterminal && labels[status] == "" {
 		return fmt.Errorf("invalid video status")
 	}
 	tx, err := r.db.BeginTx(ctx)
@@ -103,8 +99,26 @@ func (r *Repository) FinishVideo(ctx context.Context, id, status string, progres
 		return err
 	}
 	defer tx.Rollback()
+	// Legacy bare-key tasks lacked an update row. Recover it on the next
+	// observed upstream state without initiating a worker poll for that key.
+	if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,status,next_at)
+		SELECT id,'queued',CASE WHEN owner LIKE 'user:%' THEN ? ELSE -1 END FROM video_tasks WHERE id=?
+		ON CONFLICT(task_id) DO NOTHING`, time.Now().Unix()+15, id); err != nil {
+		return err
+	}
+	progress = clampProgress(progress)
+	if nonterminal {
+		_, err = tx.ExecContext(ctx, `UPDATE video_task_updates SET
+			status=CASE WHEN status='in_progress' THEN status ELSE ? END,
+			progress=CASE WHEN progress>? THEN progress ELSE ? END,updated_at=?
+			WHERE task_id=? AND status IN ('queued','in_progress')`, status, progress, progress, time.Now().Unix(), id)
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE video_task_updates SET status=?,progress=?,next_at=-1,updated_at=? WHERE task_id=? AND (status IN ('queued','in_progress') OR (status='expired' AND ?='completed'))`,
-		status, clampProgress(progress), time.Now().Unix(), id, status)
+		status, progress, time.Now().Unix(), id, status)
 	if err != nil {
 		return err
 	}

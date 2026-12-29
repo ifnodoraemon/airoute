@@ -12,9 +12,6 @@ import (
 const (
 	defaultVideoListLimit = 20
 	maxVideoListLimit     = 100
-	// maxVideoListRounds bounds the storage reads spent refilling one page when
-	// the key has lost access to the models of many consecutive videos.
-	maxVideoListRounds = 10
 )
 
 // HandleOpenAIVideoList implements GET /v1/videos with the official cursor
@@ -75,26 +72,14 @@ func parseVideoListParams(c *gin.Context) (int, bool, bool) {
 	}
 }
 
-// visibleVideoPage fills one page with videos the key may still access. Rows
-// whose model was revoked are skipped by reading further, so a page is short
-// only at the end of the history and SDK auto-pagination, which continues from
-// the last returned id, does not stop early.
+// visibleVideoPage filters in storage before applying the cursor/limit, so long
+// runs of revoked models cannot create an empty page with has_more=true.
 func (h *MultimodalHandler) visibleVideoPage(c *gin.Context, owner, after string, limit int, asc bool) ([]storage.VideoTaskSummary, bool, error) {
-	visible := make([]storage.VideoTaskSummary, 0, limit)
-	for round := 0; round < maxVideoListRounds; round++ {
-		rows, more, err := h.repo.ListVideoTasks(c.Request.Context(), owner, after, limit-len(visible), asc)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, task := range rows {
-			if middleware.ValidateModelAllowed(c, task.Model) {
-				visible = append(visible, task)
-			}
-		}
-		if !more || len(rows) == 0 || len(visible) >= limit {
-			return visible, more, nil
-		}
-		after = rows[len(rows)-1].ID
+	if key := getAPIKeyConfig(c); key != nil {
+		return h.repo.ListVideoTasksForModels(c.Request.Context(), owner, after, limit, asc, key.AllowedModels)
 	}
-	return visible, true, nil
+	if middleware.ValidateModelAllowed(c, "") {
+		return h.repo.ListVideoTasks(c.Request.Context(), owner, after, limit, asc)
+	}
+	return nil, false, nil
 }
