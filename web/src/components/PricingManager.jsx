@@ -30,12 +30,12 @@ function PricingHeader({ isAdmin, isZh, loading, handleOpenAdd, fetchPrices }) {
       </div>
       <div className="flex items-center space-x-2 shrink-0">
         {isAdmin && (
-          <button onClick={handleOpenAdd} className="ui-btn-primary ui-btn-sm">
+          <button onClick={handleOpenAdd} className="ui-btn-primary">
             <Plus className="w-3.5 h-3.5" />
             <span>{isZh ? '新建定价规则' : 'New Pricing Rule'}</span>
           </button>
         )}
-        <button onClick={fetchPrices} disabled={loading} className="ui-btn-secondary ui-btn-sm" title={isZh ? '刷新费率' : 'Refresh'}>
+        <button onClick={fetchPrices} disabled={loading} className="ui-btn-secondary p-2" aria-label={isZh ? '刷新费率' : 'Refresh'} title={isZh ? '刷新费率' : 'Refresh'}>
           <RefreshCw className={`w-3.5 h-3.5 text-secondary ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
@@ -45,7 +45,7 @@ function PricingHeader({ isAdmin, isZh, loading, handleOpenAdd, fetchPrices }) {
 
 function PricingBatchBar({ isZh, selectedCount, handleBatchDelete, onClear }) {
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-[#355CFF]/30 px-4 py-2.5 rounded-xl animate-in fade-in gap-3">
+    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-brand-selected border border-brand/30 px-4 py-2.5 rounded-xl animate-in fade-in gap-3">
       <div className="flex items-center space-x-2 text-xs font-semibold text-brand-active">
         <span>{isZh ? `已选中 ${selectedCount} 个模型定价规则` : `${selectedCount} pricing rule(s) selected`}</span>
       </div>

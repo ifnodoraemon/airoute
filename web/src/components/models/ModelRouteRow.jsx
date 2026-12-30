@@ -154,7 +154,7 @@ export default function ModelRouteRow({
         />
       </td>
       <td className="ui-td font-medium text-primary">
-        <div className="flex items-center space-x-1.5">
+        <div className="flex items-center space-x-1.5 whitespace-nowrap">
           <span className="font-mono text-xs text-primary font-semibold">{route.model}</span>
           <button
             type="button"
@@ -164,7 +164,7 @@ export default function ModelRouteRow({
           >
             {copiedModel === route.model ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
           </button>
-          <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${badge.color}`}>{badge.label}</span>
+          <span className={`text-xs px-1.5 py-0.5 rounded border font-medium whitespace-nowrap ${badge.color}`}>{badge.label}</span>
         </div>
         {thinkingLabel && <p className="mt-1.5 text-[11px] font-normal text-secondary">{thinkingLabel}</p>}
       </td>

@@ -3,12 +3,12 @@ import PricingRateTableRow from './PricingRateTableRow';
 function PricingRateTableHead({ isAdmin, isZh, filteredPrices, selectedKeys, setSelectedKeys }) {
   return (
     <thead>
-      <tr className="border-b border-light text-secondary font-medium bg-[#F0F1F2]/50 dark:bg-[#22252B]/50">
+      <tr className="border-b border-light text-secondary font-medium bg-subtle/60">
         {isAdmin && (
           <th className="ui-th w-10 text-center">
             <input
               type="checkbox"
-              className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer"
+              className="rounded border-light text-brand-active focus:ring-brand/30 cursor-pointer"
               checked={filteredPrices.length > 0 && selectedKeys.length === filteredPrices.length}
               onChange={(e) => setSelectedKeys(e.target.checked ? filteredPrices.map(p => `${p.group_name || 'default'}::${p.model}`) : [])}
             />
@@ -31,7 +31,7 @@ export default function PricingRateTable(props) {
   const { filteredPrices, isAdmin, isZh, selectedKeys, setSelectedKeys } = props;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs border-collapse">
+      <table className="w-full text-left text-xs border-collapse [&_td]:px-3 [&_th]:px-3">
         <PricingRateTableHead isAdmin={isAdmin} isZh={isZh} filteredPrices={filteredPrices} selectedKeys={selectedKeys} setSelectedKeys={setSelectedKeys} />
         <tbody className="divide-y divide-light/60 text-primary">
           {filteredPrices.map((p) => (

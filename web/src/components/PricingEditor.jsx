@@ -50,7 +50,7 @@ export default function PricingEditor({
             type="button"
             onClick={() => requestClosePricing()}
             aria-label={isZh ? '关闭' : 'Close'}
-            className="p-1.5 hover:bg-subtle rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] transition cursor-pointer"
+            className="p-1.5 hover:bg-subtle rounded-lg text-secondary hover:text-primary dark:text-secondary/60 dark:hover:text-primary transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

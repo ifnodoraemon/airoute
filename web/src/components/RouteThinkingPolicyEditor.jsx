@@ -24,7 +24,7 @@ function ThinkingLevelGrid({ availability, isZh, policy, range, restricted, togg
           );
         })}
       </div>
-      {restricted && <button type="button" className="text-indigo-600" onClick={() => update({ allowed_efforts: null })}>{isZh ? '使用渠道全部档位' : 'Use all upstream levels'}</button>}
+      {restricted && <button type="button" className="text-brand-active hover:underline" onClick={() => update({ allowed_efforts: null })}>{isZh ? '使用渠道全部档位' : 'Use all upstream levels'}</button>}
     </div>
   );
 }
@@ -38,7 +38,7 @@ function ThinkingAdvancedDetails({ isZh, locked, mode, policy, update }) {
           <input type="checkbox" checked={!!locked} onChange={(event) => update({ allowed_modes: event.target.checked ? [mode] : null })} />
           {isZh ? '固定思考开关' : 'Lock thinking mode'}
         </label>
-        {policy.allowed_modes != null && !locked && <button type="button" className="text-indigo-600" onClick={() => update({ allowed_modes: null })}>{isZh ? '清除模式限制' : 'Clear mode restrictions'}</button>}
+        {policy.allowed_modes != null && !locked && <button type="button" className="text-brand-active hover:underline" onClick={() => update({ allowed_modes: null })}>{isZh ? '清除模式限制' : 'Clear mode restrictions'}</button>}
       </div>
     </details>
   );

@@ -18,10 +18,10 @@ function QuickSelectModels({ candidateModels, formData, handleSelectModelCandida
             onClick={() => handleSelectModelCandidate(m)}
             className={`px-2 py-1 rounded-lg text-xs font-mono border transition cursor-pointer flex items-center space-x-1.5 ${
               formData.model === m
-                ? 'bg-brand-selected text-brand-active border-[#355CFF]/30 font-semibold shadow-xs'
+                ? 'bg-brand-selected text-brand-active border-brand/30 font-semibold shadow-xs'
                 : isUnpriced
                 ? 'bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:border-amber-400'
-                : 'bg-subtle text-secondary border-light hover:border-[#355CFF]/40'
+                : 'bg-subtle text-secondary border-light hover:border-brand/40'
             }`}
             title={isUnpriced ? (isZh ? '当前组尚未配置该模型专属费率' : 'Unpriced in this group') : (isZh ? '点击自动填入并预设费率' : 'Click to select and prefill rate')}
           >
@@ -86,7 +86,7 @@ export function PricingGroupField({ availableGroups, editingPrice, formData, get
                 onClick={() => setFormData({ ...formData, group_name: g })}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                   formData.group_name === g
-                    ? 'bg-brand text-white border-[#355CFF] font-semibold shadow-xs'
+                    ? 'bg-brand text-white border-brand font-semibold shadow-xs'
                     : 'bg-surface hover:bg-subtle border-light text-primary'
                 }`}
               >

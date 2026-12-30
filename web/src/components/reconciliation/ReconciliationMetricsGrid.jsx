@@ -19,10 +19,10 @@ export default function ReconciliationMetricsGrid({ summary, summaryUncachedProm
   const cards = [
     {
       key: 'cost',
-      label: isZh ? '按渠道汇总客户计费' : 'Customer Charges by Channel',
+      label: isZh ? '客户计费合计' : 'Customer Charges',
       icon: <DollarSign className="w-4 h-4 text-emerald-500" />,
       value: `CNY ${(summary.total_cost || 0).toFixed(4)}`,
-      meta: isZh ? '按客户费率计算；不代表上游采购成本' : 'Customer charges before purchase costs',
+      meta: isZh ? '不含上游采购成本' : 'Before purchase costs',
     },
     {
       key: 'requests',
@@ -56,17 +56,17 @@ export default function ReconciliationMetricsGrid({ summary, summaryUncachedProm
     },
     {
       key: 'tps',
-      label: isZh ? '生成速率 (TPS)' : 'Decoding Speed',
+      label: isZh ? '生成速率' : 'Decoding Speed',
       icon: <Clock className="w-4 h-4 text-brand-active" />,
       value: summary.avg_tps ? `${summary.avg_tps} tok/s` : '-',
       valueClass: 'text-brand-active',
-      meta: `TTFT: ${summary.avg_ttft_ms || 0} ms`,
+      meta: `TTFT ${summary.avg_ttft_ms || 0} ms`,
       metaClass: 'ui-meta mt-0.5 truncate font-mono tabular-nums',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
       {cards.map(({ key, ...card }) => (
         <MetricCard key={key} {...card} />
       ))}

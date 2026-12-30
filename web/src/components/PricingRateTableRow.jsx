@@ -1,4 +1,4 @@
-import { AlertCircle, Moon, CheckCircle2, Calendar, ArrowRight } from 'lucide-react';
+import { AlertCircle, Moon, CheckCircle2, Calendar, ArrowRight, Trash2 } from 'lucide-react';
 
 function parseDisplaySlots(p, isZh) {
   let displaySlots = [];
@@ -56,7 +56,7 @@ function OffPeakPolicyCell({ p, displaySlots, formatDaysLabel, isZh }) {
         {displaySlots.map((slot, sIdx) => {
           const daysStr = formatDaysLabel(slot.days, isZh);
           return (
-            <span key={sIdx} className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-brand-selected border border-[#355CFF]/20 text-brand-active text-xs font-semibold">
+            <span key={sIdx} className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-brand-selected border border-brand/20 text-brand-active text-xs font-semibold">
               <Moon className="w-3 h-3 text-brand-active" />
               <span>
                 {slot.name ? `${slot.name}: ` : ''}
@@ -95,7 +95,7 @@ function LiveEffectiveRateCell({ p, currencySym, isZh, localGroupMultipliers, pr
   const calcComp = Math.round(effComp * previewMult * 1e6) / 1e6;
   if (isOff) {
     return (
-      <div className="space-y-0.5">
+      <div className="space-y-0.5 whitespace-nowrap">
         <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
           <span>{isZh ? `优惠 ${Math.round(discount * 10)}折 生效中` : `${Math.round((1 - discount) * 100)}% Off Active`}</span>
@@ -108,7 +108,7 @@ function LiveEffectiveRateCell({ p, currencySym, isZh, localGroupMultipliers, pr
     );
   }
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-0.5 whitespace-nowrap">
       <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-subtle text-secondary text-xs font-medium">
         <span>{isZh ? '基准单价' : 'Standard Rate'}</span>
         {showTierTag && <span className="text-[10px] ml-1 font-sans text-brand-active font-bold">({tierPreviewGroup} {previewMult}x)</span>}
@@ -139,25 +139,23 @@ export default function PricingRateTableRow({
     <tr className="ui-tr-hover">
       {isAdmin && (
         <td className="ui-td text-center" onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" className="rounded border-light text-[#355CFF] focus:ring-[#355CFF]/30 cursor-pointer" checked={selectedKeys.includes(itemKey)} onChange={toggleSelect} />
+          <input type="checkbox" className="rounded border-light text-brand-active focus:ring-brand/30 cursor-pointer" checked={selectedKeys.includes(itemKey)} onChange={toggleSelect} />
         </td>
       )}
       <td className="ui-td font-mono font-bold text-primary">
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2 whitespace-nowrap">
           <span>{p.model}</span>
           <RouteStatusBadge model={p.model} isRouteMounted={isRouteMounted} isZh={isZh} setCurrentTab={setCurrentTab} />
         </div>
       </td>
       <td className="ui-td">
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold border ${grpBadge.className}`}>{grpBadge.label}</span>
+        <span className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-lg text-xs font-semibold border ${grpBadge.className}`}>{grpBadge.label}</span>
       </td>
       <td className="ui-td font-mono font-medium">{currencySym}{Number(p.prompt_price || 0).toFixed(2)}</td>
       <td className="ui-td font-mono font-medium">{currencySym}{Number(p.completion_price || 0).toFixed(2)}</td>
-      <td className="ui-td font-mono text-emerald-700 dark:text-emerald-400">
-        <div>
-          {currencySym}{Number(p.cache_read_price || 0).toFixed(2)}
-          {p.prompt_price > 0 && <span className="text-xs text-secondary ml-1">({Math.round(((p.prompt_price - p.cache_read_price) / p.prompt_price) * 100)}% {isZh ? '节省' : 'Saved'})</span>}
-        </div>
+      <td className="ui-td font-mono text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+        {currencySym}{Number(p.cache_read_price || 0).toFixed(2)}
+        {p.prompt_price > 0 && <span className="text-[11px] text-secondary ml-1.5">-{Math.round(((p.prompt_price - p.cache_read_price) / p.prompt_price) * 100)}%</span>}
       </td>
       <td className="ui-td font-sans">
         <OffPeakPolicyCell p={p} displaySlots={displaySlots} formatDaysLabel={formatDaysLabel} isZh={isZh} />
@@ -166,9 +164,11 @@ export default function PricingRateTableRow({
         <LiveEffectiveRateCell p={p} currencySym={currencySym} isZh={isZh} localGroupMultipliers={localGroupMultipliers} prices={prices} tierPreviewGroup={tierPreviewGroup} />
       </td>
       {isAdmin && (
-        <td className="ui-td text-right space-x-2 font-sans">
+        <td className="ui-td text-right font-sans whitespace-nowrap">
           <button onClick={() => handleOpenEdit(p)} className="ui-btn-secondary ui-btn-sm">{isZh ? '编辑' : 'Edit'}</button>
-          <button onClick={() => handleDelete(p.model, p.group_name || 'default')} className="text-xs px-2 py-1 text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition font-medium cursor-pointer">{isZh ? '删除' : 'Delete'}</button>
+          <button onClick={() => handleDelete(p.model, p.group_name || 'default')} className="ui-icon-btn ml-1 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40" title={isZh ? '删除' : 'Delete'} aria-label={isZh ? '删除' : 'Delete'}>
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </td>
       )}
     </tr>

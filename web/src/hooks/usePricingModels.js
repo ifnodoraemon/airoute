@@ -53,18 +53,18 @@ function resolveGroupBadge(group, isZh) {
   if (g === 'enterprise') {
     return {
       label: isZh ? '企业大客户' : 'Enterprise Tier',
-      className: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+      className: 'bg-brand-selected text-brand-active border-brand/25',
     };
   }
   if (g === 'default') {
     return {
       label: isZh ? '默认基础组' : 'Default Tier',
-      className: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+      className: 'bg-subtle text-primary border-light',
     };
   }
   return {
     label: isZh ? `${group} 组` : `${group} Tier`,
-    className: 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+    className: 'bg-subtle text-secondary border-light',
   };
 }
 
