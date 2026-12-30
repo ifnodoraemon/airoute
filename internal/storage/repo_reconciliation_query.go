@@ -1,25 +1,57 @@
 package storage
 
+import "time"
+
+// parseReconciliationTime parses a reconciliation time bound. The console sends
+// RFC 3339 (with offset); legacy callers may still send the zone-less
+// "YYYY-MM-DD HH:MM:SS" form, which is read as UTC so it can never be shifted a
+// second time by the server's session timezone.
+func parseReconciliationTime(raw string) (time.Time, bool) {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02T15:04:05",
+		sqliteTimestampLayout,
+		legacySecondTimestampLayout,
+		"2006-01-02",
+	} {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			return parsed.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// reconciliationTimeClause builds one side of the created_at range with the
+// bound normalized to UTC in the dialect's stored representation. The old code
+// passed the console's local, zone-less timestamp straight to SQL: on
+// PostgreSQL the server interpreted it in its session timezone (typically UTC)
+// and SQLite's datetime() parsed it as UTC, so the window was shifted by the
+// browser's UTC offset. Comparing the bare column also lets the created_at
+// indexes be used on SQLite.
+func (r *Repository) reconciliationTimeClause(op, raw string) (string, interface{}) {
+	if parsed, ok := parseReconciliationTime(raw); ok {
+		if r.db.Dialect() == "postgres" {
+			return ` AND created_at ` + op + ` ?`, parsed
+		}
+		return ` AND created_at ` + op + ` ?`, parsed.Format(sqliteTimestampLayout)
+	}
+	return ` AND datetime(created_at) ` + op + ` datetime(?)`, raw
+}
+
 func (r *Repository) supplierReconciliationFilter(f ChannelReconciliationFilter) (string, []interface{}) {
 	var whereClause string
 	var args []interface{}
 
-	var startClause, endClause string
-	if r.db.Dialect() == "postgres" {
-		startClause = ` AND created_at >= ?`
-		endClause = ` AND created_at <= ?`
-	} else {
-		startClause = ` AND datetime(created_at) >= datetime(?)`
-		endClause = ` AND datetime(created_at) <= datetime(?)`
-	}
-
 	if f.StartTime != "" {
-		whereClause += startClause
-		args = append(args, f.StartTime)
+		clause, arg := r.reconciliationTimeClause(">=", f.StartTime)
+		whereClause += clause
+		args = append(args, arg)
 	}
 	if f.EndTime != "" {
-		whereClause += endClause
-		args = append(args, f.EndTime)
+		clause, arg := r.reconciliationTimeClause("<=", f.EndTime)
+		whereClause += clause
+		args = append(args, arg)
 	}
 	if f.Channel != "" {
 		whereClause += ` AND channel = ?`

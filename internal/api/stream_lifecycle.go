@@ -121,7 +121,9 @@ func (s *streamSession) handleDisconnect(doneCh *<-chan struct{}, onDisconnect f
 	}
 	s.clientGone = true
 	*doneCh = nil
-	markAbortedDrain(0)
+	// The request is counted once, in markDrainAborted, so the drained
+	// completion-token count travels with it. Counting here as well made every
+	// aborted stream increment airoute_aborted_drained_requests_total twice.
 	if onDisconnect != nil {
 		onDisconnect()
 	}

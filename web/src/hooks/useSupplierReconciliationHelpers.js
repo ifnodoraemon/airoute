@@ -7,9 +7,19 @@ export function getUncachedPromptTokens(record = {}) {
   return Math.max(0, (record.prompt_tokens || 0) - (record.cached_tokens || 0));
 }
 
+// formatDateTime emits an unambiguous UTC instant. The previous local
+// "YYYY-MM-DD HH:MM:SS" string was interpreted by the server in its own
+// timezone (UTC), shifting "today" by the browser's UTC offset.
 function formatDateTime(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return date.toISOString();
+}
+
+// customToISO parses a zone-less custom bound (YYYY-MM-DD HH:MM:SS) entered in
+// the operator's local time, or passes an already-zoned value through.
+function customToISO(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
 }
 
 export function getTimeRangeDates(preset, customStart, customEnd) {
@@ -32,7 +42,7 @@ export function getTimeRangeDates(preset, customStart, customEnd) {
     return { start: formatDateTime(start), end: formatDateTime(now) };
   }
   if (preset === 'custom') {
-    return { start: customStart, end: customEnd };
+    return { start: customToISO(customStart), end: customToISO(customEnd) };
   }
   return { start: '', end: '' };
 }

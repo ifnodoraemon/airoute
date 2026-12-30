@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/ifnodoraemon/airoute/internal/router"
@@ -55,7 +57,7 @@ func (h *MultimodalHandler) HandleOpenAIVideoCreate(c *gin.Context) {
 	}
 	h.dispatchAndTransform(c, &router.UpstreamRequest{
 		Path: "/v1/videos", Method: http.MethodPost, Body: body, ContentType: contentType,
-		Model: fields.Model, Protocol: "videos", NoRetry: true,
+		Model: fields.Model, Protocol: "videos", NoRetry: true, BillableUnits: 1,
 	}, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
 		return h.persistCreatedVideo(c, resp, owner, fields)
 	})
@@ -73,14 +75,32 @@ func (h *MultimodalHandler) persistCreatedVideo(c *gin.Context, resp *router.Ups
 	task := &storage.VideoTask{ID: "video_" + storage.NewBillingID(), UpstreamID: upstreamID, Owner: owner, Model: fields.Model,
 		ChannelID: resp.ChannelID, ChannelName: resp.ProviderName, BaseURL: resp.BaseURL,
 		Seconds: fields.Seconds, Size: fields.Size, Prompt: fields.Prompt}
-	if err := h.repo.SaveVideoTask(c.Request.Context(), task); err != nil {
+	// The upstream task exists and is paid for; a customer who disconnected
+	// while it was being accepted must not lose the local record that lets it
+	// be polled and billed.
+	persistCtx, cancelPersist := localPersistenceContext(c)
+	defer cancelPersist()
+	if err := h.repo.SaveVideoTask(persistCtx, task); err != nil {
 		return err
 	}
-	if err := h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
+	if err := h.repo.FinishVideo(persistCtx, task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
 		return err
 	}
 	replaceVideoResponseID(payload, task.ID)
 	return writeVideoResponse(resp, payload, fields.Model)
+}
+
+// localPersistenceContext bounds a local database write that records state for
+// an upstream call whose outcome no longer depends on the downstream client:
+// the provider has already accepted (and billed) the task, so the write must
+// survive a client disconnect exactly like the drained upstream call does.
+// The timeout is enforced by the database driver's context handling; the
+// returned cancel must be invoked by the caller once the write finishes.
+func localPersistenceContext(c *gin.Context) (context.Context, context.CancelFunc) {
+	if c == nil || c.Request == nil {
+		return context.WithTimeout(context.Background(), 2*time.Second)
+	}
+	return context.WithTimeout(context.WithoutCancel(c.Request.Context()), 2*time.Second)
 }
 
 // parseVideoCreateFields reads the routing-relevant fields from a JSON or
@@ -186,7 +206,9 @@ func (h *MultimodalHandler) HandleOpenAIVideoRetrieve(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if err := h.repo.FinishVideo(c.Request.Context(), task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
+		persistCtx, cancelPersist := localPersistenceContext(c)
+		defer cancelPersist()
+		if err := h.repo.FinishVideo(persistCtx, task.ID, storage.VideoStatus(payload), storage.VideoProgress(payload)); err != nil {
 			return err
 		}
 		replaceVideoResponseID(payload, task.ID)
@@ -226,7 +248,9 @@ func (h *MultimodalHandler) HandleOpenAIVideoDelete(c *gin.Context) {
 	req := pinnedVideoRequest(task, http.MethodDelete, "/v1/videos/"+url.PathEscape(task.UpstreamID))
 	h.dispatchAndTransform(c, req, resolveGenericSessionID(c, "vid"), func(resp *router.UpstreamResponse) error {
 		resp.Stream.Close()
-		if err := h.repo.DeleteVideoTask(c.Request.Context(), task.ID); err != nil {
+		persistCtx, cancelPersist := localPersistenceContext(c)
+		defer cancelPersist()
+		if err := h.repo.DeleteVideoTask(persistCtx, task.ID); err != nil {
 			return err
 		}
 		return writeVideoResponse(resp, map[string]any{"id": task.ID, "object": "video.deleted", "deleted": true}, "")

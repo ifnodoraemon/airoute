@@ -55,6 +55,20 @@ func readModerationBody(stream io.Reader) ([]byte, error) {
 	return body, nil
 }
 
+// moderationModel resolves the requested moderation model and enforces the
+// key's model allowlist, matching every other ingress handler.
+func moderationModel(c *gin.Context, req ModerationRequest) (string, bool) {
+	modModel := req.Model
+	if modModel == "" {
+		modModel = "text-moderation-latest"
+	}
+	if !middleware.ValidateModelAllowed(c, modModel) {
+		RespondOpenAIError(c, http.StatusForbidden, fmt.Sprintf("Your API key is not permitted to access model '%s'", modModel), "forbidden", "model_not_allowed")
+		return modModel, false
+	}
+	return modModel, true
+}
+
 // HandleModerations handles POST /v1/moderations for OpenAI moderation API clients.
 func (h *Handler) HandleModerations(c *gin.Context) {
 	var req ModerationRequest
@@ -72,9 +86,9 @@ func (h *Handler) HandleModerations(c *gin.Context) {
 		return
 	}
 
-	modModel := req.Model
-	if modModel == "" {
-		modModel = "text-moderation-latest"
+	modModel, ok := moderationModel(c, req)
+	if !ok {
+		return
 	}
 
 	var inputs []string

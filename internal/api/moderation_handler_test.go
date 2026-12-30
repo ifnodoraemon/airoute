@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ifnodoraemon/airoute/internal/middleware"
 	"github.com/ifnodoraemon/airoute/internal/model"
 	"github.com/ifnodoraemon/airoute/internal/router"
 )
@@ -19,6 +20,9 @@ func moderationContext(t *testing.T, body string) (*gin.Context, *httptest.Respo
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/moderations", strings.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
+	// Mirrors the data-plane auth middleware: every real request arrives with
+	// the key's config bound, and an unrestricted key has an empty allowlist.
+	c.Set(middleware.ContextKeyAPIKeyConfig, &model.APIKeyConfig{Key: "sk-mod-test", GroupName: "default"})
 	return c, w
 }
 

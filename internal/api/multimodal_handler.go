@@ -53,15 +53,25 @@ func readMultimodalBody(stream io.Reader, limit int64) ([]byte, error) {
 	return body, nil
 }
 
+// unbilledMultimodalMethod reports whether an upstream multimodal call is a
+// read or a cancellation of existing state rather than new billable work. GET
+// polls/reads an already-paid resource; DELETE withdraws one. Both are exempt
+// from the positive-fixed-price precondition, the quota reservation and billing
+// — without DELETE in this set a video delete was charged the full fixed price
+// a second time (and models priced only by tokens could not be deleted at all).
+func unbilledMultimodalMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodDelete
+}
+
 func (h *MultimodalHandler) dispatchAndTransform(c *gin.Context, upReq *router.UpstreamRequest, sessionID string, transform func(*router.UpstreamResponse) error, defaultContentType ...string) {
-	if upReq.Method != http.MethodGet && billing.GlobalEngine != nil && os.Getenv("GATEWAY_ALLOW_UNPRICED_MULTIMODAL") != "1" {
+	if !unbilledMultimodalMethod(upReq.Method) && billing.GlobalEngine != nil && os.Getenv("GATEWAY_ALLOW_UNPRICED_MULTIMODAL") != "1" {
 		price := billing.GlobalEngine.GetPriceWithGroup(upReq.Model, getKeyGroup(c))
 		if price == nil || price.FixedPrice <= 0 {
 			RespondOpenAIError(c, http.StatusUnprocessableEntity, "Configure a positive fixed_price for this multimodal model before use", "invalid_request_error", "pricing_not_configured")
 			return
 		}
 	}
-	if upReq.Method != http.MethodGet && !requireQuotaEstimate(c, upReq.Model, 0, 0, max(1, upReq.BillableUnits)) {
+	if !unbilledMultimodalMethod(upReq.Method) && !requireQuotaEstimate(c, upReq.Model, 0, 0, max(1, upReq.BillableUnits)) {
 		return
 	}
 	start := time.Now()
@@ -126,7 +136,7 @@ func (h *MultimodalHandler) dispatchAndTransform(c *gin.Context, upReq *router.U
 			Duration:      dur,
 			StatusCode:    resp.StatusCode,
 			BillableUnits: upReq.BillableUnits,
-			SkipBilling:   upReq.Method == http.MethodGet,
+			SkipBilling:   unbilledMultimodalMethod(upReq.Method),
 		})
 	} else {
 		// Name the status and the channel that returned it. A bare status code
