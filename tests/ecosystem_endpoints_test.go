@@ -71,6 +71,9 @@ func TestModerationsStubEndpoint(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
+	// Mirrors the data-plane auth middleware: every real request arrives with
+	// the key's config bound, and moderation now enforces the key allowlist.
+	engine.Use(unrestrictedTestModels)
 	engine.POST("/v1/moderations", handler.HandleModerations)
 
 	payload := `{"input": "Hello world, this is a test prompt."}`
