@@ -150,10 +150,14 @@ func (r *Repository) SaveVideoTask(ctx context.Context, task *VideoTask) error {
 	if err != nil {
 		return err
 	}
+	// Every key needs a durable status for list/retrieve. Only account-owned
+	// tasks participate in background polling and notifications.
+	nextAt := int64(-1)
 	if strings.HasPrefix(task.Owner, "user:") {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,status,next_at) VALUES(?,'queued',?)`, task.ID, time.Now().Unix()+15); err != nil {
-			return err
-		}
+		nextAt = time.Now().Unix() + 15
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO video_task_updates(task_id,status,next_at) VALUES(?,'queued',?)`, task.ID, nextAt); err != nil {
+		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return err
@@ -198,6 +202,12 @@ type VideoTaskSummary struct {
 // flips the official order=asc ordering. hasMore reports whether another row
 // exists after this page.
 func (r *Repository) ListVideoTasks(ctx context.Context, owner, after string, limit int, asc bool) ([]VideoTaskSummary, bool, error) {
+	return r.ListVideoTasksForModels(ctx, owner, after, limit, asc, nil)
+}
+
+// ListVideoTasksForModels applies model access before the page limit so the
+// cursor and hasMore describe visible records, not revoked history.
+func (r *Repository) ListVideoTasksForModels(ctx context.Context, owner, after string, limit int, asc bool, allowedModels []string) ([]VideoTaskSummary, bool, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -209,6 +219,9 @@ func (r *Repository) ListVideoTasks(ctx context.Context, owner, after string, li
 		FROM video_tasks v LEFT JOIN video_task_updates u ON u.task_id=v.id
 		WHERE v.owner = ?`
 	args := []any{owner}
+	modelFilter, modelArgs := videoModelScope(allowedModels)
+	query += modelFilter
+	args = append(args, modelArgs...)
 	if after != "" {
 		// Cursor pagination: keep rows strictly after the cursor in the chosen
 		// order. The cursor row is resolved within the owner's rows so a foreign

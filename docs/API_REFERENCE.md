@@ -239,7 +239,7 @@ curl -X POST http://localhost:8080/v1/audio/translations \
 ```
 
 ### 3.5 Video Generation (OpenAI Videos API)
-- **Routes**: `POST /v1/videos` (JSON or `multipart/form-data` with an `input_reference` file), `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content`, and `DELETE /v1/videos/:id`. The gateway forwards each call to the same path on the provider that created the video.
+- **Routes**: `POST /v1/videos` (JSON or `multipart/form-data` with an `input_reference` file), `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content`, and `DELETE /v1/videos/:id`. Create, retrieve, content and delete are sent to the compatible upstream; list is served from gateway-owned history. Configure an actual video-capable upstream and model alias first. The original OpenAI-hosted Sora Videos API was retired on September 24, 2026. Airoute implements the compatible protocol, not the retired hosted service.
 - **Video object**: `id` (gateway ID with the `video_` prefix), `object: "video"`, `status` (`queued`, `in_progress`, `completed`, `failed`), `progress` (0-100), `model`, `created_at` (Unix seconds), and `seconds`, `size`, `prompt` when supplied at creation.
 - **List**: `GET /v1/videos` accepts `after` (cursor, the last `id` of the previous page), `limit` (0-100, default 20), and `order` (`asc` or `desc`, default `desc`). It returns `{"object": "list", "data": [...], "first_id", "last_id", "has_more"}` for the calling key, filtered by current model access.
 - **Content**: `GET /v1/videos/:id/content` streams the asset. `variant` accepts `video` (default), `thumbnail`, or `spritesheet`; other values return HTTP 400 `invalid_variant`.
@@ -253,7 +253,7 @@ curl -X POST http://localhost:8080/v1/videos \
   -H "Authorization: Bearer sk-airoute-xxxx" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "sora-2",
+    "model": "your-configured-video-model",
     "prompt": "A drone shot flying over a futuristic city at sunset",
     "seconds": "8",
     "size": "1280x720"
