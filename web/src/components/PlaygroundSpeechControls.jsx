@@ -47,7 +47,7 @@ export default function PlaygroundSpeechControls({
       <button
         onClick={handleGenerateTTS}
         disabled={playLoading}
-        className="ui-btn w-full bg-cyan-600 text-white hover:bg-cyan-700 shadow-sm"
+        className="ui-btn-primary w-full"
       >
         {playLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
         <span>{playLoading ? (isZh ? '合成中...' : 'Synthesizing...') : (isZh ? '生成语音' : 'Synthesize Speech')}</span>

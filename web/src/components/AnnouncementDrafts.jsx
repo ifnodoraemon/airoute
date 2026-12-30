@@ -24,7 +24,7 @@ export default function AnnouncementDrafts({ lang, refreshKey, onEdit, onChanged
   }, [page, refreshKey, reload, fetcher]);
   return <div className="space-y-4">
     {error && <p role="alert" className="text-xs text-rose-600">{error}<button type="button" onClick={() => setReload(v => v + 1)} className="ml-3 underline cursor-pointer">{isZh ? '重试' : 'Retry'}</button></p>}
-    {!data && !error && <p role="status" className="text-xs text-[#656B75] py-10 text-center">{isZh ? '正在加载草稿…' : 'Loading drafts…'}</p>}
+    {!data && !error && <p role="status" className="text-xs text-secondary py-10 text-center">{isZh ? '正在加载草稿…' : 'Loading drafts…'}</p>}
     {data?.items.length === 0 && <p className="ui-card p-12 text-center text-sm text-secondary">{isZh ? '暂无公告草稿' : 'No drafts'}</p>}
     {data?.items.map(item => <article key={item.id} className="ui-card p-5">
       <h3 className="text-sm font-semibold text-primary">{item.title || (isZh ? '未命名公告' : 'Untitled announcement')}</h3>

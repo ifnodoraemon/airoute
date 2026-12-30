@@ -10,7 +10,7 @@ export default function NotificationEditorFields({ value, onChange, lang = 'zh',
         <div className="grid grid-cols-3 gap-2">
           {[['info', isZh ? '普通' : 'Info'], ['warning', isZh ? '重要' : 'Important'], ['critical', isZh ? '紧急' : 'Urgent']].map(([id, label]) => (
             <button key={id} type="button" aria-pressed={value.level === id} onClick={() => onChange({ ...value, level: id })}
-              className={`px-3 py-2 rounded-lg border text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer ${value.level === id ? 'border-[#355CFF] text-brand-active bg-brand-selected' : 'border-light text-secondary'}`}>
+              className={`px-3 py-2 rounded-lg border text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer ${value.level === id ? 'border-brand text-brand-active bg-brand-selected' : 'border-light text-secondary'}`}>
               {value.level === id && <Check className="w-3 h-3" />}{label}
             </button>
           ))}
