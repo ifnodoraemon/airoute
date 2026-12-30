@@ -141,16 +141,11 @@ func (r *KeyCreationRules) PlanCreate(claims *AdminClaims, req CreateAPIKeyReque
 		}
 		rec.GroupName = reqGroup
 
-		// Quotas are server-owned for self-service keys. The /admin/keys route is
-		// also reachable by regular accounts, so without this clamp a tenant could
-		// submit rpm=0 (which the storage layer treats as unlimited) and bypass
-		// the self-service quota policy.
-		rec.RPM, rec.TPM = clampSelfServiceQuotas(rec.RPM, rec.TPM)
-		if rec.Budget < 0 {
-			rec.Budget = 0
-		}
-		// The administrator revocation flag is not a tenant-settable field.
-		rec.AdminDisabled = false
+		// Quotas and policy are server-owned for self-service keys (see
+		// clampSelfServiceKeyFields): the /admin/keys route is also reachable by
+		// regular accounts, so without this a tenant could submit rpm=0 or a
+		// wider allowlist and bypass the self-service policy.
+		clampSelfServiceKeyFields(rec)
 	}
 
 	// The credential is a secret: a non-administrator never chooses it, and an
@@ -180,4 +175,16 @@ func (r *KeyCreationRules) PlanCreate(claims *AdminClaims, req CreateAPIKeyReque
 	}
 
 	return KeyCreationOutcome{Allowed: true, Record: rec}
+}
+
+// clampSelfServiceKeyFields applies the non-administrator key policy: quota
+// caps, no negative budget, no administrator revocation flag, and no
+// administrator-only policy fields (model allowlist, format validation).
+func clampSelfServiceKeyFields(rec *storage.APIKeyRecord) {
+	rec.RPM, rec.TPM = clampSelfServiceQuotas(rec.RPM, rec.TPM)
+	if rec.Budget < 0 {
+		rec.Budget = 0
+	}
+	rec.AdminDisabled = false
+	rec.AllowedModels, rec.FormatValidation = nil, ""
 }

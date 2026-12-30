@@ -28,6 +28,10 @@ func (h *Handler) HandleGeminiAction(c *gin.Context) {
 	if len(parts) > 1 {
 		action = parts[1]
 	}
+	if !validGeminiModelName(modelName) {
+		RespondGeminiError(c, http.StatusBadRequest, "Invalid model name", "INVALID_ARGUMENT")
+		return
+	}
 
 	isStream := strings.Contains(action, "streamGenerateContent") || c.Query("alt") == "sse"
 
@@ -211,4 +215,25 @@ func writeGeminiStreamError(w io.Writer, flusher http.Flusher, err error) {
 	errBytes, _ := json.Marshal(errChunk)
 	fmt.Fprintf(w, "data: %s\n\n", errBytes)
 	flusher.Flush()
+}
+
+// validGeminiModelName rejects model identifiers that could escape the
+// /models/ path prefix once joined into an upstream URL. Slashes are allowed
+// (aggregators expose names like "deepseek-ai/DeepSeek-V3"), but traversal
+// segments and URL-significant characters are not.
+func validGeminiModelName(name string) bool {
+	if name == "" || strings.HasPrefix(name, "/") || strings.ContainsAny(name, "?#\\") {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
 }

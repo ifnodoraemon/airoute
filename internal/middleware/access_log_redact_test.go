@@ -26,3 +26,19 @@ func TestSanitizeURLQueryRedactsMCPCredentials(t *testing.T) {
 		t.Fatalf("non-sensitive query parameters were rewritten: %s", got)
 	}
 }
+
+// Percent-encoded parameter names decode to the same credential name when the
+// handler reads the query, so the redactor must decode before comparing.
+func TestSanitizeURLQueryRedactsEncodedParamNames(t *testing.T) {
+	for _, raw := range []string{
+		"%6bey=sk-secret-value&model=gpt-4o",
+		"api%5Fkey=sk-secret-value&model=gpt-4o",
+		"access%5Ftoken=sk-secret-value&page=2",
+		"refresh_token=sk-secret-value&page=2",
+	} {
+		got := sanitizeURLQuery(raw)
+		if strings.Contains(got, "sk-secret-value") {
+			t.Errorf("encoded credential parameter leaked: %s", got)
+		}
+	}
+}

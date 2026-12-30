@@ -200,9 +200,9 @@ func resolveUpstreamFailureStatus(err error) (statusCode int, errType string, er
 // preserving the authentic underlying status code and failing channel.
 func respondUpstreamDispatchError(c *gin.Context, sessionID, modelName string, dur time.Duration, err error) {
 	statusCode, errType, errCode, channel := resolveUpstreamFailureStatus(err)
-	RecordTrace(c, modelName, channel, statusCode, err.Error(), "", dur)
-	recordFailedRequestWithError(c, sessionID, modelName, dur, statusCode, err)
 	safeErr := sanitizeErrorMessage(err)
+	RecordTrace(c, modelName, channel, statusCode, safeErr, "", dur)
+	recordFailedRequestWithError(c, sessionID, modelName, dur, statusCode, err)
 	RespondOpenAIError(c, statusCode, safeErr, errType, errCode)
 }
 

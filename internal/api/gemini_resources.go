@@ -49,7 +49,47 @@ func (h *Handler) HandleGeminiResource(c *gin.Context) {
 		h.handleGeminiInteraction(c, resource)
 		return
 	}
+	if c.Request.Method == http.MethodPost && resource.collection == "batches" && resource.id == "" {
+		// POST /v1beta/batches is an alternate batch-create ingress. Apply the
+		// same currency gate and prepaid batch bounds as
+		// models/*:batchGenerateContent; otherwise a small wallet could submit an
+		// arbitrarily large inline batch under only the admission hold.
+		if !h.reserveBatchedResource(c, resource) {
+			return
+		}
+	}
 	h.forwardGoogleResource(c, resource)
+}
+
+// reserveBatchedResource applies the batch pre-authorisation to the collection
+// POST ingress. It mirrors handleGeminiBatchAction: validate currency, bound the
+// inline request list and resize the hold; file-backed batches are rejected the
+// same way when a quota reservation is held.
+func (h *Handler) reserveBatchedResource(c *gin.Context, r *googleResource) bool {
+	if r.model == "" {
+		var payload struct {
+			Model string `json:"model"`
+		}
+		_ = json.Unmarshal(r.body, &payload)
+		r.model = strings.TrimPrefix(payload.Model, "models/")
+	}
+	if r.model == "" {
+		RespondGeminiError(c, http.StatusBadRequest, "Batch model is required", "INVALID_ARGUMENT")
+		return false
+	}
+	if !validateModelCurrency(c, r.model) {
+		return false
+	}
+	if !middleware.ValidateModelAllowed(c, r.model) {
+		RespondGeminiError(c, http.StatusForbidden, fmt.Sprintf("API key not allowed to access model '%s'", r.model), "PERMISSION_DENIED")
+		return false
+	}
+	body := r.body
+	if !reserveGoogleBatch(c, r.model, "batchGenerateContent", &body) {
+		return false
+	}
+	r.body = body
+	return true
 }
 
 func (h *Handler) parseGoogleResource(c *gin.Context) (*googleResource, error) {

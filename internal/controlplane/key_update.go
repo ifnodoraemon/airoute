@@ -96,8 +96,8 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 	if req.TenantID != nil && access.IsAdmin {
 		existing.TenantID = *req.TenantID
 	}
-	if req.AllowedModels != nil {
-		existing.AllowedModels = req.AllowedModels
+	if denial := applyKeyModelAllowlist(access, existing, req.AllowedModels); denial != nil {
+		return *denial
 	}
 	if req.RPM != nil {
 		existing.RPM = *req.RPM
@@ -134,14 +134,8 @@ func ApplyKeyUpdate(access KeyAccess, existing *storage.APIKeyRecord, req Update
 			existing.Status = status
 		}
 	}
-	if req.FormatValidation != nil {
-		// The field is read at request time (internal/config.ResolveValidationLevel),
-		// so an unknown level is a client error, not a value to store and forget.
-		level, err := normalizeFormatValidation(*req.FormatValidation)
-		if err != nil {
-			return KeyUpdateOutcome{Denial: KeyUpdateInvalidValue, Message: err.Error()}
-		}
-		existing.FormatValidation = level
+	if denial := applyKeyFormatValidation(access, existing, req.FormatValidation); denial != nil {
+		return *denial
 	}
 	if req.GroupName != nil {
 		targetGroup := normalizeKeyGroup(*req.GroupName)
@@ -173,5 +167,69 @@ func applyKeyBudget(access KeyAccess, existing *storage.APIKeyRecord, value *flo
 		existing.Budget = budget
 		existing.BudgetUnits = units
 	}
+	return nil
+}
+
+// modelListWithin reports whether requested is no wider than the existing
+// allowlist: every requested entry is already permitted by one of the existing
+// entries ("*", an exact name, or a "prefix/*" wildcard). An empty existing list
+// means "all models", so any narrowing is allowed.
+func modelListWithin(requested, existing []string) bool {
+	if len(existing) == 0 {
+		return true
+	}
+	// An empty list means "all models": clearing a restriction widens access.
+	if len(requested) == 0 {
+		return false
+	}
+	for _, m := range requested {
+		covered := false
+		for _, cur := range existing {
+			if cur == "*" || cur == m {
+				covered = true
+				break
+			}
+			if strings.HasSuffix(cur, "/*") && strings.HasPrefix(m, strings.TrimSuffix(cur, "*")) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
+// applyKeyModelAllowlist lets an administrator set any allowlist while a tenant
+// may only narrow (or keep) the existing one: the model allowlist is policy an
+// administrator owns, not a tenant-settable field.
+func applyKeyModelAllowlist(access KeyAccess, existing *storage.APIKeyRecord, requested []string) *KeyUpdateOutcome {
+	if requested == nil {
+		return nil
+	}
+	if !access.IsAdmin && !modelListWithin(requested, existing.AllowedModels) {
+		return &KeyUpdateOutcome{Denial: KeyUpdateDenied, Message: "仅管理员可扩大或清除密钥的授权模型范围"}
+	}
+	existing.AllowedModels = requested
+	return nil
+}
+
+// applyKeyFormatValidation validates and stores the format-validation level;
+// only an administrator may change it.
+func applyKeyFormatValidation(access KeyAccess, existing *storage.APIKeyRecord, value *string) *KeyUpdateOutcome {
+	if value == nil {
+		return nil
+	}
+	// The field is read at request time (internal/config.ResolveValidationLevel),
+	// so an unknown level is a client error, not a value to store and forget.
+	level, err := normalizeFormatValidation(*value)
+	if err != nil {
+		return &KeyUpdateOutcome{Denial: KeyUpdateInvalidValue, Message: err.Error()}
+	}
+	if !access.IsAdmin && level != existing.FormatValidation {
+		return &KeyUpdateOutcome{Denial: KeyUpdateDenied, Message: "仅管理员可调整密钥的格式校验级别"}
+	}
+	existing.FormatValidation = level
 	return nil
 }

@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/ifnodoraemon/airoute/internal/model"
@@ -112,6 +113,12 @@ func mergeChannelUpdate(existing *storage.ChannelRecord, patch *channelPatch) er
 		if _, err := netguard.ValidateURL(patch.BaseURL, netguard.ProbePolicyFromEnv()); err != nil {
 			return &ValidationError{Message: "渠道 base_url 未通过安全校验: " + err.Error()}
 		}
+		// Changing the destination invalidates the stored credential: sending the
+		// old provider key to a new origin would leak it. Match the probe path:
+		// require the operator to supply the new key in the same update.
+		if patch.APIKey == "" && existing.APIKey != "" && channelOrigin(existing.BaseURL) != channelOrigin(patch.BaseURL) {
+			return &ValidationError{Message: "服务地址已变更，请同时填写新地址的 API Key"}
+		}
 		existing.BaseURL = patch.BaseURL
 	}
 	if patch.APIKey != "" {
@@ -166,4 +173,15 @@ func mergeChannelRoutingAndLimits(existing *storage.ChannelRecord, patch *channe
 	if patch.QueueWaitSeconds != nil {
 		existing.QueueWaitSeconds = *patch.QueueWaitSeconds
 	}
+}
+
+// channelOrigin returns scheme://host[:port] lower-cased, so a path change on the
+// same host (e.g. /v1 -> /v2) still keeps the credential while a different host
+// or scheme requires re-entering it.
+func channelOrigin(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return strings.TrimRight(strings.TrimSpace(rawURL), "/")
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }

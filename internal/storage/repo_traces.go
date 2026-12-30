@@ -169,8 +169,18 @@ func redactSensitiveValues(payload string) string {
 	payload = SensitiveKeyPattern.ReplaceAllString(payload, `$1[REDACTED]`)
 	// 4. Schemes left over in free text (e.g. an upstream error message).
 	payload = credentialSchemePattern.ReplaceAllString(payload, `$1 [REDACTED]`)
+	// 5. Bare provider token shapes echoed by upstream errors ("Incorrect API key
+	//    provided: sk-...", "API key not valid: AIza..."): these carry no label
+	//    for the rules above to key on, so match the prefixes themselves.
+	payload = providerTokenPattern.ReplaceAllString(payload, "[REDACTED]")
 	return payload
 }
+
+// providerTokenPattern matches bare provider credentials with recognizable
+// prefixes (OpenAI/Anthropic sk-, Groq gsk_, xAI xai-, HuggingFace hf_, Google
+// AIza). Mirrors the API layer's error scrubber; kept here so every trace field
+// shares one scrubber.
+var providerTokenPattern = regexp.MustCompile(`\b(sk-[A-Za-z0-9_\-]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_\-]{20,})`)
 
 // sensitiveFieldNames lists the credential-bearing field names used by the
 // gateway's own JSON bodies, query strings and proxy headers.

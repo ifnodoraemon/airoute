@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"testing"
+
+	"github.com/ifnodoraemon/airoute/internal/storage"
 )
 
 // ApplyKeyUpdate must enforce the same quota policy as key creation.
@@ -89,4 +91,56 @@ func TestApplyKeyUpdateClampsSelfServiceQuotas(t *testing.T) {
 			t.Errorf("admin quotas were clamped to %d/%d", big.Record.RPM, big.Record.TPM)
 		}
 	})
+}
+
+// A tenant owning a key cannot widen the administrator's model allowlist or
+// loosen its format validation; an administrator keeps full control.
+func TestKeyOwnerCannotWidenPolicyFields(t *testing.T) {
+	user := KeyAccess{Allowed: true, User: aliceWithGroup("default")}
+	admin := KeyAccess{Allowed: true, IsAdmin: true}
+	key := existingKey() // AllowedModels ["gpt-x"]
+	key.FormatValidation = "strict"
+
+	if got := ApplyKeyUpdate(user, key, UpdateAPIKeyRequest{AllowedModels: []string{"*"}}); got.Allowed {
+		t.Fatal("tenant could replace the allowlist with *")
+	}
+	if got := ApplyKeyUpdate(user, existingKey(), UpdateAPIKeyRequest{AllowedModels: []string{}}); got.Allowed {
+		t.Fatal("tenant could clear the allowlist")
+	}
+	narrowed := existingKey()
+	narrowed.AllowedModels = []string{"team-a/*"}
+	got := ApplyKeyUpdate(user, narrowed, UpdateAPIKeyRequest{AllowedModels: []string{"team-a/one"}})
+	if !got.Allowed || len(got.Record.AllowedModels) != 1 || got.Record.AllowedModels[0] != "team-a/one" {
+		t.Fatalf("a narrowing update should be allowed: %+v", got)
+	}
+	strict := existingKey()
+	strict.FormatValidation = "strict"
+	if got := ApplyKeyUpdate(user, strict, UpdateAPIKeyRequest{FormatValidation: strPtr("off")}); got.Allowed {
+		t.Fatal("tenant could disable format validation")
+	}
+	if got := ApplyKeyUpdate(user, strict, UpdateAPIKeyRequest{FormatValidation: strPtr("strict")}); !got.Allowed {
+		t.Fatalf("unchanged format validation should be allowed: %+v", got)
+	}
+	if got := ApplyKeyUpdate(admin, strict, UpdateAPIKeyRequest{AllowedModels: []string{"*"}, FormatValidation: strPtr("off")}); !got.Allowed || got.Record.FormatValidation != "off" {
+		t.Fatalf("admin update should apply: %+v", got)
+	}
+}
+
+func TestKeyCreationDropsPolicyFieldsForTenants(t *testing.T) {
+	lookup := &fakeKeyOwnerLookup{users: map[string]*storage.UserRecord{
+		"alice": aliceWithGroup("default"),
+		"admin": owner(2, "admin"),
+	}}
+	rules := NewKeyCreationRules(lookup)
+	got := rules.PlanCreate(&AdminClaims{Username: "alice", Role: "user"}, CreateAPIKeyRequest{AllowedModels: []string{"*"}, FormatValidation: "off"})
+	if !got.Allowed {
+		t.Fatalf("refused: %v", got.Denial)
+	}
+	if len(got.Record.AllowedModels) != 0 || got.Record.FormatValidation != "" {
+		t.Fatalf("tenant policy fields should be dropped: %+v", got.Record)
+	}
+	adminGot := rules.PlanCreate(&AdminClaims{Username: "admin", Role: "admin"}, CreateAPIKeyRequest{AllowedModels: []string{"gpt-x"}, FormatValidation: "strict"})
+	if len(adminGot.Record.AllowedModels) != 1 || adminGot.Record.FormatValidation != "strict" {
+		t.Fatalf("admin policy fields should apply: %+v", adminGot.Record)
+	}
 }

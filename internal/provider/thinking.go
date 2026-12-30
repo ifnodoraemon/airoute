@@ -29,17 +29,7 @@ func PrepareThinkingRequest(req *model.ChatCompletionRequest, channel *model.Cha
 		return req, nil
 	}
 	profile, source := model.ResolveThinkingProfile(channel, req.Model)
-	// A native SDK thinking request (translated Messages thinking/effort) is a
-	// direct client instruction, not a console claim about model facts. When the
-	// model's capability is unknown (not declared and no catalog rule), encode it
-	// with the channel protocol's generic parameter dialect instead of refusing
-	// the request: the upstream decides whether it understands reasoning_effort.
-	// Capabilities confirmed unsupported or reasoning-only stay enforced.
-	if translated && req.ThinkingIntent != nil && unknownThinkingProfile(profile) {
-		kind := model.ChatProviderType(channel, req)
-		profile = model.ThinkingTransportProfile(model.ThinkingParameterProfile(kind, req.Model))
-		source = "protocol"
-	}
+	profile, source = translatedUnknownProfile(req, channel, translated, profile, source)
 	if !model.ThinkingProfileCompatible(model.ChatProviderType(channel, req), profile) {
 		return nil, &UnsupportedTranslationError{Reason: "thinking profile is incompatible with channel protocol"}
 	}
@@ -170,4 +160,17 @@ func copyThinkingRequest(req *model.ChatCompletionRequest, channel *model.Channe
 // reasoning-only profiles are not unknown and keep their restrictions.
 func unknownThinkingProfile(p model.ThinkingProfile) bool {
 	return p.ID == "" || p.ID == "unknown" || p.Wire == "unknown"
+}
+
+// translatedUnknownProfile encodes a translated native-SDK thinking request for
+// a model whose capability is unknown with the channel protocol's generic
+// parameter dialect instead of refusing it: thinking/effort from the SDK is a
+// direct client instruction, and the upstream decides whether it understands
+// reasoning_effort. Confirmed-unsupported or restricted profiles are untouched.
+func translatedUnknownProfile(req *model.ChatCompletionRequest, channel *model.ChannelConfig, translated bool, profile model.ThinkingProfile, source string) (model.ThinkingProfile, string) {
+	if !translated || req.ThinkingIntent == nil || !unknownThinkingProfile(profile) {
+		return profile, source
+	}
+	kind := model.ChatProviderType(channel, req)
+	return model.ThinkingTransportProfile(model.ThinkingParameterProfile(kind, req.Model)), "protocol"
 }

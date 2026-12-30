@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -165,6 +166,19 @@ func GetTraceIDFromContext(ctx context.Context) string {
 	return telemetry.TraceIDFromContext(ctx)
 }
 
+// sensitiveQueryParams are the query parameter names (compared lower-case, after
+// percent-decoding) whose values must never reach the access log. sessionId is
+// a credential of the MCP SSE transport: the POST URL carries it on every
+// message, so an unredacted access log let any log reader take over another
+// caller's session. api_key is the snake_case spelling of the same credential;
+// access_token/refresh_token are OAuth credentials.
+var sensitiveQueryParams = map[string]bool{
+	"key": true, "apikey": true, "api_key": true, "token": true,
+	"access_token": true, "refresh_token": true,
+	"secret": true, "password": true, "sessionid": true, "session_id": true,
+	"code": true, "state": true,
+}
+
 func sanitizeURLQuery(raw string) string {
 	if raw == "" {
 		return ""
@@ -172,17 +186,18 @@ func sanitizeURLQuery(raw string) string {
 	parts := strings.Split(raw, "&")
 	for i, p := range parts {
 		kv := strings.SplitN(p, "=", 2)
-		if len(kv) == 2 {
-			k := strings.ToLower(kv[0])
-			// sessionId is a credential of the MCP SSE transport: the POST URL
-			// carries it on every message, so an unredacted access log let any
-			// log reader take over another caller's session. api_key is the
-			// snake_case spelling of the same credential.
-			if k == "key" || k == "apikey" || k == "api_key" || k == "token" ||
-				k == "secret" || k == "password" || k == "sessionid" || k == "session_id" ||
-				k == "code" || k == "state" {
-				parts[i] = kv[0] + "=[REDACTED]"
-			}
+		if len(kv) != 2 {
+			continue
+		}
+		// Decode the key before comparing: net/url decodes "%6bey" to "key" when
+		// the handler reads it, so a raw compare would log the credential while
+		// the request authenticates with it.
+		k, err := url.QueryUnescape(kv[0])
+		if err != nil {
+			k = kv[0]
+		}
+		if sensitiveQueryParams[strings.ToLower(strings.TrimSpace(k))] {
+			parts[i] = kv[0] + "=[REDACTED]"
 		}
 	}
 	return strings.Join(parts, "&")

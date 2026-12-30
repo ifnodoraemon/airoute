@@ -46,6 +46,10 @@ func (h *Handler) HandleGeminiModels(c *gin.Context) {
 
 func (h *Handler) HandleGeminiModelDetail(c *gin.Context) {
 	name := strings.TrimPrefix(strings.TrimPrefix(c.Param("modelAction"), "/"), "models/")
+	if !validGeminiModelName(name) {
+		RespondGeminiError(c, http.StatusBadRequest, "Invalid model name", "INVALID_ARGUMENT")
+		return
+	}
 	if !middleware.ValidateModelAllowed(c, name) {
 		RespondGeminiError(c, 403, fmt.Sprintf("API key not allowed to access model '%s'", name), "PERMISSION_DENIED")
 		return
