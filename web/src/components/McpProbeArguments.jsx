@@ -44,7 +44,7 @@ export default function McpProbeArguments({
           <button
             type="button"
             onClick={() => handleSelectTool('sequentialthinking')}
-            className="text-xs text-sky-600 dark:text-sky-400 hover:underline"
+            className="text-xs text-brand-active hover:underline"
           >
             {isZh ? '深度推理' : 'Thinking'}
           </button>
@@ -54,7 +54,7 @@ export default function McpProbeArguments({
         rows="3"
         value={probeToolArgs}
         onChange={(e) => setProbeToolArgs(e.target.value)}
-        className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-light bg-[#111214] text-gray-100"
+        className="w-full px-3 py-2 font-mono text-xs rounded-lg border border-light bg-code-bg text-gray-100"
       />
     </div>
   );

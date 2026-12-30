@@ -69,10 +69,19 @@ export default function useUrlFilters(prefix, defaults) {
     write(filters);
   }, [filters, write]);
 
-  // Back/forward navigation should restore whatever the URL says.
+  // Back/forward navigation should restore whatever the URL says. Only produce a
+  // new state object when a value actually changed: a hash-only navigation (for
+  // example switching console tabs) fires `hashchange` while every `prefix.*`
+  // query parameter stays the same. Returning a fresh object there re-rendered
+  // every filter consumer and cancelled pending debounced loads — the logs view
+  // lost its first fetch whenever the tab was opened by URL.
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const onPop = () => setFiltersState(read());
+    const onPop = () => setFiltersState((prev) => {
+      const next = read();
+      const unchanged = Object.keys(next).every((key) => next[key] === prev[key]);
+      return unchanged ? prev : next;
+    });
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onPop);
     return () => {

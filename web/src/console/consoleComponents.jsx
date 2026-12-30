@@ -72,7 +72,7 @@ export function ViewLoader({ lang = 'zh' }) {
   const t = translations[lang] || translations.zh;
   return (
     <div className="flex flex-col items-center justify-center p-16 text-secondary">
-      <div className="w-7 h-7 border-2 border-[#355CFF] border-t-transparent rounded-full animate-spin mb-3"></div>
+      <div className="w-7 h-7 border-2 border-brand border-t-transparent rounded-full animate-spin mb-3"></div>
       <span className="text-xs font-medium tracking-wide">{t.loadingModule}</span>
     </div>
   );

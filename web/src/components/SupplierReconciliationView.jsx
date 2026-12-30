@@ -27,7 +27,7 @@ function ReportHeader({ state, isZh }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <button type="button" className="ui-btn-secondary ui-btn-sm"
+        <button type="button" className="ui-btn-secondary"
           disabled={state.loading || !state.suppliers.some((s) => s.models?.length)}
           onClick={state.handleExportCosts}>
           {isZh ? '导出成本明细' : 'Export costs'}
@@ -36,7 +36,7 @@ function ReportHeader({ state, isZh }) {
           type="button"
           onClick={state.fetchReconciliation}
           disabled={state.loading}
-          className="ui-btn-secondary ui-btn-sm"
+          className="ui-btn-secondary"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-secondary ${state.loading ? 'animate-spin' : ''}`} />
           <span>{isZh ? '刷新对账' : 'Refresh'}</span>
@@ -45,7 +45,7 @@ function ReportHeader({ state, isZh }) {
           type="button"
           onClick={state.handleExportCSV}
           disabled={!state.report || state.suppliers.length === 0}
-          className="ui-btn-primary ui-btn-sm"
+          className="ui-btn-primary"
         >
           <Download className="w-3.5 h-3.5" />
           <span>{isZh ? '导出对账单' : 'Export Statement'}</span>

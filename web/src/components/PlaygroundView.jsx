@@ -110,6 +110,10 @@ export default function PlaygroundView({
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
+      <div>
+        <h1 className="ui-page-title">{isZh ? '调试演练' : 'Playground'}</h1>
+        <p className="ui-page-subtitle">{isZh ? '多模态请求调试、流式输出与双模型对比' : 'Multimodal request testing, streaming output and model arena'}</p>
+      </div>
       <PlaygroundModalityBar
         isZh={isZh} playModality={catalog.playModality} playMode={catalog.playMode}
         setPlayModality={catalog.setPlayModality} setPlayMode={catalog.setPlayMode}
@@ -144,21 +148,23 @@ export default function PlaygroundView({
 
 function PlaygroundKeySelect({ contextKeys, isZh, onCreateKey, playLoading, selectedKeyId, setSelectedKeyId }) {
   return (
-    <div className="ui-card space-y-2 p-4">
-      <label className="text-xs font-medium text-primary flex items-center gap-1.5 mb-1" htmlFor="playground-key">
+    <div className="ui-card flex flex-col md:flex-row md:items-center gap-2.5 p-3.5">
+      <label className="text-xs font-medium text-primary flex items-center gap-1.5 shrink-0" htmlFor="playground-key">
         <Key className="w-3.5 h-3.5 text-brand-active" />
         {isZh ? 'API 访问密钥' : 'API Key'}
       </label>
       <select id="playground-key" value={selectedKeyId} onChange={e => setSelectedKeyId(e.target.value)}
-        disabled={!contextKeys.length || playLoading} className="ui-field font-mono max-w-xl"
+        disabled={!contextKeys.length || playLoading} className="ui-field ui-field-sm font-mono md:max-w-sm"
         aria-label={isZh ? '选择 API 访问密钥' : 'Select API key'}>
         {!contextKeys.length && <option value="">{isZh ? '暂无可用密钥' : 'No active keys'}</option>}
         {contextKeys.map(k => <option key={k.id} value={String(k.id)}>{k.tenant_id ? `${k.tenant_id} - ` : ''}{keyDisplayRef(k)}</option>)}
       </select>
-      <p className="ui-meta">{selectedKeyId
-        ? (isZh ? '权限、额度和计费组跟随所选密钥。' : 'Uses the selected key’s model access, quota and billing group.')
-        : (isZh ? '创建访问密钥后即可开始调试。' : 'Create an API key to start testing.')}</p>
-      {!selectedKeyId && onCreateKey && <button type="button" className="ui-btn-secondary" onClick={onCreateKey}>{isZh ? '创建访问密钥' : 'Create API key'}</button>}
+      <p className="ui-meta md:ml-auto">
+        {selectedKeyId
+          ? (isZh ? '权限、额度和计费组跟随所选密钥' : 'Access, quota and billing follow the selected key')
+          : (isZh ? '创建访问密钥后即可开始调试' : 'Create an API key to start testing')}
+      </p>
+      {!selectedKeyId && onCreateKey && <button type="button" className="ui-btn-secondary ui-btn-sm shrink-0" onClick={onCreateKey}>{isZh ? '创建访问密钥' : 'Create API key'}</button>}
     </div>
   );
 }

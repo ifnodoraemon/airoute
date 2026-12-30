@@ -17,7 +17,7 @@ function PasswordToggleInput({ value, onChange, placeholder, autoComplete, visib
       <button
         type="button"
         onClick={onToggle}
-        className="absolute right-3 top-2.5 text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] cursor-pointer"
+        className="absolute right-3 top-2.5 text-secondary hover:text-primary dark:text-secondary/60 dark:hover:text-primary cursor-pointer"
       >
         {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>

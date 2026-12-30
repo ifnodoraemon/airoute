@@ -37,19 +37,19 @@ function ChannelProtocolsCell({ protocols, isZh }) {
 function ChannelModelsCell({ models }) {
   return (
     <td className="ui-td hidden md:table-cell">
-      <div className="flex flex-wrap gap-1 max-w-xs">
+      <div className="flex flex-wrap items-center gap-1 max-w-[170px]">
         {!models || models.length === 0 ? (
           <span className="text-xs text-secondary">-</span>
         ) : (
-          models.slice(0, 2).map((m) => (
-            <span key={m} className="px-1.5 py-0.5 rounded text-xs font-mono text-secondary bg-subtle border border-light/60">
+          models.slice(0, 1).map((m) => (
+            <span key={m} className="px-1.5 py-0.5 rounded text-xs font-mono text-secondary bg-subtle border border-light/60 truncate max-w-[150px]">
               {m}
             </span>
           ))
         )}
-        {models && models.length > 2 && (
-          <span className="px-1.5 py-0.5 rounded text-xs font-mono text-secondary" title={models.slice(2).join(', ')}>
-            +{models.length - 2}
+        {models && models.length > 1 && (
+          <span className="px-1.5 py-0.5 rounded text-xs font-mono text-secondary" title={models.slice(1).join(', ')}>
+            +{models.length - 1}
           </span>
         )}
       </div>
@@ -77,8 +77,8 @@ function ChannelLatencyCell({ probe, isZh }) {
 
 function ChannelRowActions({ ch, handleDeleteChannel, handleEditChannel, handleTestChannel, isZh, testingId }) {
   return (
-    <td className="ui-td text-right">
-      <div className="flex items-center justify-end gap-1.5">
+    <td className="ui-td text-right whitespace-nowrap">
+      <div className="flex items-center justify-end gap-1">
         <button
           onClick={() => handleTestChannel(ch)}
           disabled={testingId === ch.id}
@@ -100,12 +100,12 @@ function ChannelRowActions({ ch, handleDeleteChannel, handleEditChannel, handleT
         </button>
         <button
           onClick={() => handleDeleteChannel(ch.id)}
-          className="text-xs px-2 py-1 text-secondary hover:text-rose-600 dark:hover:text-rose-400 transition font-medium cursor-pointer"
+          className="ui-icon-btn hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
           title={isZh ? '删除' : 'Delete'}
           aria-label={isZh ? '删除' : 'Delete'}
         >
-          <Trash2 className="w-3.5 h-3.5 sm:hidden" />
-          <span className="hidden sm:inline">{isZh ? '删除' : 'Delete'}</span>
+          <Trash2 className="w-3.5 h-3.5" />
+          <span className="sr-only">{isZh ? '删除' : 'Delete'}</span>
         </button>
       </div>
     </td>
@@ -121,13 +121,12 @@ function buildHealthDetail(ch, probe, isZh) {
   ].join(' · ');
 }
 
-function ChannelPrimaryCells({ ch, copyToClipboard, isVisible, isZh, onNavigateToProcurement }) {
+function ChannelPrimaryCells({ ch, copyToClipboard, isVisible, isZh }) {
   return (
     <>
       {isVisible('name') && (
         <td className="ui-td min-w-[120px] font-medium text-primary">
-          <span className="block max-w-[200px] truncate text-xs font-medium text-primary" title={ch.name}>{ch.name}</span>
-          {onNavigateToProcurement && <button type="button" className="mt-1 text-[11px] text-brand-active hover:underline cursor-pointer" onClick={() => onNavigateToProcurement(ch.name)}>{isZh ? '模型采购报价' : 'Model purchase quotes'}</button>}
+          <span className="block max-w-[170px] truncate text-xs font-medium text-primary" title={ch.name}>{ch.name}</span>
         </td>
       )}
       {isVisible('type') && (
@@ -138,7 +137,7 @@ function ChannelPrimaryCells({ ch, copyToClipboard, isVisible, isZh, onNavigateT
       {isVisible('base_url') && (
         <td className="ui-td hidden lg:table-cell max-w-xs font-mono text-xs text-secondary">
           <div className="flex items-center space-x-1.5">
-            <span className="truncate max-w-[220px]">{ch.base_url}</span>
+            <span className="truncate max-w-[170px]">{ch.base_url}</span>
             <button onClick={() => copyToClipboard(ch.base_url)} className="text-secondary hover:text-brand-active transition p-0.5 cursor-pointer" title={isZh ? '复制 Base URL' : 'Copy Base URL'}>
               <Copy className="w-3 h-3" />
             </button>
@@ -151,7 +150,7 @@ function ChannelPrimaryCells({ ch, copyToClipboard, isVisible, isZh, onNavigateT
 
 export function ChannelTableRow({
   ch, HEALTH_META, channelLatencies, copyToClipboard, getChannelHealth, handleDeleteChannel,
-  handleEditChannel, handleTestChannel, isVisible, isZh, onNavigateToProcurement,
+  handleEditChannel, handleTestChannel, isVisible, isZh,
   selectedChannelIds, setSelectedChannelIds, testingId, toggleSingleStatus,
 }) {
   const probe = channelLatencies[ch.id];
@@ -165,7 +164,7 @@ export function ChannelTableRow({
       <td className="ui-td w-10 px-2 text-center sm:px-4">
         <input type="checkbox" className="rounded border-light text-brand-active focus:ring-brand/30 cursor-pointer" checked={selectedChannelIds.includes(ch.id)} onChange={toggleRow} />
       </td>
-      <ChannelPrimaryCells {...{ ch, copyToClipboard, isVisible, isZh, onNavigateToProcurement }} />
+      <ChannelPrimaryCells {...{ ch, copyToClipboard, isVisible, isZh }} />
       {isVisible('protocols') && <ChannelProtocolsCell protocols={ch.protocols} isZh={isZh} />}
       {isVisible('models') && <ChannelModelsCell models={ch.models} />}
       {isVisible('priority') && <td className="ui-td hidden sm:table-cell font-mono text-xs tabular-nums text-secondary">{ch.priority}</td>}

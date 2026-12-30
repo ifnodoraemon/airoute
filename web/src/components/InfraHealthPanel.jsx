@@ -26,19 +26,17 @@ export default function InfraHealthPanel({ adminFetch, showToast, lang = 'zh' })
   const { components, loading, error, lastUpdated, load } = useInfraHealth(adminFetch, showToast);
 
   const degraded = components.filter((c) => c.status === 'degraded').length;
-  const cardClass = 'rounded-xl border border-light bg-surface p-4';
+  const cardClass = 'ui-card p-4';
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-primary">{copy.infraTitle}</h2>
-          <p className="text-[11px] text-secondary">
-            {copy.infraDescription}
-          </p>
+          <h1 className="ui-page-title">{copy.infraTitle}</h1>
+          <p className="ui-page-subtitle">{copy.infraDescription}</p>
         </div>
-        <button type="button" onClick={load} disabled={loading} className="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-light text-xs text-secondary disabled:opacity-50">
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <button type="button" onClick={load} disabled={loading} className="ui-btn-secondary shrink-0">
+          <RefreshCw className={`w-3.5 h-3.5 text-secondary ${loading ? 'animate-spin' : ''}`} />
           <span>{copy.refresh}</span>
         </button>
       </div>

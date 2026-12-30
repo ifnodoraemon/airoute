@@ -1,4 +1,4 @@
-import { CreditCard, RefreshCw, ArrowRight } from 'lucide-react';
+import { CreditCard, RefreshCw, ArrowRight, Info } from 'lucide-react';
 
 function RechargeAmountPicker({ walletData, rechargeAmount, setRechargeAmount, customAmount, setCustomAmount, isZh }) {
   return (
@@ -48,14 +48,16 @@ function RechargeChannelCard({ stripeEnabled, isZh }) {
     <div className="space-y-3 pt-2">
       <label className="block text-xs font-semibold text-primary">{isZh ? '支付通道' : 'Payment Gateway'}</label>
       <div className="max-w-md">
-        <div className="p-4 rounded-xl border border-brand bg-brand-selected/70 ring-1 ring-brand/30 flex items-start space-x-3">
-          <div className="w-8 h-8 rounded-lg bg-brand-selected text-brand-active flex items-center justify-center shrink-0">
+        <div className={`p-4 rounded-xl border flex items-start space-x-3 ${stripeEnabled ? 'border-brand bg-brand-selected/70 ring-1 ring-brand/30' : 'border-light bg-subtle/60'}`}>
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${stripeEnabled ? 'bg-brand-selected text-brand-active' : 'bg-surface text-secondary'}`}>
             <CreditCard className="w-4 h-4" />
           </div>
           <div>
             <div className="font-semibold text-xs text-primary flex items-center space-x-2">
               <span>{isZh ? 'Stripe 信用卡支付' : 'Stripe Cards & Global Pay'}</span>
-              <span className="text-xs px-2 py-0.5 bg-brand-selected text-brand-active rounded-md font-medium whitespace-nowrap">{isZh ? '官方渠道' : 'Official'}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${stripeEnabled ? 'bg-brand-selected text-brand-active' : 'bg-surface text-secondary border border-light'}`}>
+                {isZh ? '官方渠道' : 'Official'}
+              </span>
             </div>
             <div className="ui-meta mt-1">
               {stripeEnabled
@@ -72,26 +74,30 @@ function RechargeChannelCard({ stripeEnabled, isZh }) {
 export default function WalletOverviewRecharge({
   walletData, rechargeAmount, setRechargeAmount, customAmount, setCustomAmount, handleRecharge, recharging, isZh,
 }) {
+  const enabled = Boolean(walletData.stripe_enabled);
   return (
-    <div className="ui-card p-6 space-y-5">
-      <div className="flex items-center justify-between border-b border-light pb-4">
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-lg bg-brand-selected border border-brand/25 flex items-center justify-center text-brand-active">
-            <CreditCard className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-sm text-primary">{isZh ? '钱包余额在线充值' : 'Online Balance Top-up'}</h3>
-            <p className="ui-meta">{isZh ? '选择预设面额或输入自定义金额在线充值' : 'Select a preset amount or enter a custom amount'}</p>
-          </div>
+    <div className="ui-card p-5 space-y-4">
+      <div className="flex items-center space-x-3">
+        <div className="w-9 h-9 rounded-lg bg-brand-selected border border-brand/25 flex items-center justify-center text-brand-active shrink-0">
+          <CreditCard className="w-4 h-4" />
+        </div>
+        <div>
+          <h3 className="font-semibold text-sm text-primary">{isZh ? '钱包余额在线充值' : 'Online Balance Top-up'}</h3>
+          <p className="ui-meta">{enabled ? (isZh ? '选择预设面额或输入自定义金额在线充值' : 'Select a preset amount or enter a custom amount') : (isZh ? '在线充值通道暂未开启' : 'Online top-up is not enabled')}</p>
         </div>
       </div>
       <RechargeAmountPicker {...{ walletData, rechargeAmount, setRechargeAmount, customAmount, setCustomAmount, isZh }} />
-      <RechargeChannelCard stripeEnabled={walletData.stripe_enabled} isZh={isZh} />
-      <div className="pt-2">
+      {enabled ? <RechargeChannelCard stripeEnabled={enabled} isZh={isZh} /> : (
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+          <Info className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{isZh ? '在线支付尚未开通，请使用上方兑换码充值或联系管理员开通 Stripe 支付。' : 'Online payment is unavailable. Redeem a gift card above or contact an administrator to enable Stripe.'}</span>
+        </div>
+      )}
+      <div className="pt-1">
         <button
           type="button"
           onClick={handleRecharge}
-          disabled={recharging || !walletData.stripe_enabled}
+          disabled={recharging || !enabled}
           className="ui-btn-primary"
         >
           {recharging ? (

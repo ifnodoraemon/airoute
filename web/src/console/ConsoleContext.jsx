@@ -16,7 +16,8 @@ const CHROME_KEYS = [
   'notificationCounts', 'resetWorkspaceState', 'restoringSession', 'setAccountModalTab',
   'setAuthTab', 'setCurrentTab', 'setEditingAnnouncementId', 'setMobileMenuOpen',
   'setNotificationKind', 'setShowAccountModal', 'setShowAnnouncementModal',
-  'setShowCommandPalette', 'setShowLoginModal', 'setViewMode', 'showLoginModal', 'showToast',
+  'setShowAiCopilot', 'setShowCommandPalette', 'setShowLoginModal', 'setViewMode',
+  'showAiCopilot', 'showLoginModal', 'showToast',
   'signIn', 'toast',
 ];
 

@@ -19,7 +19,7 @@ function AnnouncementCard({ item, lang, onRead, busy, isAdmin, onEdit, onAnnounc
         {!item.read_at && <span className="text-brand-active font-medium">{isZh ? '未读' : 'Unread'}</span>}
       </div>
       <h3 className="text-base font-semibold text-primary break-words">
-        <button type="button" onClick={toggle} aria-expanded={expanded} className="text-left hover:text-[#355CFF] cursor-pointer">{item.title}</button>
+        <button type="button" onClick={toggle} aria-expanded={expanded} className="text-left hover:text-brand-active cursor-pointer">{item.title}</button>
       </h3>
       <p className={`text-sm leading-7 text-secondary mt-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${expanded ? '' : 'line-clamp-3'}`}>{item.content}</p>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -28,7 +28,7 @@ function AnnouncementCard({ item, lang, onRead, busy, isAdmin, onEdit, onAnnounc
           {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
         {item.read_at ? <span className="text-[11px] text-secondary inline-flex items-center gap-1"><Check className="w-3 h-3" />{isZh ? '已读' : 'Read'}</span>
-          : <button type="button" disabled={busy} onClick={() => onRead(item)} className="text-xs text-secondary hover:text-[#355CFF] disabled:opacity-40 cursor-pointer">{isZh ? '标为已读' : 'Mark as read'}</button>}
+          : <button type="button" disabled={busy} onClick={() => onRead(item)} className="text-xs text-secondary hover:text-brand-active disabled:opacity-40 cursor-pointer">{isZh ? '标为已读' : 'Mark as read'}</button>}
       </div>
       {isAdmin && <AnnouncementActions id={item.announcement_id} onEdit={onEdit} onChanged={onAnnouncementChanged} lang={lang} fetcher={fetcher} />}
     </article>
@@ -43,7 +43,7 @@ export default function AnnouncementTimeline({ items, lang, onRead, busy, isAdmi
         const previousDate = index > 0 ? notificationDate(items[index - 1].created_at, lang, true) : '';
         return (
           <li key={item.id} className="relative pl-7 sm:pl-10">
-            <span aria-hidden="true" className="absolute left-[7px] top-6 bottom-[-24px] w-px bg-[#E4E6E9] dark:bg-[#2C3038]" />
+            <span aria-hidden="true" className="absolute left-[7px] top-6 bottom-[-24px] w-px bg-light" />
             <span aria-hidden="true" className={`absolute left-0 top-1 w-4 h-4 rounded-full border-4 border-page ${item.read_at ? 'bg-slate-400' : 'bg-brand'}`} />
             {date !== previousDate && <time dateTime={item.created_at} className="block text-xs font-medium text-secondary mb-3">{date}</time>}
             {date === previousDate && <div className="mb-3 flex items-center gap-1.5 text-[11px] text-secondary"><Megaphone className="w-3 h-3" /><time dateTime={item.created_at}>{notificationDate(item.created_at, lang)}</time></div>}

@@ -43,14 +43,13 @@ function AlertRow({ item, zh, busy, submit }) {
   );
 }
 
-export default function DashboardAlerts({ isZh: zh }) {
+function useAlerts(zh) {
   const [pending, setPending] = useState(false);
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
-
   useEffect(() => {
     let live = true;
     let timer;
@@ -67,43 +66,51 @@ export default function DashboardAlerts({ isZh: zh }) {
     load();
     return () => { live = false; clearTimeout(timer); };
   }, [offset, pending, refresh]);
-
-  function navigate(next, filter = pending) {
-    setPage(null);
-    setOffset(next);
-    setPending(filter);
-    setRefresh(value => value + 1);
-  }
-
-  async function submit(path) {
-    setBusy(true);
-    setError('');
+  const navigate = (next, filter = pending) => {
+    setPage(null); setOffset(next); setPending(filter); setRefresh(v => v + 1);
+  };
+  const submit = async (path) => {
+    setBusy(true); setError('');
     try {
       await apiJSON(base + path, { method: 'POST' });
       navigate(0);
     } catch {
       setError(zh ? '操作失败，请刷新后重试' : 'Action failed. Refresh and retry.');
-    } finally {
-      setBusy(false);
-    }
-  }
+    } finally { setBusy(false); }
+  };
+  return { pending, offset, page, busy, error, navigate, submit };
+}
 
+export default function DashboardAlerts({ isZh: zh }) {
+  const alerts = useAlerts(zh);
+  const { pending, offset, page, busy, error, navigate, submit } = alerts;
   return (
-    <section className="ui-card p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="ui-section-title mr-auto">{zh ? '运维告警中心' : 'Operations alerts'}</h3>
-        <label className="flex items-center gap-2 text-secondary">
-          <input type="checkbox" checked={pending} onChange={() => navigate(0, !pending)} />
-          {zh ? '仅待确认' : 'Pending only'}
-        </label>
-        <button type="button" className={button} disabled={busy} onClick={() => submit('/test')}>
-          {zh ? '发送测试通知' : 'Send test'}
-        </button>
+    <details className="ui-card group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 text-sm [&::-webkit-details-marker]:hidden">
+        <span className="ui-section-title">{zh ? '运维告警与诊断' : 'Operations alerts & diagnostics'}</span>
+        {page?.items && (
+          <span className="ui-meta font-mono tabular-nums">
+            {page.items.length}{page.more ? '+' : ''} {zh ? '条' : 'records'}
+          </span>
+        )}
+        <span className="ml-auto text-xs text-secondary group-open:hidden">{zh ? '展开' : 'Expand'}</span>
+        <span className="ml-auto hidden text-xs text-secondary group-open:inline">{zh ? '收起' : 'Collapse'}</span>
+      </summary>
+      <div className="space-y-3 border-t border-light p-4 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-secondary">
+            <input type="checkbox" checked={pending} onChange={() => navigate(0, !pending)} />
+            {zh ? '仅待确认' : 'Pending only'}
+          </label>
+          <button type="button" className={`${button} ml-auto`} disabled={busy} onClick={() => submit('/test')}>
+            {zh ? '发送测试通知' : 'Send test'}
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <AlertPage {...{ page, zh, busy, submit, offset, navigate }} />
+        <DashboardOps zh={zh} />
       </div>
-      {error && <p role="alert">{error}</p>}
-      <AlertPage {...{ page, zh, busy, submit, offset, navigate }} />
-      <DashboardOps zh={zh} />
-    </section>
+    </details>
   );
 }
 

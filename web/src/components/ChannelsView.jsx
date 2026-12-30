@@ -2,7 +2,7 @@ import useChannelTable from '../hooks/useChannelTable';
 import ChannelFilters from './ChannelFilters';
 import ChannelTable from './ChannelTable';
 
-import { Server, Activity, Plus, Trash2, Coins } from 'lucide-react';
+import { Server, Activity, Plus, Trash2 } from 'lucide-react';
 
 // Enablement ("is this channel switched on?") and health ("is it working?")
 // are different questions: an *enabled* channel can still be tripped by the
@@ -61,7 +61,7 @@ function getChannelHealth(ch, channelLatencies) {
 }
 
 function ChannelsHeader({
-  batchTesting, channelsCount, handleBatchPing, isZh, onNavigateToProcurement, onNavigateToReconciliation,
+  batchTesting, channelsCount, handleBatchPing, isZh,
   openBreakersCount, openCreateChannel,
 }) {
   return (
@@ -82,19 +82,12 @@ function ChannelsHeader({
           {isZh ? '接入上游凭证与负载权重' : 'Provider credentials, health and weights'}
         </p>
       </div>
-      <div className="flex max-w-full flex-wrap items-center gap-2.5">
-        {onNavigateToProcurement && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => onNavigateToProcurement()}><Coins className="w-3.5 h-3.5" />{isZh ? '渠道采购报价' : 'Purchase quotes'}</button>}
-        {onNavigateToReconciliation && (
-          <button type="button" onClick={onNavigateToReconciliation} className="ui-btn-secondary ui-btn-sm">
-            <Coins className="w-3.5 h-3.5 text-brand-active" />
-            <span>{isZh ? '供应商整体对账' : 'Supplier Reconciliation'}</span>
-          </button>
-        )}
-        <button type="button" onClick={handleBatchPing} disabled={batchTesting || channelsCount === 0} className="ui-btn-secondary ui-btn-sm">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        <button type="button" onClick={handleBatchPing} disabled={batchTesting || channelsCount === 0} className="ui-btn-secondary">
           <Activity className={`w-3.5 h-3.5 text-secondary ${batchTesting ? 'animate-spin text-brand-active' : ''}`} />
           <span>{batchTesting ? (isZh ? '巡检中...' : 'Probing...') : (isZh ? '全量体检' : 'Probe All Health')}</span>
         </button>
-        <button type="button" onClick={openCreateChannel} className="ui-btn-primary ui-btn-sm">
+        <button type="button" onClick={openCreateChannel} className="ui-btn-primary">
           <Plus className="w-3.5 h-3.5" />
           <span>{isZh ? '接入服务商' : 'Add Channel'}</span>
         </button>
@@ -156,7 +149,7 @@ export default function ChannelsView({
   openCreateChannel, channels = [], batchTesting, handleBatchPing, selectedChannelIds = [],
   setSelectedChannelIds, handleBatchStatusChannels, handleBatchDeleteChannels, channelLatencies = {},
   copyToClipboard, handleTestChannel, testingId, handleEditChannel, handleDeleteChannel,
-  onNavigateToReconciliation, onNavigateToProcurement, lang = 'zh',
+  lang = 'zh',
 }) {
   const isZh = lang === 'zh';
   // Filters live in the URL (`channels.<key>`), so switching modules no longer
@@ -173,8 +166,6 @@ export default function ChannelsView({
         channelsCount={channels.length}
         handleBatchPing={handleBatchPing}
         isZh={isZh}
-        onNavigateToProcurement={onNavigateToProcurement}
-        onNavigateToReconciliation={onNavigateToReconciliation}
         openBreakersCount={table.openBreakers.length}
         openCreateChannel={openCreateChannel}
       />
@@ -201,7 +192,7 @@ export default function ChannelsView({
             HEALTH_META, allVisibleSelected: table.allVisibleSelected, channelLatencies,
             columnByKey: table.columnByKey, copyToClipboard, getChannelHealth, handleDeleteChannel,
             handleEditChannel, handleTestChannel, hasActiveFilters: table.hasActiveFilters,
-            isVisible: table.isVisible, isZh, onNavigateToProcurement, resetFilters: table.resetFilters,
+            isVisible: table.isVisible, isZh, resetFilters: table.resetFilters,
             selectedChannelIds, setSelectedChannelIds, sort: table.sort, testingId,
             toggleSingleStatus: table.toggleSingleStatus, toggleSort: table.toggleSort,
             visibleChannels: table.visibleChannels, visibleColumnCount: table.visibleColumnCount,

@@ -44,13 +44,13 @@ function ChannelTableHeader({
 export default function ChannelTable({
   HEALTH_META, allVisibleSelected, channelLatencies, columnByKey, copyToClipboard, getChannelHealth,
   handleDeleteChannel, handleEditChannel, handleTestChannel, hasActiveFilters, isVisible, isZh,
-  onNavigateToProcurement, resetFilters, selectedChannelIds, setSelectedChannelIds, sort, testingId,
+  resetFilters, selectedChannelIds, setSelectedChannelIds, sort, testingId,
   toggleSingleStatus, toggleSort, visibleChannels, visibleColumnCount, visibleIds,
 }) {
   return (
     <div className="ui-card overflow-hidden">
       <div className="overflow-x-auto w-full">
-        <table className="w-full text-left border-collapse min-w-[380px]">
+        <table className="w-full text-left border-collapse min-w-[380px] [&_td]:px-3 [&_th]:px-3">
           <ChannelTableHeader {...{
             allVisibleSelected, columnByKey, isVisible, isZh, setSelectedChannelIds, sort, toggleSort, visibleIds,
           }} />
@@ -60,7 +60,7 @@ export default function ChannelTable({
                 key={ch.id}
                 {...{
                   ch, HEALTH_META, channelLatencies, copyToClipboard, getChannelHealth, handleDeleteChannel,
-                  handleEditChannel, handleTestChannel, isVisible, isZh, onNavigateToProcurement,
+                  handleEditChannel, handleTestChannel, isVisible, isZh,
                   selectedChannelIds, setSelectedChannelIds, testingId, toggleSingleStatus,
                 }}
               />

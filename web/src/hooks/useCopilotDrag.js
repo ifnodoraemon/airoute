@@ -1,38 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
-
-function readSavedBtnPos() {
-  try {
-    const saved = localStorage.getItem('airoute_copilot_btn_pos');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-        return parsed;
-      }
-    }
-  } catch (e) {}
-  return null;
-}
-
-function saveBtnPos(pos) {
-  try {
-    localStorage.setItem('airoute_copilot_btn_pos', JSON.stringify(pos));
-  } catch (err) {}
-}
-
-function computeSafeBtnPos(prev) {
-  if (!prev) {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1200;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 800;
-    // Default: 96px from bottom (safely clears table pagination bar), 24px from right
-    return { x: Math.max(16, w - 190), y: Math.max(16, h - 96) };
-  }
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  return {
-    x: Math.min(Math.max(16, prev.x), Math.max(16, w - 180)),
-    y: Math.min(Math.max(16, prev.y), Math.max(16, h - 56)),
-  };
-}
+import { useRef, useState } from 'react';
 
 function clampDragPosition({ initialX, initialY, dx, dy, width, height }) {
   const maxX = Math.max(12, window.innerWidth - width - 12);
@@ -55,73 +21,9 @@ function attachWindowDragListeners(onMove, onUp) {
   window.addEventListener('pointercancel', handleUp);
 }
 
-function useCopilotBtnDrag(onToggle) {
-  const [btnPos, setBtnPos] = useState(readSavedBtnPos);
-  const [isBtnDragging, setIsBtnDragging] = useState(false);
-  const btnDragRef = useRef({ startX: 0, startY: 0, initialX: 0, initialY: 0, hasMoved: false });
-  const justDraggedBtnRef = useRef(false);
-  const btnRef = useRef(null);
-
-  // Initialize and ensure safe button position on window resize
-  useEffect(() => {
-    const handleResize = () => setBtnPos(computeSafeBtnPos);
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const handleBtnPointerDown = (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const initialX = btnPos?.x ?? (window.innerWidth - 190);
-    const initialY = btnPos?.y ?? (window.innerHeight - 96);
-    btnDragRef.current = { startX: e.clientX, startY: e.clientY, initialX, initialY, hasMoved: false };
-
-    attachWindowDragListeners(
-      (moveEvent) => {
-        const dx = moveEvent.clientX - btnDragRef.current.startX;
-        const dy = moveEvent.clientY - btnDragRef.current.startY;
-        if (!btnDragRef.current.hasMoved && Math.hypot(dx, dy) > 4) {
-          btnDragRef.current.hasMoved = true;
-          setIsBtnDragging(true);
-        }
-        if (btnDragRef.current.hasMoved) {
-          setBtnPos(clampDragPosition({
-            initialX: btnDragRef.current.initialX,
-            initialY: btnDragRef.current.initialY,
-            dx, dy,
-            width: btnRef.current ? btnRef.current.offsetWidth : 160,
-            height: btnRef.current ? btnRef.current.offsetHeight : 44,
-          }));
-        }
-      },
-      () => {
-        if (!btnDragRef.current.hasMoved) return;
-        setIsBtnDragging(false);
-        justDraggedBtnRef.current = true;
-        setTimeout(() => { justDraggedBtnRef.current = false; }, 120);
-        setBtnPos((currentPos) => {
-          if (currentPos) saveBtnPos(currentPos);
-          return currentPos;
-        });
-      },
-    );
-  };
-
-  const handleBtnClick = (e) => {
-    if (justDraggedBtnRef.current || btnDragRef.current.hasMoved) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    onToggle();
-  };
-
-  return { btnPos, btnRef, handleBtnClick, handleBtnPointerDown, isBtnDragging };
-}
-
-function useCopilotModalDrag(isExpanded) {
-  // Modal window draggable state (when not expanded)
+// The Copilot window is a movable panel when it is not expanded. The trigger
+// itself lives in the console header, so no floating button position is kept.
+export default function useCopilotDrag(isExpanded) {
   const [modalPos, setModalPos] = useState(null);
   const modalDragRef = useRef({ startX: 0, startY: 0, initialX: 0, initialY: 0, hasMoved: false });
   const modalRef = useRef(null);
@@ -160,10 +62,4 @@ function useCopilotModalDrag(isExpanded) {
   };
 
   return { handleModalHeaderPointerDown, modalPos, modalRef };
-}
-
-export default function useCopilotDrag({ isExpanded, onToggle }) {
-  const btnDrag = useCopilotBtnDrag(onToggle);
-  const modalDrag = useCopilotModalDrag(isExpanded);
-  return { ...btnDrag, ...modalDrag };
 }

@@ -71,7 +71,7 @@ export function GroupTierCard({
   const badge = getGroupBadge(grp);
 
   return (
-    <div className="bg-surface border border-light rounded-xl p-5 space-y-4 hover:border-[#355CFF]/40 dark:hover:border-[#91A7FF]/40 transition flex flex-col justify-between">
+    <div className="bg-surface border border-light rounded-xl p-5 space-y-4 hover:border-brand/40 dark:hover:border-brand/40 transition flex flex-col justify-between">
       <div className="space-y-3">
         <div className="flex items-start justify-between">
           <div>
@@ -96,7 +96,7 @@ export function GroupTierCard({
             <button
               type="button"
               onClick={() => handleDeleteGroupTier(grp)}
-              className="p-1.5 text-[#656B75] hover:text-rose-600 dark:text-[#A1A7B0] dark:hover:text-rose-400 rounded-lg hover:bg-subtle transition cursor-pointer"
+              className="p-1.5 text-secondary hover:text-rose-600 dark:text-secondary/60 dark:hover:text-rose-400 rounded-lg hover:bg-subtle transition cursor-pointer"
               title={isZh ? '删除该分组' : 'Delete Group'}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ export function AddGroupTierModal(props) {
           <button
             type="button"
             onClick={() => setShowAddGroupModal(false)}
-            className="p-1 hover:bg-subtle rounded-lg text-[#656B75] hover:text-[#202124] dark:text-[#A1A7B0] dark:hover:text-[#F1F2F4] transition"
+            className="p-1 hover:bg-subtle rounded-lg text-secondary hover:text-primary dark:text-secondary/60 dark:hover:text-primary transition"
           >
             <X className="w-4 h-4" />
           </button>

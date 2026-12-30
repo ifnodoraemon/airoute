@@ -49,7 +49,7 @@ function ArenaModeSwitch({ isZh, playMode, setPlayMode }) {
 
 export default function PlaygroundModalityBar({ isZh, playModality, playMode, setPlayModality, setPlayMode, setPlayStopped }) {
   return (
-    <div className="bg-surface border border-light rounded-2xl p-1.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+    <div className="ui-card p-1.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {buildModalityTabs(isZh).map(tab => {
           const Icon = tab.icon;

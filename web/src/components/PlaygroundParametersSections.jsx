@@ -199,6 +199,7 @@ export function RerankParametersSection({ isZh, rerankModel, rerankModels, setRe
 }
 
 export function PlaygroundTelemetryFooter({ isZh, playTTFTMs, playDurationMs, playTokensPerSec }) {
+  if (!playTTFTMs && !playDurationMs && !playTokensPerSec) return null;
   return (
     <div className="ui-meta pt-3 border-t border-light space-y-1.5 tabular-nums">
       <div className="flex justify-between">

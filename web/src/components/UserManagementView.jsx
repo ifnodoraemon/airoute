@@ -59,7 +59,7 @@ function UserManagementHeader({ isZh, onNewUser }) {
         </p>
       </div>
       <div className="flex items-center space-x-3">
-        <button onClick={onNewUser} className="ui-btn-primary ui-btn-sm">
+        <button onClick={onNewUser} className="ui-btn-primary">
           <UserPlus className="w-4 h-4" />
           <span>{isZh ? '新建用户' : 'New User'}</span>
         </button>
@@ -169,46 +169,26 @@ function UserMetrics({ users, isZh }) {
   const lockedCount = users.filter((u) => u.status === 'locked').length;
 
   return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '总注册用户' : 'Total Users'}</div>
-            <div className="ui-metric-number mt-1">{totalUsers}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-brand-selected flex items-center justify-center text-brand-active">
-            <Users className="w-4.5 h-4.5" />
-          </div>
-        </div>
+    <div className="ui-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-light overflow-hidden">
+      <UserMetricCell label={isZh ? '总注册用户' : 'Total Users'} value={totalUsers} icon={Users} />
+      <UserMetricCell label={isZh ? '超级管理员' : 'Administrators'} value={adminCount} icon={Shield} />
+      <UserMetricCell label={isZh ? '普通用户' : 'Regular Users'} value={regularCount} icon={UserCheck} />
+      <UserMetricCell label={isZh ? '已锁定账号' : 'Locked Accounts'} value={lockedCount} icon={Lock} tone={lockedCount > 0 ? 'rose' : 'neutral'} />
+    </div>
+  );
+}
 
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '超级管理员' : 'Administrators'}</div>
-            <div className="ui-metric-number text-purple-600 dark:text-purple-400 mt-1">{adminCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-purple-950/40 flex items-center justify-center text-purple-600 dark:text-purple-400">
-            <Shield className="w-4.5 h-4.5" />
-          </div>
-        </div>
-
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '普通用户' : 'Regular Users'}</div>
-            <div className="ui-metric-number text-emerald-600 dark:text-emerald-400 mt-1">{regularCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-            <UserCheck className="w-4.5 h-4.5" />
-          </div>
-        </div>
-
-        <div className="ui-card p-4 flex items-center justify-between">
-          <div>
-            <div className="ui-meta font-medium">{isZh ? '已锁定账号' : 'Locked Accounts'}</div>
-            <div className="ui-metric-number text-rose-600 dark:text-rose-400 mt-1">{lockedCount}</div>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center text-rose-600 dark:text-rose-400">
-            <Lock className="w-4.5 h-4.5" />
-          </div>
-        </div>
+function UserMetricCell({ label, value, icon: Icon, tone = 'neutral' }) {
+  const valueClass = tone === 'rose' ? 'text-rose-600 dark:text-rose-400' : 'text-primary';
+  return (
+    <div className="flex items-center justify-between gap-3 p-4">
+      <div>
+        <div className="ui-meta font-medium">{label}</div>
+        <div className={`ui-metric-number mt-1 ${valueClass}`}>{value}</div>
       </div>
+      <div className="w-9 h-9 rounded-lg bg-subtle border border-light flex items-center justify-center text-secondary shrink-0">
+        <Icon className="w-4 h-4" />
+      </div>
+    </div>
   );
 }

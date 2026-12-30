@@ -3,8 +3,8 @@ import { RefreshCw, Search } from 'lucide-react';
 function RoleFilterButtons({ roleFilter, setRoleFilter, isZh }) {
   const options = [
     ['all', isZh ? '全部' : 'All', 'bg-surface text-brand-active shadow-xs font-semibold'],
-    ['admin', isZh ? '管理员' : 'Admins', 'bg-surface text-purple-600 dark:text-purple-400 shadow-xs font-semibold'],
-    ['user', isZh ? '普通用户' : 'Users', 'bg-surface text-emerald-600 dark:text-emerald-400 shadow-xs font-semibold'],
+    ['admin', isZh ? '管理员' : 'Admins', 'bg-surface text-brand-active shadow-xs font-semibold'],
+    ['user', isZh ? '普通用户' : 'Users', 'bg-surface text-brand-active shadow-xs font-semibold'],
   ];
   return (
     <div className="flex items-center space-x-0.5 bg-subtle p-0.5 rounded-lg border border-light text-xs font-medium">

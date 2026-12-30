@@ -163,19 +163,17 @@ export default function MyUsageView({ adminFetch, showToast, lang = 'zh' }) {
     activeKeys: (keys || []).filter((key) => key.status === 'active').length,
   }), [overview, wallet, keys]);
   const budgetAlerts = useMemo(() => computeBudgetAlerts(keys), [keys]);
-  const cardClass = 'rounded-xl border border-light bg-surface p-4';
+  const cardClass = 'ui-card p-4';
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-primary">{isZh ? '我的用量' : 'My Usage'}</h2>
-          <p className="text-[11px] text-secondary">
-            {isZh ? '仅统计你本人密钥的调用；配额水位来自密钥的预算与速率限制。' : 'Only your own keys are counted. Quota waterlines come from each key budget and rate limit.'}
-          </p>
+          <h1 className="ui-page-title">{isZh ? '我的用量' : 'My Usage'}</h1>
+          <p className="ui-page-subtitle">{isZh ? '仅统计你本人密钥的调用；配额水位来自密钥的预算与速率限制。' : 'Only your own keys are counted. Quota waterlines come from each key budget and rate limit.'}</p>
         </div>
-        <button type="button" onClick={load} disabled={loading} className="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-light text-xs text-secondary disabled:opacity-50">
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <button type="button" onClick={load} disabled={loading} className="ui-btn-secondary shrink-0">
+          <RefreshCw className={`w-3.5 h-3.5 text-secondary ${loading ? 'animate-spin' : ''}`} />
           <span>{isZh ? '刷新' : 'Refresh'}</span>
         </button>
       </div>

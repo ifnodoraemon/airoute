@@ -135,7 +135,7 @@ export default function SupplierQuoteForm({
   const { form, setForm, busy, update, save } = useSupplierQuoteForm({ initial, adminFetch, onSaved, showToast, isZh });
 
   return (
-    <form ref={formRef} onSubmit={save} className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/30 dark:bg-indigo-950/10 p-4 space-y-3">
+    <form ref={formRef} onSubmit={save} className="ui-card p-4 space-y-3">
       <h3 className="text-sm font-semibold">{isZh ? '编辑渠道采购报价' : 'Edit channel purchase quote'}</h3>
       <SupplierQuoteIdentityFields channels={channels} catalog={catalog} initial={initial} form={form} setForm={setForm} update={update} isZh={isZh} />
       <SupplierQuoteRateFields form={form} update={update} isZh={isZh} />

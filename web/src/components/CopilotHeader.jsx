@@ -27,7 +27,7 @@ function CopilotHeaderMeta({ candidateModels, isZh, selectedModel, setSelectedMo
             <span className="font-mono text-xs text-secondary">auto-telemetry</span>
           )}
         </div>
-        <span className="text-border-light">•</span>
+        <span className="text-secondary/40">•</span>
         <button
           type="button"
           onClick={() => setShowToolsModal(!showToolsModal)}

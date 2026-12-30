@@ -135,7 +135,7 @@ export default function ModelRoutesTable(props) {
   return (
     <div className="ui-card overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs min-w-[720px] [&_td]:px-3 [&_th]:px-3">
           <ModelRoutesTableHeader
             filteredRoutes={props.filteredRoutes}
             selectedModels={props.selectedModels}

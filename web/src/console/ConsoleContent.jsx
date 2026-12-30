@@ -8,7 +8,6 @@ import {
 } from './consoleComponents';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { apiFetch } from '../api/client';
-import { openProcurement } from '../lib/supplierQuotes';
 import { allowedTabsFor } from '../lib/navGroups';
 import { LOG_PAGE_SIZE } from '../hooks/useLogsData';
 
@@ -48,8 +47,6 @@ function renderChannels(ctx) {
       testingId={ctx.testingId}
       handleEditChannel={ctx.handleEditChannel}
       handleDeleteChannel={ctx.handleDeleteChannel}
-      onNavigateToReconciliation={() => ctx.setCurrentTab('reconciliation')}
-      onNavigateToProcurement={(channel = '') => openProcurement(ctx.setCurrentTab, channel)}
       lang={ctx.lang}
     />
   );

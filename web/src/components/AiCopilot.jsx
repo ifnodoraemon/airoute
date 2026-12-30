@@ -8,39 +8,6 @@ import useCopilotState from '../hooks/useCopilotState';
 import CopilotWindow from './CopilotWindow';
 
 import { useEffect } from 'react';
-import { Sparkles, GripVertical } from 'lucide-react';
-
-function CopilotLauncherButton({ btnPos, btnRef, handleBtnClick, handleBtnPointerDown, isBtnDragging, isZh }) {
-  const style = btnPos
-    ? { left: `${btnPos.x}px`, top: `${btnPos.y}px` }
-    : { right: '24px', bottom: '96px' };
-
-  return (
-    <button
-      ref={btnRef}
-      type="button"
-      onPointerDown={handleBtnPointerDown}
-      onClick={handleBtnClick}
-      style={style}
-      className={`fixed z-40 flex items-center space-x-2 px-3.5 py-2.5 rounded-full bg-brand hover:bg-brand-hover text-white shadow-xl shadow-[#355CFF]/25 hover:shadow-[#355CFF]/35 border border-white/20 select-none touch-none ${
-        isBtnDragging ? 'cursor-grabbing scale-105 opacity-90 shadow-2xl' : 'cursor-grab hover:scale-[1.02] transition-transform transition-shadow duration-200'
-      }`}
-      aria-label={isZh ? 'AI 智能副驾驶' : 'AI Copilot'}
-      title={isZh ? '副驾驶 · Cmd+J · 可拖动' : 'Copilot · Cmd+J · Drag to move'}
-    >
-      <GripVertical className="w-3.5 h-3.5 text-white/50 -ml-1 mr-0.5 shrink-0" />
-      <div className="relative">
-        <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-      </div>
-      <span className="text-xs font-bold tracking-tight">
-        {isZh ? '副驾驶' : 'Copilot'}
-      </span>
-      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-white/20 text-white/90 rounded-sm border border-white/20">
-        ⌘J
-      </kbd>
-    </button>
-  );
-}
 
 function buildWindowProps({
   state, drag, modelsCtx, history, generation, isZh, lang, onClose, onCreateKey, setCurrentTab, setViewMode,
@@ -75,8 +42,8 @@ export default function AiCopilot({
 }) {
   const isZh = lang === 'zh';
   const state = useCopilotState({});
-  // Floating trigger button draggable state
-  const drag = useCopilotDrag({ isExpanded: state.isExpanded, onToggle });
+  // The trigger lives in the console header so it never floats over table actions.
+  const drag = useCopilotDrag(state.isExpanded);
   const modelsCtx = useCopilotModels({
     inputRef: state.inputRef, isOpen, isZh, keys, messages: state.messages, modelRoutes, models, onToggle,
     selectedModel: state.selectedModel, setMessages: state.setMessages, setSelectedModel: state.setSelectedModel,
@@ -118,18 +85,7 @@ export default function AiCopilot({
     lifecycle.handleSendRef.current = generation.handleSend;
   }, [generation.handleSend, lifecycle.handleSendRef]);
 
-  if (!isOpen) {
-    return (
-      <CopilotLauncherButton
-        btnPos={drag.btnPos}
-        btnRef={drag.btnRef}
-        handleBtnClick={drag.handleBtnClick}
-        handleBtnPointerDown={drag.handleBtnPointerDown}
-        isBtnDragging={drag.isBtnDragging}
-        isZh={isZh}
-      />
-    );
-  }
+  if (!isOpen) return null;
 
   return (
     <CopilotWindow {...buildWindowProps({

@@ -11,7 +11,7 @@ function MessageDetail({ item, lang, onRead, busy }) {
       <div className="flex items-center justify-between gap-3 mb-4">
         <span className={`text-[11px] px-2 py-0.5 rounded-md ${level.className}`}>{level.label}</span>
         {item.read_at ? <span className="text-[11px] text-secondary flex items-center gap-1"><Check className="w-3 h-3" />{isZh ? '已读' : 'Read'}</span>
-          : <button type="button" disabled={busy} onClick={() => onRead(item)} className="text-xs text-[#355CFF] disabled:opacity-40 cursor-pointer">{isZh ? '标为已读' : 'Mark as read'}</button>}
+          : <button type="button" disabled={busy} onClick={() => onRead(item)} className="text-xs text-brand-active disabled:opacity-40 cursor-pointer">{isZh ? '标为已读' : 'Mark as read'}</button>}
       </div>
       <h3 className="text-lg font-semibold text-primary break-words">{item.title}</h3>
       <p className="text-[11px] text-secondary mt-2">Airoute · <time dateTime={item.created_at}>{notificationDate(item.created_at, lang)}</time></p>
@@ -29,9 +29,9 @@ export default function PersonalMessageList({ items, lang, onRead, busy }) {
         {items.map(item => (
           <div role="listitem" key={item.id}>
             <button type="button" onClick={() => { setSelectedId(item.id); onRead(item); }} aria-pressed={selectedId === item.id}
-              className={`w-full text-left px-5 py-4 border-b border-light transition-colors cursor-pointer ${selectedId === item.id ? 'bg-brand-selected' : 'hover:bg-[#F7F7F5] dark:hover:bg-[#22252B]'}`}>
+              className={`w-full text-left px-5 py-4 border-b border-light transition-colors cursor-pointer ${selectedId === item.id ? 'bg-brand-selected' : 'hover:bg-subtle'}`}>
               <span className="flex items-start gap-2.5">
-                <Mail className={`w-4 h-4 mt-0.5 shrink-0 ${item.read_at ? 'text-[#A1A7B0]' : 'text-brand-active'}`} />
+                <Mail className={`w-4 h-4 mt-0.5 shrink-0 ${item.read_at ? 'text-secondary/60' : 'text-brand-active'}`} />
                 <span className="min-w-0 flex-1">
                   <span className={`block text-sm truncate ${item.read_at ? 'text-secondary' : 'font-semibold text-primary'}`}>{item.title}</span>
                   <span className="block mt-1 text-xs text-secondary line-clamp-2 break-words">{item.content}</span>

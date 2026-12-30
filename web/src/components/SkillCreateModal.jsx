@@ -5,7 +5,7 @@ function SkillCreateHeader({ editingSkillId, isZh, setCreateModalOpen }) {
   return (
     <div className="flex items-center justify-between pb-3 border-b border-light">
       <div className="flex items-center gap-2.5">
-        <div className="p-2 bg-linear-to-br from-amber-500 to-orange-600 text-white rounded-lg">
+        <div className="p-2 bg-brand text-white rounded-lg">
           <Plus className="w-5 h-5" />
         </div>
         <div>
@@ -104,7 +104,7 @@ export default function SkillCreateModal({
             <button type="button" onClick={() => setCreateModalOpen(false)} className="ui-btn-secondary ui-btn-sm">
               {isZh ? '取消' : 'Cancel'}
             </button>
-            <button type="submit" disabled={savingSkill} className="px-4 py-2 text-xs font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 shadow-sm">
+            <button type="submit" disabled={savingSkill} className="ui-btn-primary">
               {savingSkill ? (isZh ? '保存中...' : 'Saving...') : (isZh ? '保存技能' : 'Save Skill')}
             </button>
           </div>

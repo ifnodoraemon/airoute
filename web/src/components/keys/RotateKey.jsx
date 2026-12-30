@@ -1,14 +1,21 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { RefreshCw } from 'lucide-react';
 import { apiJSON } from '../../api/client';
 import useModalA11y from '../../hooks/useModalA11y';
 import { copyToClipboard } from '../../config';
 
-export default function RotateKey({ id, isZh }) {
+export default function RotateKey({ id, isZh, compact = false }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => setOpen(true)}>
-      {isZh ? '轮换' : 'Rotate'}
+    <button
+      type="button"
+      className={compact ? 'ui-icon-btn border border-light bg-surface' : 'ui-btn-secondary ui-btn-sm'}
+      onClick={() => setOpen(true)}
+      title={isZh ? '轮换密钥' : 'Rotate key'}
+      aria-label={isZh ? '轮换密钥' : 'Rotate key'}
+    >
+      {compact ? <RefreshCw className="w-3.5 h-3.5" /> : (isZh ? '轮换' : 'Rotate')}
     </button>
     {open && createPortal(<RotationDialog {...{ id, isZh }} close={() => setOpen(false)} />, document.body)}
   </>;

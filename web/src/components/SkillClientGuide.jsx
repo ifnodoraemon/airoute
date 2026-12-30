@@ -24,7 +24,7 @@ export default function SkillClientGuide({
       <div role="dialog" aria-modal="true" aria-labelledby="skill-client-guide-title-1" className="bg-surface rounded-xl shadow-2xl border border-light max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-light">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-linear-to-br from-amber-500 to-orange-600 text-white rounded-lg">
+            <div className="p-2 bg-brand text-white rounded-lg">
               <Terminal className="w-5 h-5" />
             </div>
             <div>
@@ -50,7 +50,7 @@ export default function SkillClientGuide({
             <button
               key={c.id}
               onClick={() => setActiveClientTab(c.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${activeClientTab === c.id ? 'bg-amber-600 text-white' : 'text-secondary hover:bg-subtle'}`}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${activeClientTab === c.id ? 'bg-brand text-white' : 'text-secondary hover:bg-subtle'}`}
             >
               {c.label}
             </button>

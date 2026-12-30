@@ -84,7 +84,7 @@ function McpConfigCodePreview({ activeConfigClient, code, copiedKey, handleCopyT
           <span>{copiedKey === 'client-config' ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制配置' : 'Copy Config')}</span>
         </button>
       </div>
-      <div className="bg-[#111214] text-gray-100 p-4 rounded-xl font-mono text-xs overflow-x-auto border border-[#2C3038]">
+      <div className="bg-code-bg text-gray-100 p-4 rounded-xl font-mono text-xs overflow-x-auto border border-light">
         <pre className="whitespace-pre-wrap leading-relaxed">{code}</pre>
       </div>
     </div>

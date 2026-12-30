@@ -18,20 +18,20 @@ export function getGroupBadge(group, groupMultipliers, isZh) {
   const mult = defaultGroupMultiplier(g, groupMultipliers);
   if (g === 'vip') {
     return {
-      label: isZh ? `VIP 组 · ${mult}x` : `VIP · ${mult}x`,
+      label: isZh ? `VIP · ${mult}x` : `VIP · ${mult}x`,
       className:
         'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
     };
   }
   if (g === 'enterprise') {
     return {
-      label: isZh ? `企业组 · ${mult}x` : `Enterprise · ${mult}x`,
+      label: isZh ? `企业 · ${mult}x` : `Enterprise · ${mult}x`,
       className: 'bg-brand-selected text-brand-active border-brand/25',
     };
   }
   if (g === 'default') {
     return {
-      label: isZh ? '默认组 · 1.0x' : 'Default · 1.0x',
+      label: isZh ? '默认 · 1.0x' : 'Default · 1.0x',
       className: 'bg-subtle text-primary border-light',
     };
   }
@@ -54,12 +54,12 @@ export function getGroupOptions(
       const mult = defaultGroupMultiplier(g, groupMultipliers);
       const label =
         g === 'default'
-          ? isZh ? '默认组 (default · 1.0x 基准)' : 'Default (1.0x)'
+          ? isZh ? '默认组 · 1.0x' : 'Default (1.0x)'
           : g === 'vip'
-            ? isZh ? `VIP 组 (vip · ${mult}x 8折)` : `VIP (${mult}x)`
+            ? isZh ? `VIP 组 · ${mult}x (8折)` : `VIP (${mult}x)`
             : g === 'enterprise'
-              ? isZh ? `企业组 (enterprise · ${mult}x)` : `Enterprise (${mult}x)`
-              : isZh ? `${g} 组 (${mult}x)` : `${g} Group (${mult}x)`;
+              ? isZh ? `企业组 · ${mult}x` : `Enterprise (${mult}x)`
+              : isZh ? `${g} 组 · ${mult}x` : `${g} Group (${mult}x)`;
       return { id: g, label };
     });
   }

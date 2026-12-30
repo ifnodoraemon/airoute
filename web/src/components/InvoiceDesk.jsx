@@ -99,12 +99,18 @@ function useInvoices({ adminFetch, isZh }) {
 export default function InvoiceDesk(props) {
   const { isZh, isAdmin } = props;
   const { page, busy, notice, submit, getPDF, load } = useInvoices(props);
-  return <fieldset className="ui-card p-5 space-y-3 text-sm min-w-0" disabled={busy}>
-    <div className="flex items-center gap-2 flex-wrap">
-      <button type="button" className="ui-btn-secondary" onClick={() => load(false)}>{isZh ? '发票申请与下载' : 'Invoice requests'}</button>
-      {isAdmin && <button type="button" className="ui-btn-secondary" onClick={() => load(true)}>{isZh ? '财务开票处理' : 'Manage invoices'}</button>}
+  return <fieldset className="ui-card p-5 space-y-4 text-sm min-w-0" disabled={busy}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 className="font-semibold text-sm text-primary">{isZh ? '发票与凭证' : 'Invoices & Receipts'}</h3>
+        <p className="ui-meta mt-0.5">{isZh ? '为已入账订单申请开票，或下载充值凭证。' : 'Request invoices for paid orders or download receipts.'}</p>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => load(false)}>{isZh ? '发票申请与下载' : 'Invoice requests'}</button>
+        {isAdmin && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => load(true)}>{isZh ? '财务开票处理' : 'Manage invoices'}</button>}
+      </div>
     </div>
-    <p aria-live="polite">{busy ? (isZh ? '处理中…' : 'Loading…') : notice}</p>
+    <p aria-live="polite" className="ui-meta">{busy ? (isZh ? '处理中…' : 'Loading…') : notice}</p>
     {page && <>
       {!page.admin && <form onSubmit={e => submit(e)} className="grid gap-2 md:grid-cols-4">
         <input className="ui-field" name="order_no" required placeholder={isZh ? '已入账订单号' : 'Paid order number'} />
@@ -112,14 +118,16 @@ export default function InvoiceDesk(props) {
         <input className="ui-field" name="tax_id" required maxLength={60} placeholder={isZh ? '税号或个人' : 'Tax ID or Personal'} />
         <button className="ui-btn-primary">{isZh ? '提交开票申请' : 'Apply'}</button>
       </form>}
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); load(page.admin, 0, e.currentTarget.elements.number.value.trim()); }}>
-        <input className="ui-field" name="number" aria-label={isZh ? '按订单号查询发票' : 'Find invoice by order'} placeholder={isZh ? '完整订单号，留空查看全部' : 'Order number or blank for all'} />
+      <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); load(page.admin, 0, e.currentTarget.elements.number.value.trim()); }}>
+        <input className="ui-field flex-1 min-w-[180px]" name="number" aria-label={isZh ? '按订单号查询发票' : 'Find invoice by order'} placeholder={isZh ? '完整订单号，留空查看全部' : 'Order number or blank for all'} />
         <button className="ui-btn-secondary">{isZh ? '查询' : 'Search'}</button>
       </form>
-      {!page.rows.length && <p>{isZh ? '暂无申请' : 'No requests'}</p>}
+      {!page.rows.length && <p className="ui-meta">{isZh ? '暂无申请' : 'No requests'}</p>}
       <ul className="divide-y divide-light">{page.rows.map(row => <InvoiceEntry key={row.order_no} {...{ row, isZh, submit, getPDF }} admin={page.admin} />)}</ul>
-      {page.offset > 0 && <button type="button" className="ui-btn-secondary" onClick={() => load(page.admin, page.offset - 25, page.query)}>{isZh ? '上一页' : 'Previous'}</button>}
-      {page.more && <button type="button" className="ui-btn-secondary" onClick={() => load(page.admin, page.offset + 25, page.query)}>{isZh ? '下一页' : 'Next'}</button>}
+      <div className="flex gap-2">
+        {page.offset > 0 && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => load(page.admin, page.offset - 25, page.query)}>{isZh ? '上一页' : 'Previous'}</button>}
+        {page.more && <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={() => load(page.admin, page.offset + 25, page.query)}>{isZh ? '下一页' : 'Next'}</button>}
+      </div>
     </>}
   </fieldset>;
 }

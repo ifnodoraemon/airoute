@@ -41,8 +41,8 @@ function MaxTokensPresets({ isZh, maxTokens, setMaxTokens }) {
             onClick={() => setMaxTokens(p.val)}
             className={`px-2 py-0.5 text-[10px] font-mono rounded-md border transition cursor-pointer ${
               isActive
-                ? 'bg-brand text-white border-[#355CFF] font-bold shadow-xs'
-                : 'bg-subtle text-secondary border-light hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038]'
+                ? 'bg-brand text-white border-brand font-bold shadow-xs'
+                : 'bg-subtle text-secondary border-light hover:bg-light dark:hover:bg-subtle'
             }`}
           >
             {p.label}
@@ -109,7 +109,7 @@ export default function PlaygroundHyperparameters({
           id="streamCheck"
           checked={playStream}
           onChange={(e) => setPlayStream(e.target.checked)}
-          className="rounded-sm border-light text-[#355CFF] focus:ring-0 cursor-pointer"
+          className="rounded-sm border-light text-brand-active focus:ring-0 cursor-pointer"
         />
         <label htmlFor="streamCheck" className="text-xs font-semibold text-primary cursor-pointer">
           {isZh ? '流式输出' : 'Enable SSE Streaming'}

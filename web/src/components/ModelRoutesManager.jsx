@@ -39,11 +39,11 @@ function ModelRoutesHeader({ loading, onRefresh, onCreate, isZh }) {
         <p className="ui-page-subtitle">{isZh ? '配置路由绑定、降级与定价' : 'Routing weights, fallbacks and pricing'}</p>
       </div>
       <div className="flex items-center space-x-2 shrink-0">
-        <button type="button" onClick={onRefresh} disabled={loading} className="ui-btn-secondary ui-btn-sm">
+        <button type="button" onClick={onRefresh} disabled={loading} className="ui-btn-secondary">
           <RefreshCw className={`w-3.5 h-3.5 text-secondary ${loading ? 'animate-spin' : ''}`} />
           <span>{isZh ? '刷新' : 'Refresh'}</span>
         </button>
-        <button type="button" onClick={onCreate} className="ui-btn-primary ui-btn-sm">
+        <button type="button" onClick={onCreate} className="ui-btn-primary">
           <Plus className="w-3.5 h-3.5" />
           <span>{isZh ? '新建模型路由' : 'New Model Route'}</span>
         </button>

@@ -10,13 +10,13 @@ function SkillManifestHeader({ isZh, manifestSkill, setClientGuideModalOpen, set
   return (
     <div className="flex items-center justify-between pb-3 border-b border-light">
       <div className="flex items-center gap-2.5">
-        <div className="p-2 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 rounded-lg">
+        <div className="p-2 bg-brand-selected text-brand-active rounded-lg">
           <FileText className="w-5 h-5" />
         </div>
         <div>
           <h3 id="skill-manifest-modal-title-1" className="text-base font-bold text-primary flex items-center gap-2">
             {manifestSkill.name}
-            <span className="text-xs font-mono font-normal text-amber-600 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded-sm border border-amber-200 dark:border-amber-800">
+            <span className="text-xs font-mono font-normal text-brand-active bg-brand-selected px-1.5 py-0.5 rounded-md border border-brand/25">
               {manifestSkill.id}
             </span>
           </h3>
@@ -29,7 +29,7 @@ function SkillManifestHeader({ isZh, manifestSkill, setClientGuideModalOpen, set
         <a
           href={`/api/v1/skills/${manifestSkill.id}/download`}
           download={`${manifestSkill.id}.zip`}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors shadow-sm"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold ui-btn-primary"
           title={isZh ? '下载包含 SKILL.md 与脚本的 agentskills.io 标准 ZIP 压缩包' : 'Download standard ZIP package containing SKILL.md and scripts'}
         >
           <DownloadCloud className="w-3.5 h-3.5" />
@@ -37,7 +37,7 @@ function SkillManifestHeader({ isZh, manifestSkill, setClientGuideModalOpen, set
         </a>
         <button
           onClick={() => { setSelectedSkillForGuide(manifestSkill); setClientGuideModalOpen(true); }}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-active bg-brand-selected border border-[#355CFF]/30 dark:border-[#91A7FF]/30 rounded-lg hover:bg-[#E0E7FF] dark:hover:bg-[#2e3a5e] transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-active bg-brand-selected border border-brand/25 rounded-lg hover:bg-brand-selected transition-colors"
         >
           <Terminal className="w-3.5 h-3.5" />
           <span>{isZh ? '接入客户端' : 'Connect Client'}</span>
@@ -51,7 +51,7 @@ function SkillManifestHeader({ isZh, manifestSkill, setClientGuideModalOpen, set
 }
 
 function SkillManifestTabBar({ copiedKey, handleCopyText, isZh, manifestSkill, manifestTab, setManifestTab }) {
-  const btnCls = (id) => `flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${manifestTab === id ? 'bg-amber-600 text-white shadow-sm' : 'text-secondary hover:bg-subtle'}`;
+  const btnCls = (id) => `flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${manifestTab === id ? 'bg-brand text-white shadow-xs' : 'text-secondary hover:bg-subtle'}`;
   return (
     <div className="flex items-center justify-between border-b border-light pb-2">
       <div className="flex items-center gap-2">

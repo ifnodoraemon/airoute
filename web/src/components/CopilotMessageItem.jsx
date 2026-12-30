@@ -168,7 +168,7 @@ export default function CopilotMessageItem({
     <div className={`flex items-start space-x-2.5 ${isUser ? 'flex-row-reverse space-x-reverse' : ''}`}>
       <div
         className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
-          isUser ? 'bg-primary text-surface dark:bg-subtle dark:text-primary' : 'bg-brand text-white'
+          isUser ? 'bg-subtle text-primary border border-light' : 'bg-brand text-white'
         }`}
       >
         {isUser ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}

@@ -45,7 +45,7 @@ export default function PlaygroundImageControls({
       <button
         onClick={handleGenerateImage}
         disabled={playLoading}
-        className="ui-btn w-full bg-pink-600 text-white hover:bg-pink-700 shadow-sm"
+        className="ui-btn-primary w-full"
       >
         {playLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
         <span>{playLoading ? (isZh ? '渲染生成中...' : 'Rendering...') : (isZh ? '生成图像' : 'Generate Image')}</span>
