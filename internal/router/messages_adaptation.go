@@ -29,7 +29,7 @@ func recordMessagesAdaptation(ctx context.Context, req *model.ChatCompletionRequ
 	}
 	settings, _ := original.Thinking.(map[string]any)
 	kind := messagesOption(settings["type"], "enabled", "adaptive", "disabled")
-	display := messagesOption(settings["display"], "summarized", "omitted")
+	display := messagesOption(settings["display"], "summarized", "omitted", "updates", "titles", "highlights")
 	effort := messagesOption(original.OutputConfig["effort"], model.ThinkingEfforts()...)
 	protocol := "openai_chat"
 	effective := effort
@@ -75,7 +75,7 @@ func messagesWarnings(original *model.AnthropicInboundRequest, settings map[stri
 		}
 	}
 	warnings = append(warnings, toolResultWarnings(original.Messages)...)
-	if display == "summarized" {
+	if display == "summarized" || display == "updates" || display == "titles" || display == "highlights" {
 		warnings = append(warnings, "thinking summary unavailable on translated channel")
 	}
 	if _, ok := settings["budget_tokens"]; ok {
@@ -112,7 +112,7 @@ func recordMessagesRejection(ctx context.Context, req *model.ChatCompletionReque
 	settings, _ := original.Thinking.(map[string]any)
 	routerLog(ctx).Info("messages translation rejected", "model", req.Model, "native_requirement", nativeReason,
 		"thinking_type", messagesOption(settings["type"], "enabled", "adaptive", "disabled"),
-		"thinking_display", messagesOption(settings["display"], "omitted", "summarized"),
+		"thinking_display", messagesOption(settings["display"], "omitted", "summarized", "updates", "titles", "highlights"),
 		"requested_effort", messagesOption(original.OutputConfig["effort"], model.ThinkingEfforts()...))
 }
 

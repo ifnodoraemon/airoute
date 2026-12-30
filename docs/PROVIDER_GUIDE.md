@@ -82,7 +82,7 @@ Native generation, streaming, embeddings, counting, model lookup and Live use th
 跨协议转译遵循以下规则。
 
 - 原生 Messages 请求保留 `metadata`、`cache_control` 和签名内容。转译时省略元数据和缓存提示，保留提示词、工具定义及文本结果。失败的工具结果带有 `[tool_error]` 前缀。
-- `thinking.type` 的 `enabled` 和 `adaptive` 映射为开启推理，`disabled` 映射为关闭。`thinking.display` 支持 `summarized`、`omitted`、`null` 和省略。转译渠道保留对话正文和工具调用，不输出原始推理内容或伪造签名。要求 `summarized` 时，转译渠道通过响应头告知摘要不可用。需要签名摘要时请选择原生渠道。
+- `thinking.type` 的 `enabled` 和 `adaptive` 映射为开启推理，`disabled` 映射为关闭。`thinking.display` 支持 `summarized`、`omitted`、`updates`、`titles`、`highlights`、`null` 和省略；它只影响响应展示，转译渠道一律接受。`output_config.format` 转为上游 `response_format`，`output_config.task_budget` 无 Chat 对应项时省略，其余 `output_config` 选项仍需原生渠道。映射后的模型能力未知时，转译请求按渠道协议的通用推理参数发送，不直接拒绝；已确认不支持的模型仍拒绝。转译渠道保留对话正文和工具调用，不输出原始推理内容或伪造签名。要求 `summarized` 时，转译渠道通过响应头告知摘要不可用。需要签名摘要时请选择原生渠道。
 - 单独指定 `output_config.effort` 时开启推理。与 `disabled` 同时指定会返回 400。网关按映射后的上游模型校验能力并执行路由限制。显式强度优先使用同名档位。标准档位缺失时，从 low、medium、high、xhigh、max、ultra 中选择最接近且低于请求的可用档位。自定义档位仅精确匹配。请求档位和实际档位都必须符合路由策略，无法满足时继续尝试其他合规渠道。
 - 手动预算 `thinking.budget_tokens` 只能近似转换。按 512、1024、8192、24576、32768 的上限依次映射到 minimal、low、medium、high、xhigh，超出则映射到 max。缺少对应档位时优先向下匹配，低于最低档时取最低档。响应的 `X-Airoute-Warning` 会提示预算已转换。需要精确预算时请配置原生渠道。
 - 工具结果中的 `tool_reference`、纯文本搜索结果和纯文本文档会按原顺序编码成工具消息中的 JSON 文本，保留调用 ID。工具引用不会自动注册或授权新工具。URL 和 Base64 图片会按编号放到所有并行工具结果之后的用户消息中，上游必须支持图片输入。

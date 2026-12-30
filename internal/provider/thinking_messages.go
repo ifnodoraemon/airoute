@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"slices"
 
@@ -17,18 +19,120 @@ func translatedMessagesThinking(req *model.ChatCompletionRequest, channel *model
 	if len(thinkingControlRaw(req)) != 0 {
 		return nil, &UnsupportedTranslationError{Reason: "do not combine thinking_control with provider-native thinking parameters"}
 	}
-	control, err := messagesThinkingControl(original, channel, req.Model)
+	opts, err := parseMessagesOutputConfig(original.OutputConfig)
+	if err != nil {
+		return nil, err
+	}
+	// output_config.format alone is structured output, not a thinking request:
+	// carry it as response_format and leave thinking untouched.
+	if original.Thinking == nil && !opts.hasEffort {
+		if opts.responseFormat == nil {
+			return req, nil
+		}
+		copy := *req
+		copy.Extra = withResponseFormat(req.Extra, opts.responseFormat)
+		return &copy, nil
+	}
+	control, err := messagesThinkingControl(original, channel, req.Model, opts.effort)
 	if err != nil {
 		return nil, err
 	}
 	copy := *req
 	copy.ThinkingIntent = &control
+	if opts.responseFormat != nil {
+		copy.Extra = withResponseFormat(req.Extra, opts.responseFormat)
+	}
 	return &copy, nil
+}
+
+// messagesOutputOptions is the translatable subset of Anthropic output_config.
+type messagesOutputOptions struct {
+	effort         string
+	hasEffort      bool
+	responseFormat json.RawMessage
+}
+
+// parseMessagesOutputConfig splits output_config into the fields a translated
+// upstream can honour. effort maps onto the reasoning control; format becomes
+// response_format; task_budget (a beta model-facing spend hint) has no Chat
+// Completions equivalent and is omitted rather than rejected. Unknown options
+// still require a native Anthropic upstream so nothing is dropped silently.
+func parseMessagesOutputConfig(config map[string]any) (messagesOutputOptions, error) {
+	var opts messagesOutputOptions
+	for key, value := range config {
+		switch key {
+		case "effort":
+			effort, ok := value.(string)
+			if !ok || !model.ValidThinkingEffort(effort) {
+				return opts, &UnsupportedTranslationError{Reason: "output_config.effort must be a named thinking effort"}
+			}
+			opts.effort, opts.hasEffort = effort, true
+		case "format":
+			format, err := messagesResponseFormat(value)
+			if err != nil {
+				return opts, err
+			}
+			opts.responseFormat = format
+		case "task_budget":
+			if !validTaskBudget(value) {
+				return opts, &UnsupportedTranslationError{Reason: "output_config.task_budget must be {type: tokens, total: positive integer}"}
+			}
+		default:
+			return opts, &UnsupportedTranslationError{Reason: fmt.Sprintf("output_config.%s requires native Anthropic Messages", key)}
+		}
+	}
+	return opts, nil
+}
+
+// messagesResponseFormat converts Anthropic's output_config.format
+// ({type: json_schema, schema: S}) into the Chat Completions response_format
+// ({type: json_schema, json_schema: {name, schema}}).
+func messagesResponseFormat(value any) (json.RawMessage, error) {
+	format, ok := value.(map[string]any)
+	if !ok {
+		return nil, &UnsupportedTranslationError{Reason: "output_config.format must be an object"}
+	}
+	schema, hasSchema := format["schema"]
+	if format["type"] != "json_schema" || !hasSchema {
+		return nil, &UnsupportedTranslationError{Reason: "only output_config.format json_schema with a schema can be translated"}
+	}
+	out, err := json.Marshal(map[string]any{
+		"type": "json_schema",
+		"json_schema": map[string]any{
+			"name":   "response",
+			"schema": schema,
+		},
+	})
+	if err != nil {
+		return nil, &UnsupportedTranslationError{Reason: "output_config.format schema cannot be serialized"}
+	}
+	return out, nil
+}
+
+func validTaskBudget(value any) bool {
+	budget, ok := value.(map[string]any)
+	if !ok {
+		return false
+	}
+	if kind, present := budget["type"]; present && kind != "tokens" {
+		return false
+	}
+	total, ok := budget["total"].(float64)
+	return ok && total > 0 && math.Trunc(total) == total
+}
+
+func withResponseFormat(extra model.ExtraFields, format json.RawMessage) model.ExtraFields {
+	out := make(model.ExtraFields, len(extra)+1)
+	for k, v := range extra {
+		out[k] = v
+	}
+	out["response_format"] = format
+	return out
 }
 
 // Claude Code sends display alongside type even for its default adaptive
 // mode. Display concerns response presentation, not the requested effort.
-func messagesThinkingControl(original *model.AnthropicInboundRequest, channel *model.ChannelConfig, name string) (model.ThinkingControl, error) {
+func messagesThinkingControl(original *model.AnthropicInboundRequest, channel *model.ChannelConfig, name, effort string) (model.ThinkingControl, error) {
 	var control model.ThinkingControl
 	settings, ok := original.Thinking.(map[string]any)
 	if original.Thinking != nil && !ok {
@@ -38,19 +142,20 @@ func messagesThinkingControl(original *model.AnthropicInboundRequest, channel *m
 		switch field {
 		case "type", "budget_tokens":
 		case "display":
+			// display selects response presentation only (summaries, progress
+			// notes, titles). The translated adapter never emits reasoning text,
+			// so every current value is accepted and treated alike: the request
+			// still carries the effort/mode intent. Anthropic's documented
+			// values are summarized, omitted, null and the beta-gated updates
+			// and titles (plus Claude Code's highlights).
 			switch value {
-			case nil, "omitted", "summarized":
-				// The response adapter omits unsupported summaries. Never synthesize a signed block.
+			case nil, "omitted", "summarized", "updates", "titles", "highlights":
 			default:
-				return control, &UnsupportedTranslationError{Reason: "thinking.display must be summarized, omitted or null"}
+				return control, &UnsupportedTranslationError{Reason: "thinking.display must be summarized, omitted, updates, titles, highlights or null"}
 			}
 		default:
 			return control, &UnsupportedTranslationError{Reason: "unrecognized thinking field requires native Anthropic Messages"}
 		}
-	}
-	effort, err := messagesOutputEffort(original.OutputConfig)
-	if err != nil {
-		return control, err
 	}
 	switch settings["type"] {
 	case "enabled", "adaptive":
@@ -81,17 +186,6 @@ func messagesThinkingControl(original *model.AnthropicInboundRequest, channel *m
 	}
 	control.Effort = effort
 	return control, nil
-}
-
-func messagesOutputEffort(config map[string]any) (string, error) {
-	if len(config) == 0 {
-		return "", nil
-	}
-	effort, ok := config["effort"].(string)
-	if !ok || !model.ValidThinkingEffort(effort) || len(config) != 1 {
-		return "", &UnsupportedTranslationError{Reason: "only a named output_config.effort can be translated; other output_config options require native Anthropic Messages"}
-	}
-	return effort, nil
 }
 
 // Preserve exact provider levels, including explicitly configured custom
