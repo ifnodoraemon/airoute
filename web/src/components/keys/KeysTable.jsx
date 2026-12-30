@@ -96,7 +96,7 @@ export default function KeysTable(props) {
         <KeysNoMatchState resetFilters={resetFilters} isZh={isZh} />
       ) : (
         <div className="overflow-x-auto w-full">
-          <table className="w-full text-left border-collapse sm:min-w-[760px]">
+          <table className="w-full text-left border-collapse sm:min-w-[760px] [&_td]:px-2.5 [&_th]:px-2.5">
             <KeysTableHeader {...{ columns, isVisible, sort, toggleSort, allVisibleSelected, sortedKeys, setSelectedKeyIds, isZh }} />
             <tbody className="divide-y divide-light/60 text-[13px]">
               {sortedKeys.map((k) => (

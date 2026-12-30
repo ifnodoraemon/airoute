@@ -83,12 +83,12 @@ export default function WalletRedemptionCards({
           </div>
         </div>
 
-        {redemptionsError && <div role="alert" className="ui-panel p-4 text-sm">{redemptionsError}</div>}
+        {redemptionsError && <div role="alert" className="ui-card p-4 text-sm">{redemptionsError}</div>}
         {redemptions.length > 0 ? (
           <RedemptionsTable {...{ redemptions, copyText, handleDeleteRedemption, isZh }} />
         ) : !redemptionsError && (
           <div className="py-12 text-center ui-meta space-y-3">
-            <Gift className="w-8 h-8 text-[#656B75]/40 mx-auto" />
+            <Gift className="w-8 h-8 text-secondary/40 mx-auto" />
             <p>{isZh ? '暂无兑换卡记录，点击右上角「批量生成兑换卡」即可立即创建卡密。' : 'No gift card records yet. Click "Generate Gift Cards" in the top right to create cards.'}</p>
           </div>
         )}

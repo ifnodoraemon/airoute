@@ -24,7 +24,7 @@ export const translations = {
     navUsers: '用户管理',
     navPlayground: '调试演练',
     navDocs: '开发文档',
-    navViewDocs: '开发文档 ↗',
+    navViewDocs: '开发文档',
 
     // Dashboard Overview & SLA Cockpit
 
@@ -109,7 +109,7 @@ export const translations = {
     navUsers: 'Users',
     navPlayground: 'Playground',
     navDocs: 'Docs',
-    navViewDocs: 'Docs ↗',
+    navViewDocs: 'Docs',
 
     // Dashboard Overview & SLA Cockpit
 

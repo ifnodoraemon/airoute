@@ -122,7 +122,7 @@ export default function WalletHistory(props) {
       refresh={() => load(page.mode, page.number, page.cursors)} />}
     {page && page.mode !== 'movements' && <form className="flex flex-wrap gap-2"
       onSubmit={event => { event.preventDefault(); load(page.mode, number.trim()); }}>
-      <input className="ui-input" value={number} onChange={e => setNumber(e.target.value)}
+      <input className="ui-field ui-field-sm flex-1 min-w-[180px]" value={number} onChange={e => setNumber(e.target.value)}
         placeholder={isZh ? '输入完整订单号' : 'Exact order number'} aria-label={isZh ? '订单号' : 'Order number'} />
       <button className="ui-btn-secondary" disabled={busy}>{page.mode === 'operations'
         ? (isZh ? '全平台查单' : 'Search all users') : (isZh ? '查找订单' : 'Find order')}</button>

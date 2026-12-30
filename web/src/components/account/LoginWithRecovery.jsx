@@ -6,7 +6,7 @@ export default function LoginWithRecovery({ children, isZh, onSubmit }) {
   return (
     <>
       <form onSubmit={onSubmit} className="space-y-4">{children}</form>
-      <button className="ui-btn-secondary ui-btn-sm" type="button" onClick={() => setRecover(true)}>
+      <button className="ui-btn-ghost ui-btn-sm self-start -ml-2" type="button" onClick={() => setRecover(true)}>
         {isZh ? '忘记密码？' : 'Forgot password?'}
       </button>
     </>

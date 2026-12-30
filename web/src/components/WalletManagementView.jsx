@@ -75,9 +75,9 @@ export default function WalletManagementView({ adminUser, adminFetch, showToast,
 
   return (
     <div className="space-y-6">
-      {ctrl.checkoutMessage && <div role="status" className="ui-panel p-4 text-sm">{ctrl.checkoutMessage}{ctrl.checkoutReturn.order && <div className="ui-meta mt-1 font-mono">{ctrl.checkoutReturn.order}</div>}</div>}
+      {ctrl.checkoutMessage && <div role="status" className="ui-card p-4 text-sm">{ctrl.checkoutMessage}{ctrl.checkoutReturn.order && <div className="ui-meta mt-1 font-mono">{ctrl.checkoutReturn.order}</div>}</div>}
       {ctrl.walletError && ctrl.activeTab === 'wallet' && (
-        <div role="alert" className="ui-panel p-4 text-sm flex items-center justify-between gap-3">
+        <div role="alert" className="ui-card p-4 text-sm flex items-center justify-between gap-3">
           <span>{ctrl.walletError}</span>
           <button onClick={ctrl.fetchWallet} disabled={ctrl.loading} className="ui-btn-secondary ui-btn-sm">{isZh ? '重试' : 'Retry'}</button>
         </div>

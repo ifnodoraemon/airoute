@@ -49,11 +49,11 @@ function TierCard({ walletData, isZh }) {
     <div className="ui-card p-6 flex flex-col justify-between">
       <div>
         <div className="text-xs font-semibold text-secondary flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-amber-500" />
+          <Sparkles className="w-4 h-4 text-brand-active" />
           <span>{isZh ? '账号保障等级' : 'Account Tier'}</span>
         </div>
         <div className="mt-3">
-          <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+          <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-semibold bg-brand-selected text-brand-active border border-brand/25">
             {walletData.group_name === 'default'
               ? (isZh ? '默认分组 (Standard)' : 'Default (Standard)')
               : `${walletData.group_name.toUpperCase()} ${isZh ? '专属保障' : 'Tier'}`}

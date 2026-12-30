@@ -38,7 +38,7 @@ function QuotaPresetButtons({ setQuotaMode, setQuotaValue, isZh }) {
             setQuotaMode('delta');
             setQuotaValue(String(num));
           }}
-          className="px-2 py-1 bg-subtle hover:bg-[#E4E6E9] dark:hover:bg-[#2C3038] rounded-md text-xs font-medium text-primary cursor-pointer"
+          className="px-2 py-1 bg-subtle hover:bg-light dark:hover:bg-subtle rounded-md text-xs font-medium text-primary cursor-pointer"
         >
           +{num}
         </button>
