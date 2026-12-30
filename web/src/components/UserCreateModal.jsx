@@ -1,5 +1,4 @@
 import { UserPlus, RefreshCw, AlertCircle, Eye, EyeOff, Sparkles, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 function UserCreatePasswordField({
@@ -173,7 +172,6 @@ export default function UserCreateModal(props) {
   const {
     addModalError, addUserConfirming, discardAddUser, isZh, keepEditingAddUser, lang, requestCloseAddUser,
   } = props;
-  useModalA11y(true, () => requestCloseAddUser());
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 const CONSOLE_POLL_MS = 15000;
-const REFRESH_ON_ENTER_TABS = new Set(['channels', 'routes', 'pricing', 'keys']);
+const REFRESH_ON_ENTER_TABS = new Set(['channels', 'models', 'pricing', 'keys']);
 
 function useConsolePollEffect({ adminToken, currentTabRef, fetchData, fetchRecentLogs, restoringSession, viewMode }) {
   useEffect(() => {

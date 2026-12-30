@@ -17,7 +17,7 @@ export function endpointsForBackgroundTab(tab, isAdminSession) {
       return { channels: isAdminSession, keys: true, stats: true, models: false, routes: false, pricing: false };
     case 'channels':
       return { channels: isAdminSession, keys: false, stats: false, models: true, routes: false, pricing: false };
-    case 'routes':
+    case 'models':
       return { channels: isAdminSession, keys: false, stats: false, models: true, routes: isAdminSession, pricing: true };
     case 'pricing':
       return { channels: false, keys: false, stats: false, models: true, routes: false, pricing: true };

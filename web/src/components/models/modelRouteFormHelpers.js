@@ -73,6 +73,9 @@ export function inferCandidatePricing(model) {
 export function buildRoutePayload(state, targetModel, modelRoute) {
   return {
     model: targetModel,
+    // Pin the pricing group being edited so a route opened for a non-default
+    // group does not overwrite the default group's prices.
+    group_name: modelRoute?.group_name || 'default',
     fallback_model: state.fallbackModel === targetModel ? '' : state.fallbackModel,
     thinking_policy: state.thinkingPolicy,
     provider_updates: state.providers.map((p) => ({

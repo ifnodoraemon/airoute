@@ -1,5 +1,4 @@
 import { Plus, Sliders } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import { AddGroupTierModal, GroupTierCard } from './PricingGroupTiersParts';
 
 function GroupTiersBanner({ isAdmin, isZh, savingGroups, handleSaveGroupMultipliers, setShowAddGroupModal }) {
@@ -39,7 +38,6 @@ export default function PricingGroupTiers({
   newGroupInputMultiplier, savingGroups, setNewGroupInputKey, setNewGroupInputMultiplier,
   setShowAddGroupModal, showAddGroupModal
 }) {
-  useModalA11y(!!showAddGroupModal, () => setShowAddGroupModal(false));
   return (
     <div className="space-y-6">
       <GroupTiersBanner {...{ isAdmin, isZh, savingGroups, handleSaveGroupMultipliers, setShowAddGroupModal }} />

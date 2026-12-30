@@ -1,5 +1,4 @@
 import { FileText, Check, Copy, X, Terminal, Code2, DownloadCloud, FolderTree } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import {
   SkillManifestBundleTreeTab,
   SkillManifestMetadataTab,
@@ -82,7 +81,6 @@ export default function SkillManifestModal({
   copiedKey, handleCopyText, isZh, manifestSkill, manifestTab, origin, setClientGuideModalOpen,
   setManifestSkill, setManifestTab, setSelectedSkillForGuide, storageStatus
 }) {
-  useModalA11y(true, () => setManifestSkill(null));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"

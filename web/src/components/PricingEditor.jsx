@@ -1,5 +1,4 @@
 import { RefreshCw, AlertCircle, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import PricingOffPeakFields from './PricingOffPeakFields';
 import DiscardChangesDialog from './DiscardChangesDialog';
 import { PricingBaseRatesFields, PricingGroupField, PricingModelField } from './PricingEditorFields';
@@ -30,7 +29,6 @@ export default function PricingEditor({
   isDayActive, isZh, keepEditingPricing, lang, pricingConfirming, requestClosePricing, saving, setFormData,
   toggleSlotDay, unpricedModels
 }) {
-  useModalA11y(true, () => requestClosePricing());
   return (
     <div
       data-testid="pricing-modal-overlay"

@@ -1,5 +1,4 @@
 import { Plus, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 
 function SkillCreateHeader({ editingSkillId, isZh, setCreateModalOpen }) {
   return (
@@ -89,7 +88,6 @@ function SkillManifestFields({ isZh, newSkill, setNewSkill }) {
 export default function SkillCreateModal({
   editingSkillId, handleCreateSkill, isZh, newSkill, savingSkill, setCreateModalOpen, setNewSkill
 }) {
-  useModalA11y(true, () => setCreateModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"

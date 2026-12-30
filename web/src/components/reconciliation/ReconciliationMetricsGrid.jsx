@@ -29,7 +29,7 @@ export default function ReconciliationMetricsGrid({ summary, summaryUncachedProm
       label: isZh ? '已对账调用量' : 'Invocations',
       icon: <Activity className="w-4 h-4 text-brand-active" />,
       value: (summary.total_requests || 0).toLocaleString(),
-      meta: isZh ? `成功率 ${summary.success_rate || 100}%` : `Success ${summary.success_rate || 100}%`,
+      meta: isZh ? `成功率 ${summary.success_rate ?? 100}%` : `Success ${summary.success_rate ?? 100}%`,
       metaClass: 'text-xs text-emerald-600 dark:text-emerald-400 mt-0.5 truncate font-medium tabular-nums',
     },
     {

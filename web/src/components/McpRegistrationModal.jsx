@@ -1,5 +1,4 @@
 import { Plus, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 
 function McpRegistrationHeader({ isZh, onClose }) {
   return (
@@ -114,7 +113,6 @@ function McpRegistrationDetailsFields({ isZh, newServer, setNewServer }) {
 export default function McpRegistrationModal({
   editingServerId, handleCreateServer, isZh, newServer, savingServer, setAddServerModalOpen, setNewServer,
 }) {
-  useModalA11y(true, () => setAddServerModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"

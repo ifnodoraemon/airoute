@@ -55,7 +55,7 @@ function renderChannels(ctx) {
 function renderKeys(ctx, isAdmin) {
   const onNavigateToDashboard = (keyId) => {
     if (!isAdmin) {
-      ctx.setLogFilters({ q: '', key_id: String(keyId), session: '', correlation_type: 'session_id', range: 'all', start: '', end: '', model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all' });
+      ctx.setLogFilters({ q: '', key_id: String(keyId), session: '', correlation_type: 'session_id', range: 'all', start: '', end: '', model: 'all', channel: 'all', status: 'all', cache: 'all', latency: 'all', page: '1' });
       ctx.resetOffset();
       ctx.setCurrentTab('logs');
       return;
@@ -176,6 +176,17 @@ export default function ConsoleContent() {
       setCurrentTab(fallbackTab);
     }
   }, [isAllowed, fallbackTab, setCurrentTab]);
+
+  // A skill trial scenario is consumed once by the Playground mount that
+  // receives it as its initial state: clearing it here stops a later visit to
+  // the tab from re-applying an old system prompt and overwriting the operator's.
+  const playgroundScenario = ctx.playgroundScenario;
+  const setPlaygroundScenario = ctx.setPlaygroundScenario;
+  useEffect(() => {
+    if (effectiveTab === 'playground' && playgroundScenario && setPlaygroundScenario) {
+      setPlaygroundScenario(null);
+    }
+  }, [effectiveTab, playgroundScenario, setPlaygroundScenario]);
 
   return (
     <ErrorBoundary key={effectiveTab} lang={ctx.lang}>

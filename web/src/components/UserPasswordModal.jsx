@@ -1,5 +1,4 @@
 import { Key, RefreshCw, Eye, EyeOff, Sparkles, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 function PasswordToggleInput({ value, onChange, placeholder, autoComplete, visible, onToggle, className }) {
@@ -87,7 +86,6 @@ export default function UserPasswordModal(props) {
     discardReset, isSelfPasswordReset, isZh, keepEditingReset, lang, requestCloseReset,
     resetConfirming, resetModalError, resetTargetUser,
   } = props;
-  useModalA11y(true, () => requestCloseReset());
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"

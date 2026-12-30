@@ -1,5 +1,4 @@
 import { X, Send, Radio, BookOpen, Lock, Check, XCircle } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import McpProbeSelection from './McpProbeSelection';
 import McpProbeArguments from './McpProbeArguments';
 import McpProbeTrace from './McpProbeTrace';
@@ -98,7 +97,6 @@ function McpProbeActionBar({ probeLatency, probeFailed, probeRunning, handleRunP
 
 export default function McpProbeModal(props) {
   const { isZh, messagesUrl, probeFailed, probeLatency, probeMethod, probeRunning, probeToken, handleRunProbe, setProbeModalOpen, setProbeToken } = props;
-  useModalA11y(true, () => setProbeModalOpen(false));
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"

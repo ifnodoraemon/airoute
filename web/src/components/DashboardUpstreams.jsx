@@ -45,7 +45,7 @@ function UpstreamRow({ ch, handleTestChannel, isZh, latInfo, testingId }) {
       <td className="ui-td font-mono tabular-nums text-right whitespace-nowrap">
         {latInfo ? (
           latInfo.success ? (
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">{latInfo.latencyMs} ms</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-medium">{latInfo.latency_ms} ms</span>
           ) : (
             <span className="text-rose-500">{isZh ? '异常' : 'Error'}</span>
           )

@@ -1,5 +1,4 @@
 import { Check, Copy, X, AlertCircle, FileCode, Lock } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 
 const CONFIG_CLIENTS = [
   { id: 'cursor', label: 'Cursor (.cursor/mcp.json)' },
@@ -96,7 +95,6 @@ export default function McpConfigModal({
   getCursorConfig, getPythonSnippet, handleCopyText, isZh, selectedServerForConfig, setActiveConfigClient,
   setConfigModalOpen, setConfigToken,
 }) {
-  useModalA11y(true, () => setConfigModalOpen(false));
   const clients = [...CONFIG_CLIENTS, { id: 'curl', label: isZh ? 'cURL / 终端 CLI' : 'cURL / Terminal CLI' }];
   const code = activeConfigClient === 'cursor' ? getCursorConfig()
     : activeConfigClient === 'claude' ? getClaudeConfig()

@@ -1,5 +1,4 @@
 import { RefreshCw, Coins, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
 function QuotaModeToggle({ quotaMode, setQuotaMode, isZh }) {
@@ -95,7 +94,6 @@ export default function UserQuotaModal(props) {
   const {
     discardQuota, isZh, keepEditingQuota, lang, quotaConfirming, quotaModalError, quotaTargetUser, requestCloseQuota,
   } = props;
-  useModalA11y(true, () => requestCloseQuota());
   return (
     <div
       className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-xs animate-in fade-in"

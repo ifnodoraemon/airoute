@@ -108,7 +108,7 @@ function ConsoleTraceTopologyDialogs({ ctx }) {
           onClose={() => setShowTopologyModal(false)}
           adminFetch={apiFetch}
           onViewLogs={(model, trace = '') => {
-            setLogFilters({ q: trace, range: 'all', start: '', end: '', session: '', model, channel: 'all', status: 'all', cache: 'all', latency: 'all' });
+            setLogFilters({ q: trace, key_id: '', range: 'all', start: '', end: '', session: '', correlation_type: 'session_id', model, channel: 'all', status: 'all', cache: 'all', latency: 'all', page: '1' });
             resetOffset();
             setCurrentTab('logs');
           }}

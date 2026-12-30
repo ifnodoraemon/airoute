@@ -1,5 +1,4 @@
 import { Gift, RefreshCw, Sparkles, X } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 
 function WalletGenerateActions({ generating, isZh, setShowGenModal }) {
   return (
@@ -71,7 +70,6 @@ function WalletGenerateForm({
 
 export default function WalletGenerateModal(props) {
   const { isZh, setShowGenModal } = props;
-  useModalA11y(true, () => setShowGenModal(false));
   return (
     <div
       className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm animate-in fade-in"

@@ -1,5 +1,4 @@
 import { X, Terminal } from 'lucide-react';
-import useModalA11y from '../hooks/useModalA11y';
 import { SkillClientGuideContent, SkillDecoupledBanner } from './SkillClientGuideTabs';
 
 const CLIENT_TABS = [
@@ -13,7 +12,6 @@ export default function SkillClientGuide({
   activeClientTab, copiedKey, handleCopyText, isZh, origin, selectedSkillForGuide, setActiveClientTab,
   setClientGuideModalOpen
 }) {
-  useModalA11y(true, () => setClientGuideModalOpen(false));
   const currentId = selectedSkillForGuide?.id || 'git-workflow';
 
   return (

@@ -6,14 +6,14 @@ export default function ConsoleDashboard() {
   const {
   adminUser, batchTesting, channelLatencies, channels, dashboardSelectedKey, fetchData, fetchRecentLogs,
   handleBatchTest, handleTestChannel, keys, lang, logs, recentLogs, resetOffset, setActiveLogDetail,
-  setCurrentTab, setDashboardSelectedKey, setLogFilters, setShowChannelModal, setShowTopologyModal, showToast,
-  stats, testingId, models, setShowOnboardingModal
+  setCurrentTab, setDashboardSelectedKey, setLogFilters, setShowTopologyModal, showToast,
+  stats, testingId, models, setShowOnboardingModal, openCreateChannel
 } = useConsoleContext();
   return (
     <DashboardView
       stats={stats}
       onNavigateToErrors={() => {
-        setLogFilters({ q: '', range: 'all', start: '', end: '', session: '', model: 'all', channel: 'all', status: 'error', cache: 'all', latency: 'all' });
+        setLogFilters({ q: '', key_id: '', range: 'all', start: '', end: '', session: '', correlation_type: 'session_id', model: 'all', channel: 'all', status: 'error', cache: 'all', latency: 'all', page: '1' });
         resetOffset();
         setCurrentTab('logs');
       }}
@@ -28,7 +28,7 @@ export default function ConsoleDashboard() {
       fetchLogs={fetchRecentLogs}
       showToast={showToast}
       setCurrentTab={setCurrentTab}
-      setShowChannelModal={setShowChannelModal}
+      setShowChannelModal={openCreateChannel}
       setActiveLogDetail={setActiveLogDetail}
       adminUser={adminUser}
       adminFetch={apiFetch}
