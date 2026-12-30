@@ -37,7 +37,6 @@ function setup({ channels = [], channelLatencies = {}, ...props } = {}) {
     handleTestChannel: vi.fn(),
     handleEditChannel: vi.fn(),
     handleDeleteChannel: vi.fn(),
-    onNavigateToReconciliation: vi.fn(),
     showToast: vi.fn(),
   };
   const utils = render(
