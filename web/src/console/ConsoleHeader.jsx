@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { consoleTabTitle } from '../lib/consoleNavigation';
 import { useConsoleChromeContext } from './ConsoleContext';
-import { Search, Globe, LogOut, User, Sun, Moon, Menu, Megaphone } from 'lucide-react';
+import { Search, Globe, LogOut, User, Sun, Moon, Menu, Megaphone, Sparkles } from 'lucide-react';
 import { navGroupForTab, navGroupLabel } from '../lib/navGroups';
 
 import NotificationBell from '../components/NotificationBell';
@@ -63,52 +63,54 @@ function HeaderSearchButtons({ setShowCommandPalette, isZh }) {
 }
 
 function HeaderUtilityControls({
-  theme, toggleTheme, lang, toggleLang, t, isZh, notificationCounts,
+  theme, toggleTheme, lang, toggleLang, t, isZh, notificationCounts, showAiCopilot, setShowAiCopilot,
   setNotificationKind, setCurrentTab, isAdmin, setEditingAnnouncementId, setShowAnnouncementModal,
 }) {
   const themeLabel = theme === 'dark'
     ? (isZh ? '切换为浅色模式' : 'Switch to Light Mode')
     : (isZh ? '切换为深色模式' : 'Switch to Dark Mode');
+  const copilotLabel = isZh ? 'AI 智能副驾驶 (⌘J)' : 'AI Copilot (⌘J)';
   return (
     <>
       <button
         type="button"
-        onClick={toggleTheme}
-        className="ui-btn-secondary p-2"
-        aria-label={themeLabel}
-        title={themeLabel}
+        onClick={() => setShowAiCopilot && setShowAiCopilot((prev) => !prev)}
+        aria-pressed={!!showAiCopilot}
+        aria-label={copilotLabel}
+        title={copilotLabel}
+        className={`ui-btn-secondary ui-btn-sm ${showAiCopilot ? 'border-brand/35 bg-brand-selected text-brand-active' : ''}`}
       >
+        <Sparkles className="w-3.5 h-3.5 text-brand-active" />
+        <span className="hidden sm:inline">{isZh ? '副驾驶' : 'Copilot'}</span>
+        <kbd className="hidden lg:inline-flex items-center px-1 py-0.5 text-[10px] font-mono bg-subtle border border-light rounded text-secondary">⌘J</kbd>
+      </button>
+      <button type="button" onClick={toggleTheme} className="ui-btn-secondary p-2" aria-label={themeLabel} title={themeLabel}>
         {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-secondary" />}
       </button>
-
       <button
-        type="button"
-        onClick={toggleLang}
-        className="ui-btn-secondary ui-btn-sm"
+        type="button" onClick={toggleLang} className="ui-btn-secondary ui-btn-sm"
+        aria-label={lang === 'zh' ? 'Switch to English' : '切换为简体中文'}
         title={lang === 'zh' ? 'Switch to English' : '切换为简体中文'}
       >
         <Globe className="w-3.5 h-3.5 text-secondary" />
-        <span>{t.langToggle}</span>
+        <span className="hidden sm:inline">{t.langToggle}</span>
       </button>
-
       <NotificationBell
-        counts={notificationCounts}
-        lang={lang}
+        counts={notificationCounts} lang={lang}
         onClick={() => {
           setNotificationKind(notificationCounts?.message_unread_count > 0 ? 'message' : 'announcement');
           setCurrentTab('notifications');
         }}
       />
-
       {isAdmin && (
         <button
           type="button"
           onClick={() => { setEditingAnnouncementId(null); setShowAnnouncementModal(true); }}
-          className="hidden lg:inline-flex ui-btn-secondary ui-btn-sm"
+          className="hidden sm:inline-flex ui-btn-secondary p-2"
+          aria-label={isZh ? '发布全站公告' : 'Publish announcement'}
           title={isZh ? '发布全站公告' : 'Publish announcement'}
         >
           <Megaphone className="w-3.5 h-3.5 text-brand-active" />
-          <span>{isZh ? '发布公告' : 'Announcement'}</span>
         </button>
       )}
     </>
@@ -145,7 +147,8 @@ function ConsoleHeader() {
   const {
     adminUser, currentTab, handleLogout, isZh, lang, mobileMenuOpen, notificationCounts, setAccountModalTab,
     setCurrentTab, setEditingAnnouncementId, setMobileMenuOpen, setNotificationKind, setShowAccountModal,
-    setShowAnnouncementModal, setShowCommandPalette, t, theme, toggleLang, toggleTheme,
+    setShowAiCopilot, setShowAnnouncementModal, setShowCommandPalette, showAiCopilot, t, theme, toggleLang,
+    toggleTheme,
   } = useConsoleChromeContext();
   const isAdmin = adminUser?.role === 'admin';
   const groupLabel = navGroupLabel(navGroupForTab(currentTab, isAdmin), isZh) || (isZh ? '文档' : 'Docs');
@@ -171,6 +174,8 @@ function ConsoleHeader() {
           t={t}
           isZh={isZh}
           notificationCounts={notificationCounts}
+          showAiCopilot={showAiCopilot}
+          setShowAiCopilot={setShowAiCopilot}
           setNotificationKind={setNotificationKind}
           setCurrentTab={setCurrentTab}
           isAdmin={isAdmin}
