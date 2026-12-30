@@ -49,31 +49,31 @@ export function SkillManifestBundleTreeTab({ manifestSkill, storageStatus, origi
     <div className="space-y-4">
       <SkillStorageBanner manifestSkill={manifestSkill} storageStatus={storageStatus} isZh={isZh} />
       <div className="bg-code-bg text-code-text p-4 rounded-xl font-mono text-xs border border-light space-y-1.5">
-        <div className="text-amber-400 font-bold flex items-center gap-1.5 pb-2 border-b border-gray-800">
+        <div className="text-brand-active font-bold flex items-center gap-1.5 pb-2 border-b border-light">
           <Folder className="w-4 h-4" />
           <span>{manifestSkill.id}.zip ({isZh ? 'agentskills.io 标准封装包' : 'agentskills.io standard bundle'})</span>
         </div>
-        <div className="pl-4 space-y-1 text-gray-300 text-xs">
+        <div className="pl-4 space-y-1 text-secondary text-xs">
           <div className="text-blue-400 flex items-center gap-1.5"><span>└── {manifestSkill.id}/</span></div>
-          <div className="pl-6 space-y-1 text-gray-300">
+          <div className="pl-6 space-y-1 text-secondary">
             <div className="flex items-center justify-between text-emerald-300">
               <span>├── SKILL.md</span>
-              <span className="text-gray-400 text-xs">{isZh ? '# 核心 SOP 流程契约与三级执行阶段' : '# Core SOP contract & 3-stage execution'}</span>
+              <span className="text-secondary/70 text-xs">{isZh ? '# 核心 SOP 流程契约与三级执行阶段' : '# Core SOP contract & 3-stage execution'}</span>
             </div>
             <div className="text-blue-300"><span>└── references/</span></div>
-            <div className="pl-6 flex items-center justify-between text-sky-300">
+            <div className="pl-6 flex items-center justify-between text-brand-active">
               <span>    └── metadata.json</span>
-              <span className="text-gray-400 text-xs">{isZh ? '# 技能描述、版本与作者元数据' : '# Skill description, version, and author metadata'}</span>
+              <span className="text-secondary/70 text-xs">{isZh ? '# 技能描述、版本与作者元数据' : '# Skill description, version, and author metadata'}</span>
             </div>
           </div>
         </div>
       </div>
       <div className="p-3 bg-subtle rounded-xl border border-light space-y-1.5 text-xs">
-        <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 font-medium">
+        <div className="flex items-center justify-between text-secondary font-medium">
           <span>{isZh ? '终端下载并解压命令 (Terminal Quickstart)' : 'Terminal Quickstart Download & Unzip'}</span>
           <button
             onClick={() => handleCopyText(`curl -sL ${origin}/api/v1/skills/${manifestSkill.id}/download -o ${manifestSkill.id}.zip && unzip -q -o ${manifestSkill.id}.zip -d skills/`, 'tree-curl')}
-            className="text-xs text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs text-brand-active hover:underline inline-flex items-center gap-1"
           >
             {copiedKey === 'tree-curl' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             {isZh ? '复制命令' : 'Copy Command'}
@@ -123,7 +123,7 @@ export function SkillManifestMetadataTab({ manifestSkill, storageStatus, copiedK
         <span>{isZh ? 'agentskills.io 元数据声明契约' : 'agentskills.io Metadata Contract'}</span>
         <button
           onClick={() => handleCopyText(JSON.stringify(baseMetadata, null, 2), 'meta-json')}
-          className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:underline"
+          className="inline-flex items-center gap-1 text-brand-active hover:underline"
         >
           {copiedKey === 'meta-json' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
           <span>{copiedKey === 'meta-json' ? (isZh ? '已复制' : 'Copied') : (isZh ? '复制 JSON' : 'Copy JSON')}</span>

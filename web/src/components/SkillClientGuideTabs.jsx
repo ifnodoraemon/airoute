@@ -2,8 +2,8 @@ import { Check, CheckCircle2, Copy, DownloadCloud } from 'lucide-react';
 
 export function SkillDecoupledBanner({ currentId, isZh }) {
   return (
-    <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-1.5">
-      <div className="font-semibold flex items-center justify-between text-amber-800 dark:text-amber-100">
+    <div className="p-3 bg-brand-selected/60 rounded-lg border border-brand/20 text-xs text-primary leading-relaxed space-y-1.5">
+      <div className="font-semibold flex items-center justify-between text-primary">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>{isZh ? 'SOP 规范正文与客户端接入完全解耦' : 'SOP Specification decoupled from client environments'}</span>
@@ -11,7 +11,7 @@ export function SkillDecoupledBanner({ currentId, isZh }) {
         <a
           href={`/api/v1/skills/${currentId}/download`}
           download={`${currentId}.zip`}
-          className="ui-btn ui-btn-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+          className="ui-btn-primary ui-btn-sm"
         >
           <DownloadCloud className="w-3.5 h-3.5" />
           {isZh ? `一键下载 ${currentId}.zip` : `Download ${currentId}.zip`}
@@ -19,9 +19,9 @@ export function SkillDecoupledBanner({ currentId, isZh }) {
       </div>
       <p>
         {isZh ? (
-          <>技能遵循 <strong>agentskills.io</strong> 开放标准以标准 ZIP 压缩包分发。<code className="font-mono bg-white/70 dark:bg-gray-800 px-1 py-0.5 rounded-sm">SKILL.md</code> 内部保持纯净的 SOP 规范与规则契约，不掺杂任何特定客户端安装脚本。工具由本机系统环境或 MCP 协议广场提供，<strong>零网络下载等待</strong>。</>
+          <>技能遵循 <strong>agentskills.io</strong> 开放标准以标准 ZIP 压缩包分发。<code className="font-mono bg-surface px-1 py-0.5 rounded-sm">SKILL.md</code> 内部保持纯净的 SOP 规范与规则契约，不掺杂任何特定客户端安装脚本。工具由本机系统环境或 MCP 协议广场提供，<strong>零网络下载等待</strong>。</>
         ) : (
-          <>Skills follow open <strong>agentskills.io</strong> standard distributed as ZIP archives. <code className="font-mono bg-white/70 dark:bg-gray-800 px-1 py-0.5 rounded-sm">SKILL.md</code> maintains pure SOP contracts without vendor lock-in. Tools are provided locally or via MCP protocol, <strong>with zero wait</strong>.</>
+          <>Skills follow open <strong>agentskills.io</strong> standard distributed as ZIP archives. <code className="font-mono bg-surface px-1 py-0.5 rounded-sm">SKILL.md</code> maintains pure SOP contracts without vendor lock-in. Tools are provided locally or via MCP protocol, <strong>with zero wait</strong>.</>
         )}
       </p>
     </div>
@@ -36,7 +36,7 @@ function ClaudeCodeGuide({ currentId, origin, copiedKey, handleCopyText, isZh })
           <span>{isZh ? '步骤 1：下载并解压标准技能包至 Claude Code 技能目录' : 'Step 1: Download & unzip standard package to Claude Code skills dir'}</span>
           <button
             onClick={() => handleCopyText(`mkdir -p .claude/skills && curl -sL ${origin}/api/v1/skills/${currentId}/download -o ${currentId}.zip && unzip -q -o ${currentId}.zip -d .claude/skills/ && rm -f ${currentId}.zip`, 'cmd-claude-curl')}
-            className="text-xs text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs text-brand-active hover:underline inline-flex items-center gap-1"
           >
             {copiedKey === 'cmd-claude-curl' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             {isZh ? '复制一键命令' : 'Copy Command'}
@@ -71,7 +71,7 @@ function OpenCodeGuide({ currentId, origin, copiedKey, handleCopyText, isZh }) {
           <span>{isZh ? '步骤 1：下载并解压标准技能包至 OpenCode 技能目录' : 'Step 1: Download & unzip package to OpenCode skills dir'}</span>
           <button
             onClick={() => handleCopyText(`mkdir -p .opencode/skills && curl -sL ${origin}/api/v1/skills/${currentId}/download -o ${currentId}.zip && unzip -q -o ${currentId}.zip -d .opencode/skills/ && rm -f ${currentId}.zip`, 'cmd-opencode-curl')}
-            className="text-xs text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs text-brand-active hover:underline inline-flex items-center gap-1"
           >
             {copiedKey === 'cmd-opencode-curl' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             {isZh ? '复制一键命令' : 'Copy Command'}
@@ -103,7 +103,7 @@ function CodexGuide({ currentId, origin, copiedKey, handleCopyText, isZh }) {
         <span>{isZh ? 'Python SDK (OpenAI / Codex API) 载入与网关调用示例：' : 'Python SDK (OpenAI / Codex API) Gateway Integration Example:'}</span>
         <button
           onClick={() => handleCopyText(`import os\nimport urllib.request\nimport zipfile\nimport pathlib\nfrom openai import OpenAI\n\n# 1. Pull & unzip skill archive\nskill_id = "${currentId}"\nzip_path = f"{skill_id}.zip"\nurllib.request.urlretrieve(f"${origin}/api/v1/skills/{skill_id}/download", zip_path)\nwith zipfile.ZipFile(zip_path, "r") as z:\n    z.extractall(".skills/")\nos.remove(zip_path)\n\n# 2. Read pure SKILL.md as System SOP\nskill_sop = pathlib.Path(f".skills/{skill_id}/SKILL.md").read_text(encoding="utf-8")\n\n# 3. Connect via airoute unified gateway\nclient = OpenAI(base_url="${origin}/v1", api_key="sk-airoute-key")\nresponse = client.chat.completions.create(\n    model="claude-3-7-sonnet",\n    messages=[\n        {"role": "system", "content": f"Follow this Skill SOP:\\n{skill_sop}"},\n        {"role": "user", "content": "Execute task following workflow specification"}\n    ]\n)\nprint(response.choices[0].message.content)`, 'cmd-codex')}
-          className="text-xs text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+          className="text-xs text-brand-active hover:underline inline-flex items-center gap-1"
         >
           {copiedKey === 'cmd-codex' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
           {isZh ? '复制代码' : 'Copy Code'}
@@ -150,7 +150,7 @@ function CursorGuide({ currentId, origin, copiedKey, handleCopyText, isZh }) {
           <span>{isZh ? 'Cursor / Cline 导入方案' : 'Cursor / Cline Import Options'}</span>
           <button
             onClick={() => handleCopyText(`mkdir -p .cursor/skills && curl -sL ${origin}/api/v1/skills/${currentId}/download -o ${currentId}.zip && unzip -q -o ${currentId}.zip -d .cursor/skills/ && rm -f ${currentId}.zip`, 'cmd-cursor')}
-            className="text-xs text-amber-600 dark:text-amber-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs text-brand-active hover:underline inline-flex items-center gap-1"
           >
             {copiedKey === 'cmd-cursor' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
             {isZh ? '复制一键命令' : 'Copy Command'}
