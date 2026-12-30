@@ -211,7 +211,8 @@ func TestUsageLedgerConsistencyAcrossIngressPaths(t *testing.T) {
 			fmt.Fprint(w, `data: {"id":"c3","choices":[{"index":0,"delta":{"content":"tok"}}]}`+"\n\n")
 			flusher.Flush()
 			close(firstChunk)
-			for !release.Load() {
+			// Bounded wait so a failed test can never wedge the server's Close.
+			for deadline := time.Now().Add(10 * time.Second); !release.Load() && time.Now().Before(deadline); {
 				time.Sleep(5 * time.Millisecond)
 			}
 			fmt.Fprint(w, `data: {"id":"c3","choices":[],"usage":{"prompt_tokens":40,"completion_tokens":10,"total_tokens":50}}`+"\n\n")
@@ -236,7 +237,18 @@ func TestUsageLedgerConsistencyAcrossIngressPaths(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		<-firstChunk
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			cancel()
+			t.Fatalf("stream status = %d, want 200 SSE", resp.StatusCode)
+		}
+		select {
+		case <-firstChunk:
+		case <-time.After(5 * time.Second):
+			resp.Body.Close()
+			cancel()
+			t.Fatal("upstream stream never started; the request did not reach the provider")
+		}
 		cancel()
 		resp.Body.Close()
 		release.Store(true)

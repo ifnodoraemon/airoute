@@ -36,8 +36,9 @@ func TestReadinessRouteIsWiredAndLivenessStaysCheap(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ResetReadinessChecks()
 	t.Cleanup(ResetReadinessChecks)
+	previousReady := middleware.DataPlaneReady()
 	middleware.SetDataPlaneReady(false)
-	t.Cleanup(func() { middleware.SetDataPlaneReady(false) })
+	t.Cleanup(func() { middleware.SetDataPlaneReady(previousReady) })
 
 	engine := SetupRouter(router.NewDispatcher(nil), nil)
 
@@ -71,8 +72,9 @@ func TestReadinessReportsDependencies(t *testing.T) {
 	ResetReadinessChecks()
 	t.Cleanup(ResetReadinessChecks)
 
+	previousReady := middleware.DataPlaneReady()
 	middleware.SetDataPlaneReady(true)
-	t.Cleanup(func() { middleware.SetDataPlaneReady(false) })
+	t.Cleanup(func() { middleware.SetDataPlaneReady(previousReady) })
 
 	RegisterReadinessCheck("database", func(context.Context) error { return nil })
 	RegisterReadinessCheck("redis", func(context.Context) error {
@@ -116,8 +118,9 @@ func TestReadinessRespectsDeadline(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ResetReadinessChecks()
 	t.Cleanup(ResetReadinessChecks)
+	previousReady := middleware.DataPlaneReady()
 	middleware.SetDataPlaneReady(true)
-	t.Cleanup(func() { middleware.SetDataPlaneReady(false) })
+	t.Cleanup(func() { middleware.SetDataPlaneReady(previousReady) })
 
 	RegisterReadinessCheck("database", func(ctx context.Context) error {
 		<-ctx.Done()
