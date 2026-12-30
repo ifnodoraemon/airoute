@@ -202,6 +202,45 @@ func TestUsageLedgerConsistencyAcrossIngressPaths(t *testing.T) {
 		}
 	})
 
+	t.Run("upstream closes mid-stream after partial output", func(t *testing.T) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			// Partial output, then the upstream drops the connection before any
+			// usage frame, finish_reason or [DONE].
+			fmt.Fprint(w, `data: {"id":"c5","choices":[{"index":0,"delta":{"content":"partial "}}]}`+"\n\n")
+			fmt.Fprint(w, `data: {"id":"c5","choices":[{"index":0,"delta":{"content":"answer"}}]}`+"\n\n")
+		}))
+		defer upstream.Close()
+		price := &storage.ModelPriceRecord{Model: "ledger-partial", GroupName: "default", PromptPrice: 1, CompletionPrice: 2, Currency: "CNY"}
+		f := newUsageLedgerFixture(t, price, []model.ChannelConfig{{
+			Name: "ledger-partial-up", Type: model.ProviderOpenAI, BaseURL: upstream.URL, Models: []string{"ledger-partial"}, Status: "active", Weight: 1, Protocols: []string{"openai_chat"},
+		}}, 10)
+		w := f.post(t, "/v1/chat/completions", `{"model":"ledger-partial","stream":true,"messages":[{"role":"user","content":"hello"}]}`)
+		// The upstream cut the stream off before a terminal marker: the native
+		// chat path records an upstream failure and applies the documented rule
+		// that an upstream failure is not billed.
+		if !strings.Contains(w.Body.String(), "partial ") {
+			t.Fatalf("partial output was not forwarded: %s", w.Body.String())
+		}
+		row := edgeUsageRows(t, f.repo, 1)[0]
+		if row.StatusCode == http.StatusOK {
+			t.Fatalf("truncated stream was audited as a 200 success: %+v", row)
+		}
+		if row.Cost != 0 {
+			t.Fatalf("truncated upstream stream was billed %v: %+v", row.Cost, row)
+		}
+		// Nothing was settled: ledger, wallet, key counters and report agree on zero.
+		billingID := billingIDFor(t, f.repo, row.ID)
+		s := f.ledgerState(t, billingID)
+		if s.rows != 0 || s.wallet != storage.ToUnits(10) || s.keyUnits != 0 || s.keyTokens != 0 {
+			t.Fatalf("truncated stream moved money: %+v", s)
+		}
+		report := queryUsageReport(t, f.repo, storage.UsageFilter{Scope: "key", Digest: f.key.Key, Start: time.Unix(0, 0), End: time.Now().Add(time.Minute)})
+		if units(report.Cost.Total) != 0 || report.Cost.Settled != 0 || report.Requests.Total != 1 || report.Requests.Failed != 1 {
+			t.Fatalf("report after truncated stream = total %d settled %d requests %d failed %d, want 0 cost / 1 failed", report.Cost.Total, report.Cost.Settled, report.Requests.Total, report.Requests.Failed)
+		}
+	})
+
 	t.Run("disconnect drains upstream usage", func(t *testing.T) {
 		firstChunk := make(chan struct{})
 		var release atomic.Bool
