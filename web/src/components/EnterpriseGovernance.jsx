@@ -132,14 +132,19 @@ export default function EnterpriseGovernance({ users, adminFetch, isZh, selected
   const members = new Map(overview?.members.map(m => [m.user_id, m]));
   const groups = summarize(users.map(u => ({ ...u, organization: members.get(u.id)?.organization })), keys || []);
   return (
-    <section className="ui-card p-4 text-sm text-primary">
-      <div className="flex flex-wrap gap-3 items-center">
-        <h3 className="font-semibold">{isZh ? '组织与费用归属' : 'Organizations and costs'}</h3>
-        <select aria-label={isZh ? '组织筛选' : 'Organization filter'} value={selected} onChange={e => setSelected(e.target.value)} className="ui-field ui-field-sm">
-          <option value="">{isZh ? '全部组织' : 'All organizations'}</option>
-          {overview?.organizations.map(g => <option key={g.name}>{g.name}</option>)}
-        </select>
-        <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={reload}>{isZh ? '刷新费用' : 'Refresh costs'}</button>
+    <section className="ui-card p-4 text-sm text-primary space-y-3">
+      <div className="flex flex-wrap gap-2.5 items-center">
+        <h3 className="font-semibold text-sm">{isZh ? '组织与费用归属' : 'Organizations and costs'}</h3>
+        <span className="ui-meta font-mono tabular-nums">
+          {overview ? `${overview.organizations.length} ${isZh ? '个组织' : 'orgs'}` : ''}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select aria-label={isZh ? '组织筛选' : 'Organization filter'} value={selected} onChange={e => setSelected(e.target.value)} className="ui-field ui-field-sm w-40">
+            <option value="">{isZh ? '全部组织' : 'All organizations'}</option>
+            {overview?.organizations.map(g => <option key={g.name}>{g.name}</option>)}
+          </select>
+          <button type="button" className="ui-btn-secondary ui-btn-sm" onClick={reload}>{isZh ? '刷新费用' : 'Refresh costs'}</button>
+        </div>
       </div>
       {overview && keys && <OrganizationPanel {...{ overview, users, isZh, adminFetch, reload, selected }} />}
       {selected && keys ? <OrganizationSelfService key={selected} organization={selected} {...{ adminFetch, isZh, adminUser, users, keys }}
@@ -147,7 +152,7 @@ export default function EnterpriseGovernance({ users, adminFetch, isZh, selected
           if (action === 'handover') fetchUsers();
           if (action === 'review') reload();
         }} /> : <p className="ui-meta">{isZh ? '筛选单个组织可管理月度预算、部门、权限、审批与离职交接。' : 'Select one organization to manage budgets, departments, permissions, reviews and offboarding.'}</p>}
-      <p className="ui-meta my-3">{isZh ? '按持有人当前组织管理密钥。下列为密钥全周期用量，独立于组织账单。0 为不限。' : 'Manage keys by current membership. Lifetime key usage is separate from organization charges. Zero is unlimited.'}</p>
+      <p className="ui-meta">{isZh ? '按持有人当前组织管理密钥。下列为密钥全周期用量，独立于组织账单。0 为不限。' : 'Manage keys by current membership. Lifetime key usage is separate from organization charges. Zero is unlimited.'}</p>
       {saved && <p role="status">{isZh ? '预算已保存' : 'Budget saved'} #{saved}</p>}
       {error ? <p role="alert">{isZh ? '费用加载失败，请刷新费用' : 'Failed to load costs. Refresh to retry.'}</p>
         : !keys ? <p role="status">{isZh ? '正在加载费用…' : 'Loading costs…'}</p>

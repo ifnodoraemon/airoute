@@ -2,26 +2,20 @@ import { CheckCircle2, X } from 'lucide-react';
 import { attentionScopeLabel } from '../lib/dashboardAttentionSummary';
 
 function AttentionAllClear({ attention, channelsCount, isZh }) {
+  const detail = attention.recentTotal > 0
+    ? (isZh
+      ? `${channelsCount} 个渠道断路器均未触发，${attentionScopeLabel(attention.scope, attention.timeframe, isZh)}无失败请求`
+      : `${channelsCount} channel(s), no breaker tripped, no failed requests in ${attentionScopeLabel(attention.scope, attention.timeframe, isZh)}`)
+    : (isZh
+      ? `${channelsCount} 个渠道已配置，断路器均未触发；暂无请求日志`
+      : `${channelsCount} channel(s) configured, no breaker tripped; no request logs yet`);
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-l-2 border-emerald-200/70 dark:border-emerald-900/60 border-l-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20 px-4 py-3">
-      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-      <div>
-        <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-100">
-          {isZh ? '运行正常' : 'All clear'}
-        </div>
-        <p className="ui-meta mt-0.5">
-          {attention.recentTotal > 0
-            ? (isZh
-              ? `${channelsCount} 个渠道的断路器均未触发，${attentionScopeLabel(attention.scope, attention.timeframe, isZh)}中没有失败请求。`
-              : `No breaker tripped across ${channelsCount} channel(s), and no failed requests across ${attentionScopeLabel(attention.scope, attention.timeframe, isZh)}.`)
-            : (isZh
-              ? `已配置 ${channelsCount} 个渠道且断路器均未触发；暂无请求日志可判断成功率。`
-              : `${channelsCount} channel(s) configured with no tripped breaker; no request logs yet to judge success rate.`)}
-        </p>
-        <p className="ui-meta mt-1">
-          {isZh ? '基于最近一次汇总与渠道状态。' : 'Based on the latest summary and channel state.'}
-        </p>
-      </div>
+    <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200/70 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-3.5 py-2.5">
+      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+      <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-100 shrink-0">
+        {isZh ? '运行正常' : 'All clear'}
+      </span>
+      <span className="ui-meta truncate">{detail}</span>
     </div>
   );
 }
@@ -51,7 +45,7 @@ function AttentionItemCard({ handleDismissAttention, isZh, item, tone }) {
             handleDismissAttention(item.key);
             item.onAction?.();
           }}
-          className="ui-btn-ghost ui-btn-sm -ml-2.5 mt-1 self-start text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300"
+          className="ui-btn-ghost ui-btn-sm -ml-2.5 mt-1 self-start text-brand-active"
         >
           {item.actionLabel} →
         </button>
